@@ -1,0 +1,36 @@
+# 앱 이미지 빌드 문맥에서 빼는 것. Dockerfile은 이름을 적은 파일만 복사하지만,
+# 비밀과 저장소에 넣지 않는 데이터는 문맥에도 올리지 않는다(tests/platform/test_deployment.py가 비교한다).
+
+# 비밀
+.env
+.env.*
+!.env.example
+deploy/.env
+
+# 저장소에 넣지 않는 데이터 (.gitignore와 같은 목록)
+study/
+check-samples/
+import-samples/
+api-guides/yes24-open-api-guide/category.json
+evals/librarian/data/
+evals/catalog_search/data/
+evals/collection/data/
+evals/recommendation/data/
+evals/conversation/data/
+evals/admin_agent/data/
+
+# 이미지에 필요 없는 것
+.git/
+.github/
+.claude/
+.venv/
+**/__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+tests/
+docs/
+openspec/
+api-guides/
+evals/
+deploy/

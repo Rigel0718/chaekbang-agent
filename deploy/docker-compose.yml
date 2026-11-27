@@ -1,0 +1,84 @@
+# 배포용 compose: VM 한 대에 앱, DB, 임베딩 서버(TEI), HTTPS 앞단(Caddy)을 띄운다.
+# 개발용 docker-compose.yml과 따로 둔다. 운영 절차는 deploy/README.md에 있다.
+#
+#   docker compose -f deploy/docker-compose.yml up -d --build
+#
+# 값은 이 파일 옆의 deploy/.env에서 읽는다(견본: deploy/.env.example, 저장소에 넣지 않음).
+# 바깥에 여는 포트는 Caddy의 80·443뿐이다. 앱·DB·임베딩 서버는 compose 안에서만 닿는다.
+# DB·임베딩 서버 이미지와 임베딩 모델 값은 docker-compose.yml과 같아야 한다(테스트가 비교한다).
+name: chaekbang
+
+services:
+  app:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    env_file: .env
+    environment:
+      # 같은 값을 두 번 적지 않도록 compose가 정한다. .env에 적어도 이 값이 쓰인다.
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:?}:${POSTGRES_PASSWORD:?}@db:5432/${POSTGRES_DB:?}
+      EMBEDDING_BASE_URL: http://embedder:80
+      EMBEDDING_QUERY_ENABLED: "true"
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  db:
+    image: pgvector/pgvector:0.8.6-pg16-trixie
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER가 필요합니다}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD가 필요합니다}
+      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB가 필요합니다}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  # 처음 띄울 때 모델(약 2.3GB)을 볼륨에 내려받는다. 메모리를 약 4GB 쓴다.
+  # 준비되기 전에는 앱의 주제 검색이 키워드 순위로 내려간다.
+  embedder:
+    image: ghcr.io/huggingface/text-embeddings-inference:cpu-1.9.4
+    entrypoint: ["sh", "/start.sh"]
+    environment:
+      # app/core/config.py의 embedding_model·embedding_max_tokens, docker-compose.yml과 같은 값이다.
+      # 치환 없이 적고, 같은지는 tests/core/test_config.py가 비교한다.
+      TEI_MODEL_ID: Rigel97/snowflake-arctic-embed-l-v2.0-ko-onnx
+      EMBEDDING_MODEL: dragonkue/snowflake-arctic-embed-l-v2.0-ko
+      EMBEDDING_MAX_TOKENS: "512"
+    volumes:
+      - tei-data:/data
+      - ../docker/embedder/start.sh:/start.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:80/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30m
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2.10.2-alpine
+    environment:
+      DOMAIN: ${DOMAIN:?DOMAIN이 필요합니다}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - app
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  tei-data:
+  caddy-data:
+  caddy-config:

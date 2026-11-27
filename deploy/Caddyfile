@@ -1,0 +1,10 @@
+# HTTPS 앞단. 도메인은 deploy/.env의 DOMAIN이고, Caddy가 인증서를 자동으로 받고 갱신한다.
+# HTTP 요청은 Caddy가 HTTPS로 보낸다. 대화 응답(SSE)은 따로 설정하지 않아도 바로 흘려보낸다.
+{$DOMAIN} {
+	encode gzip
+
+	# 첫 주소는 로그인 화면
+	redir / /ui/login/ 302
+
+	reverse_proxy app:8000
+}

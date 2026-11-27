@@ -108,11 +108,12 @@ def test_encoder_dim_is_schema_constant() -> None:
     assert encoder.dim == EMBEDDING_DIM
 
 
-def _embedder_environment() -> dict[str, str]:
-    """docker-compose.yml의 embedder `environment` 줄을 이름: 값으로 읽는다."""
-    text = (PROJECT_ROOT / "docker-compose.yml").read_text(encoding="utf-8")
+def _embedder_environment(compose: str = "docker-compose.yml") -> dict[str, str]:
+    """compose 파일의 embedder `environment` 줄을 이름: 값으로 읽는다."""
+    text = (PROJECT_ROOT / compose).read_text(encoding="utf-8")
     block = text[text.index("  embedder:") :]
-    block = block[block.index("    environment:") :].split("    ports:")[0]
+    block = block[block.index("    environment:") :]
+    block = re.split(r"^    (?:ports|volumes):", block, flags=re.MULTILINE)[0]
     pairs = re.findall(r"^      ([A-Z_]+): (.+)$", block, flags=re.MULTILINE)
     return {name: value.strip().strip('"') for name, value in pairs}
 
@@ -123,6 +124,15 @@ def test_compose_embedder_matches_settings() -> None:
     assert "${" not in "".join(env.values())
     assert env["EMBEDDING_MODEL"] == Settings.model_fields["embedding_model"].default
     assert env["EMBEDDING_MAX_TOKENS"] == str(Settings.model_fields["embedding_max_tokens"].default)
+
+
+def test_deploy_compose_embedder_matches_settings() -> None:
+    """[platform/app-settings] 임베딩 서버와 같은 모델·입력 한도 / 배포용 compose와 설정이 같다"""
+    env = _embedder_environment("deploy/docker-compose.yml")
+    assert "${" not in "".join(env.values())
+    assert env["EMBEDDING_MODEL"] == Settings.model_fields["embedding_model"].default
+    assert env["EMBEDDING_MAX_TOKENS"] == str(Settings.model_fields["embedding_max_tokens"].default)
+    assert env["TEI_MODEL_ID"] == _embedder_environment()["TEI_MODEL_ID"]
 
 
 def test_env_example_keys_match_env_fields() -> None:

@@ -1,0 +1,84 @@
+# 데모
+
+데모는 기관 두 곳을 쓴다. 배포는 [deploy/README.md](../deploy/README.md)대로 먼저 띄운다.
+
+| 기관 | 운영 방식 | 책 | 보여 주는 것 |
+| --- | --- | --- | --- |
+| 데모 작은도서관 (`demo-admin`, `demo-kiosk`) | 외부 대출 | 실제 ISBN 장서 파일(100~200권) | 추천, 찾기, 희망도서, 분석, 큐레이션, 구매 요청서 |
+| 햇살 작은도서관 (`sunny-admin`, `sunny-kiosk`) | 자체 대출 | 시드의 가짜 책 | 회원 로그인, 대출·반납, 연체 안내, 대출 분석 |
+
+- 햇살의 책·회원은 만들어 낸 가짜 데이터다. 영상에서 햇살의 서지를 실제 책처럼 말하지 않는다.
+- 장서 파일은 직접 마련한다. 실험 장서(525권)는 쓰지 않는다([data-sources.md](data-sources.md)). 파일은 저장소에 넣지 않는다.
+- 표지는 원본 URL로만 보이고 출처가 함께 보인다.
+
+## 준비 순서
+
+순서를 지킨다. 시드를 채움 **뒤에** 돌려야 시드의 가짜 ISBN이 실제 ISBN과 겹쳐도 데모 기관이 채움으로 만든 진짜 서지에 연결된다. 명령은 VM의 저장소 루트에서 실행한다.
+
+1. **데모 기관 만들기** ([README 6](../deploy/README.md))
+
+```bash
+docker compose -f deploy/docker-compose.yml exec app python scripts/create_library.py --name "데모 작은도서관" --loan-mode external --prefix demo
+```
+
+2. **장서 가져오기**: `demo-admin`으로 로그인 → [책 가져오기] → 파일 [올리기] → 미리 보기 확인 → [적용].
+
+3. **시드와 겹치는 ISBN 수 확인** (0이면 걱정할 것이 없다)
+
+```bash
+ISBNS=$(docker compose -f deploy/docker-compose.yml exec -T app python -c "from app.seed.catalog import generate_books; from app.seed.runner import DEFAULT_SEED; print(','.join(repr(b['isbn']) for b in generate_books(DEFAULT_SEED) if b['isbn']))") && docker compose -f deploy/docker-compose.yml exec -T db psql -U chaekbang -d chaekbang -Atc "select count(*) from library_books where isbn in ($ISBNS)"
+```
+
+   1 이상이면 그 책들이 5번 뒤에도 `enriched`인지 확인하고, 채움에서 못 찾은 책이 겹치면 알려 준다.
+
+4. **채움**: 호출 수(ISBN 하나에 최대 3번)를 확인하고 실행한다([README 7](../deploy/README.md)).
+
+```bash
+docker compose -f deploy/docker-compose.yml exec app python scripts/enrich_books.py --limit 300
+```
+
+5. **어린이 구분 갱신**: `https://<도메인>/docs`에서 `demo-admin` 토큰으로 `POST /children/refresh`.
+
+6. **시드** (`.env`의 `SEED_ADMIN_PASSWORD`, `SEED_KIOSK_PASSWORD`가 채워져 있어야 한다. 바꿨으면 `up -d app`으로 다시 만든다)
+
+```bash
+docker compose -f deploy/docker-compose.yml exec app python scripts/seed.py
+```
+
+   햇살(`sunny-*`)과 푸른숲(`forest-*`)이 생긴다. 푸른숲은 데모에서 쓰지 않는다.
+
+7. **임베딩**
+
+```bash
+docker compose -f deploy/docker-compose.yml exec app python scripts/embed_books.py --incremental
+```
+
+8. **확인**: `demo-kiosk`로 "공룡 책"처럼 데모 장서에 맞는 질문을 해 카드가 나오는지 본다(LLM 호출).
+
+## 영상 순서
+
+화면 크기는 도서관 PC 정도(예: 1280×800)로 둔다. 키오스크 토큰은 브라우저마다 하나라서, 데모 기관과 햇살의 이용자 화면은 크롬 프로필을 둘로 나눠 미리 로그인해 둔다. 관리자 화면은 같은 프로필의 새 탭에서 열 수 있다. 영상에 비밀번호 입력 장면과 `/docs`의 토큰이 보이지 않게 한다.
+
+| # | 기관·화면 | 하는 것 | 보여야 할 것 |
+| --- | --- | --- | --- |
+| 1 | 데모 · 로그인 | `demo-kiosk` 로그인 | 시작 화면 "화면을 눌러 시작하세요" |
+| 2 | 데모 · 이용자 | 주제로 묻기(예: "가벼운 에세이 추천해 줘") | 소장 도서 카드와 추천 이유 |
+| 3 | 데모 · 이용자 | 어린이 책 묻기(예: "초등 저학년이 읽을 과학 책") | 어린이 도서만 |
+| 4 | 데모 · 이용자 | 카드의 비슷한 책 | 근거 문구가 있는 관련 책 |
+| 5 | 데모 · 이용자 | 아는 책 제목을 치고 Enter | "이 책을 찾으시나요?"와 관련 책 |
+| 6 | 데모 · 이용자 | 없는 책 묻기 → [희망도서 신청] (ISBN을 적는다) | 회원 로그인 뒤 신청 완료 |
+| 7 | 햇살 · 이용자 | [회원 로그인](휴대폰 번호) → [대출·반납]으로 빌리고 반납 | 대출·반납 완료 |
+| 8 | 햇살 · 관리자 | [AI 도우미]에 "이번 달 대출이 많은 분야 알려줘" | 표와 막대 |
+| 9 | 데모 · 관리자 | [AI 도우미]로 큐레이션 초안 → [초안 보기] → 승인 | 게시됨, 이용자 화면에서 보임 |
+| 10 | 햇살 · 관리자 | [AI 도우미]로 연체 안내 양식 → 승인 → [오늘의 연체] | 회원별 문안 |
+| 11 | 데모 · 관리자 | [희망도서] 확인 → [AI 도우미]로 구매 요청서 → 승인 | 정가와 총액이 기록된 확정본 |
+
+- 6번과 11번의 희망도서에는 **데모 장서에 없는 실제 ISBN**을 적는다. 구매 요청서의 정가는 YES24를 그때 조회하므로 햇살의 가짜 ISBN으로는 안 된다.
+- 6번의 회원은 데모 기관 [회원] 탭에서 먼저 등록한다(영상용 가상 이름·번호. 실제 사람 번호를 쓰지 않는다).
+- 7번의 회원 번호는 햇살 관리자 [회원] 탭에서, 빌릴 책의 등록번호는 [책 목록]에서 확인해 둔다.
+- 대출·반납 버튼은 데모 기관(외부 대출)에는 없다.
+- 영상 전에 8번까지 한 번 돌려 본다. 실행 수 상한(기관마다 하루 AI 사서 500, AI 도우미 200) 안이다.
+
+## 끝난 뒤
+
+데모에 쓴 회원 정보는 가상이어야 한다. 실제 기관을 받기 전에는 데모 DB를 지우고 새로 시작한다.
