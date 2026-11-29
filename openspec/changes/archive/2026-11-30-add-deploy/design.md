@@ -128,3 +128,4 @@ exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --proxy-headers --forwarded
 - 자동 백업, 자동 배포(CD), 이미지 레지스트리
 - Langfuse(또는 자체 호스팅 트레이싱)
 - Playwright 연기 테스트
+- VM 배포 실행(2026-11-30 사용자 결정, A안): VM·도메인·DNS 준비와 C5~C9(VM에 띄우기, 데모 장서 채움, VM의 데모 흐름, VM의 백업 복원). 절차는 `deploy/README.md`와 `docs/demo.md`에 있다

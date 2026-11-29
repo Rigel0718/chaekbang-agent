@@ -2,6 +2,8 @@
 
 데모는 기관 두 곳을 쓴다. 배포는 [deploy/README.md](../deploy/README.md)대로 먼저 띄운다.
 
+VM 없이 내 PC에서 할 때는 README 4~5만 하고 `deploy/.env`의 `DOMAIN`을 `localhost`로 둔다. 주소는 `https://localhost/`이고, Caddy의 내부 인증서라 브라우저 경고가 처음에 한 번 나온다. 아래 명령은 내 PC의 저장소 루트에서 그대로 쓴다. 개발용 `docker compose up -d db`와 함께 켜 두지 않는다(같은 PC에서 메모리를 나눠 쓴다).
+
 | 기관 | 운영 방식 | 책 | 보여 주는 것 |
 | --- | --- | --- | --- |
 | 데모 작은도서관 (`demo-admin`, `demo-kiosk`) | 외부 대출 | 실제 ISBN 장서 파일(100~200권) | 추천, 찾기, 희망도서, 분석, 큐레이션, 구매 요청서 |
