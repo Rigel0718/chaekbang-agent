@@ -1045,3 +1045,31 @@ async def test_basket_items_deleted_with_member_and_book(
     assert left == 1
     await session.execute(text("DELETE FROM members WHERE id = :id"), {"id": member["id"]})
     assert await session.scalar(text("SELECT count(*) FROM basket_items")) == 0
+
+
+async def test_lookup_keys_with_empty_search_path(session: AsyncSession) -> None:
+    """[platform/database-schema] 덤프에서 복원 가능 / 검색 경로가 빈 상태의 찾기 키
+
+    pg_restore는 search_path를 비운 채 테이블을 만들고 행을 넣는다. 그때도 생성 열의 함수가
+    돌아야 백업이 복원된다.
+    """
+    title, author = "꼬마 공룡 (개정판) ＡＢＣ", "홍길동 지음"
+    await session.execute(text("SET LOCAL search_path = ''"))
+    keys = (
+        await session.execute(
+            text(
+                "INSERT INTO public.books (isbn, title, author) VALUES (:isbn, :title, :author)"
+                " RETURNING title_jamo_starts, author_jamo_starts"
+            ),
+            {"isbn": make_isbn(9001), "title": title, "author": author},
+        )
+    ).one()
+    await session.execute(text("SET LOCAL search_path = public"))
+    expected = (
+        await session.execute(
+            text("SELECT ko_jamo_starts(:title), ko_jamo_starts(:author)"),
+            {"title": title, "author": author},
+        )
+    ).one()
+    assert tuple(keys) == tuple(expected)
+    assert list(keys[0]) == jamo_starts(title)

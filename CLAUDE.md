@@ -16,7 +16,7 @@ MVP 대상은 작은도서관이다. 독립서점은 2단계 '모드'(대출 대
 ## 현재 단계
 
 <!-- 이 절은 세 줄까지만. 결정·수치·미룬 일은 docs/roadmap.md에 쓴다. -->
-진행 중: 없음(`polish-ui-copy` archive 끝) · 다음: `add-observability-deploy`(후보)
+진행 중: 없음(`add-deploy` archive 끝, VM 배포는 미룸) · 다음: 프론트엔드 다듬기(탐색 중)
 change 순서와 상태, 확정된 기본값(임베딩 텍스트, 주제로 찾기, 비슷한 책, 최근 기록), 미룬 일은 `docs/roadmap.md`에 있다.
 
 ## OpenSpec 작업 규칙
@@ -85,6 +85,7 @@ docker compose --profile embedding up -d embedder      # 임베딩 서버 (메�
 uv run python scripts/embed_books.py --incremental     # 운영자: 두 층 임베딩 적재 (--full, --layer official|library, --library-id, --batch-size, --kind)
 uv run python scripts/embedding_search.py "질의" --sample  # 임베딩 확인: 표본 적재 후 상위 5권 (--library-id N)
 uv run python scripts/rebuild_contributors.py         # 운영자: 기여자·저자 키를 지금 규칙으로 (--check는 차이만)
+uv run python scripts/create_library.py --name "…" --loan-mode external --prefix demo  # 운영자: 새 기관·첫 계정 둘·운영 시간 처음 값 (비밀번호는 실행 중 입력, --loan-days)
 uv run python -m evals.catalog_search        # 서명·저자 찾기 평가 (표본 필요, LLM 없음)
 uv run python -m evals.conversation           # 대화 추천 평가 (LLM 호출, 승인 먼저. 실험 장서·임베딩 서버 필요)
 uv run python -m evals.admin_agent            # 운영 에이전트 분석 질문 평가 (LLM 호출, 승인 먼저. 가상 기관, 임베딩 서버 없음)
@@ -99,7 +100,7 @@ uv run python -m evals.admin_agent            # 운영 에이전트 분석 질�
 - `app/central/`(운영자 층), `app/library/`(기관 공통), `app/features/`(기관 개별), `app/agent/`(공통 실행기), `app/core/`(공통 도구). 조립은 `app/main.py`(라우터, 기능 등록, 프로필)와 `app/models.py`(모든 모델 등록, Alembic·테스트용)다.
 - `app/agent/`는 어떤 tool이 있는지 모른다. tool은 패키지별 `tools.py`가 내놓고 `app/main.py`가 조립한다.
 - 어린이 필터는 기능(`app/features/children/`)에 두고, 공통의 추천 코드(`app/library/recommendation/`)는 훅(`app/library/hooks.py`)으로만 부른다.
-- 운영자 실행은 `scripts/`(채움, 임베딩 적재, 기여자 다시 만들기, 실험 장서 적재)에 있고 기관 API에는 실행 경로가 없다.
+- 운영자 실행은 `scripts/`(기관 만들기, 채움, 임베딩 적재, 기여자 다시 만들기, 실험 장서 적재)에 있고 기관 API에는 실행 경로가 없다.
 - `evals/`는 평가와 추천 실험이다. 받은 원본과 라벨(`evals/*/data/`)은 저장소에 넣지 않는다.
 
 ## 설계 원칙 (반드시 지킬 것)

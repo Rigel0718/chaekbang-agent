@@ -60,6 +60,7 @@
 | `services/book_requests.py`, `api/book_requests.py`, `schemas/book_request.py` | 희망도서: 신청 `POST /book-requests`(키오스크·관리자), 목록·닫기 `GET`·`PATCH /book-requests`(관리자). 이용자 화면이 REST로 바로 부른다(AI 사서 tool 아님) |
 | `services/purchase_requests.py`, `api/purchase_requests.py`, `schemas/purchase_request.py` | 구매 요청서: 관리 `/purchase-requests`(모두 관리자). 금액 계산 `price_items`, 상세의 추정 금액 `request_detail`, 승인·확정 `approve_request`. 정가 조회기는 `get_list_prices`(`app/central/list_prices.py`) |
 | `services/purchase_candidates.py`, `schemas/purchase_candidates.py` | 구매 후보 `GET /purchase-requests/candidates`: 희망도서(ISBN별), 인기, 분야 숫자. 필드는 허용 목록 |
+| `services/setup.py` | 새 기관 들이기 `create_library`(기관, `<접두어>-admin`·`<접두어>-kiosk`, 운영 시간 처음 값 화–토 10–18시·공휴일 휴관을 한 트랜잭션으로), 겹침 확인 `ensure_available`. 운영자 스크립트 `scripts/create_library.py`만 부르고 기관 API에는 경로가 없다. 비밀번호는 스크립트가 실행 중 입력으로만 받는다 |
 | `services/curations.py`, `api/curations.py` | 큐레이션: 관리 `/curations`(관리자), 게시본 읽기 `GET /librarian/curations`(키오스크·관리자). REST와 두 에이전트 tool이 같은 service를 쓴다 |
 
 ## 규칙
@@ -72,7 +73,7 @@
 - 사본 찾기 `GET /holdings?q=`(관리자 화면 [장서])는 등록번호가 같거나 서명·저자(기관 값과 공식 서지 값 중 하나라도)에 글자가 든 사본이다. 대소문자 무시, `%`·`_`는 글자 그대로, 오타 허용 없음. `q`만 있으면 제적까지 모든 상태를 돌려준다(분실·제적을 되돌리려고 찾기 때문). `/catalog/search`는 추천 가능한 책만 찾으므로 관리용으로 쓰지 않는다.
 - 저자 키(`library_books.author_keys`)는 저자를 쓸 때 모델(`LibraryBook._set_author_keys`)이 함께 정한다. 등록, 수정, 가져오기가 모두 ORM이라 따로 부르지 않는다. Core `insert`로 기관 도서를 넣는 곳(시드)은 `app/core/contributors.py`의 `author_keys`로 값을 넣어야 하고, 빠뜨리면 DB가 거부한다(기본값 없음). Core `update`로 저자를 바꾸지 않는다(`tests/catalog/test_library_book_author_keys.py`가 소스를 검사한다).
 - 분류기호(`kdc`)는 쓸 때 KDC 숫자 문자열로 맞춘다(`813.7`). 읽을 수 없는 값은 공백만 정리해 둔다. 이미 저장된 행은 바꾸지 않는다.
-- 서명·저자 찾기 키(`title_jamo_starts`, `author_jamo_starts`)는 DB가 계산하는 생성 열이다. 코드에서 쓰지 않는다. 규칙은 `app/core/text.py`의 `jamo_starts`이고 SQL 함수 `ko_jamo_starts`와 같아야 한다.
+- 서명·저자 찾기 키(`title_jamo_starts`, `author_jamo_starts`)는 DB가 계산하는 생성 열이다. 코드에서 쓰지 않는다. 규칙은 `app/core/text.py`의 `jamo_starts`이고 SQL 함수 `ko_jamo_starts`와 같아야 한다. SQL 함수 안에서 우리 함수는 `public.ko_jamo`처럼 스키마 이름을 붙여 부른다(`pg_restore`는 `search_path`를 비워 복원하므로, 빠지면 백업이 복원되지 않는다. `test_lookup_keys_with_empty_search_path`).
 - 화면에 그대로 나오는 오류 문구(`NotFoundError`, `ConflictError` 등과 `HTTPException`의 글자)는 해요체 문장에 마침표로 쓴다.
   - 내부 id, 영어 값(상태 값), 따옴표로 감싼 입력, "을(를)" 같은 겸용 조사는 넣지 않는다. 조사는 `app/core/text.py`의 `with_particle`로 고른다.
   - 대상 이름(`LABEL`)은 화면 말로 쓴다("책", "연체 안내 양식").

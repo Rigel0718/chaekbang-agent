@@ -14,8 +14,11 @@ def _request() -> SimpleNamespace:
     return SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace()))
 
 
-def test_encoder_is_made_once() -> None:
+def test_encoder_is_made_once(monkeypatch: pytest.MonkeyPatch) -> None:
     """[agent/librarian] 질의 인코더 실행 값 / 인코더를 넘김 (앱의 인코더 하나)"""
+    # CI는 임베딩 서버가 없어 EMBEDDING_QUERY_ENABLED=false로 돈다. 켠 설정을 직접 준다
+    on = get_settings().model_copy(update={"embedding_query_enabled": True})
+    monkeypatch.setattr(librarian, "get_settings", lambda: on)
     request = _request()
     first = librarian.get_query_encoder(request)
     assert isinstance(first, GuardedEmbedder)
