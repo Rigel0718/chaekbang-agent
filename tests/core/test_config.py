@@ -72,7 +72,8 @@ def test_policy_field_ignores_environment(name: str, monkeypatch: pytest.MonkeyP
 
 def test_old_keys_in_dotenv_are_ignored(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """[platform/app-settings] 환경 값과 코드값 분리 / 옛 키가 든 `.env`"""
-    for name in ("LIBRARIAN_MAX_TURNS", "LLM_MODEL", "EMBEDDING_DIM"):
+    # 환경변수가 `.env`보다 앞서므로 CI처럼 DATABASE_URL이 환경에 있어도 지운다
+    for name in ("DATABASE_URL", "LIBRARIAN_MAX_TURNS", "LLM_MODEL", "EMBEDDING_DIM"):
         monkeypatch.delenv(name, raising=False)
     env_file = tmp_path / ".env"
     env_file.write_text(
