@@ -1,5 +1,6 @@
 // 대화 한 턴의 흐름: 찾은 책 카드(found) → 진행 문구(status) → 답과 추천 카드(answer) → done.
-// 검색 카드 줄은 서버 세션에 남지 않는다. 사서의 문맥에 넣으려면 카드의 [이 책 물어보기]를 쓴다.
+// 검색 카드 줄은 서버 세션에 남지 않는다. 사서의 문맥에 넣는 것은 자동완성에서 고른 책(sendSelected)뿐이다.
+// 카드의 [비슷한 책 찾기]는 LLM 없이 비슷한 책 경로를 불러 대화 줄에 결과 블록을 더한다.
 import { api, GENERIC_ERROR } from "../shared/api.js";
 import { createCard } from "../shared/card.js";
 import { readEvents } from "../shared/sse.js";
@@ -9,15 +10,37 @@ const BOOK_REQUEST_NOTE = "찾는 책이 없다면 희망도서를 신청해 주
 const BOOK_REQUEST_BUTTON = "희망도서 신청";
 const ASK_BUTTON = "AI 사서에게 묻기";
 const TOP_TITLE = "이 책을 찾으시나요?";
-const LOWER_WAITING = "관련된 책을 찾는 중…";
+const SEARCH_EMPTY = "찾은 책이 없어요.";
+const SIMILAR_EMPTY = "비슷한 책이 없어요.";
 // 두 단계 결과의 위 단에 보이는 책 수(찾기 결과의 앞쪽). 나머지는 자동완성의 "모두 찾기"로 본다.
 export const TWO_STEP_TOP_COUNT = 2;
+// 찾기·주제 검색·모두 찾기를 기다리는 동안 보이는 카드 뼈대 수(움직이지 않는다)
+export const SKELETON_COUNT = 2;
+// 빈 대화의 예시 질문. 누르면 찾기 없이 AI 사서 대화로 바로 보낸다(main.js가 버튼을 만든다).
+export const EXAMPLE_QUESTIONS = [
+  "초등학생이 읽을 만한 책 추천해 주세요",
+  "마음이 편해지는 소설 있어요?",
+  "그림책 추천해 주세요",
+  "이달의 추천 책 알려 주세요",
+];
+// 빈 대화의 "이달의 추천": 가장 최근 게시본 하나의 앞 3권
+const PICKS_COUNT = 3;
 
-// "'질의'와/과 관련된 책": 마지막 글자가 받침 있는 한글이면 `과`, 아니면 `와`
-function relatedTitle(query) {
-  const code = query.charCodeAt(query.length - 1);
+// 마지막 글자가 받침 있는 한글이면 `과`, 아니면 `와`
+function andJosa(text) {
+  const code = text.charCodeAt(text.length - 1);
   const batchim = code >= 0xac00 && code <= 0xd7a3 && (code - 0xac00) % 28 !== 0;
-  return `'${query}'${batchim ? "과" : "와"} 관련된 책`;
+  return batchim ? "과" : "와";
+}
+
+// "'질의'와/과 관련된 책"
+function relatedTitle(query) {
+  return `'${query}'${andJosa(query)} 관련된 책`;
+}
+
+// "『제목』과/와 비슷한 책"
+function similarTitle(title) {
+  return `『${title}』${andJosa(title)} 비슷한 책`;
 }
 
 function element(tag, className, text) {
@@ -27,7 +50,39 @@ function element(tag, className, text) {
   return node;
 }
 
-// ui: { thread, emptyState, basket, setBusy(bool), onUnauthorized(), onRequestBook(), onSessionLost() }
+// AI 사서 답을 기다리는 점 세 개. 움직임은 CSS의 이 요소에만 있다(움직임 줄이기면 멈춘다).
+function dots() {
+  const box = element("span", "dots");
+  box.setAttribute("aria-hidden", "true");
+  for (let i = 0; i < 3; i += 1) box.append(element("span"));
+  return box;
+}
+
+// 찾기를 기다리는 책 카드 뼈대(표지 자리와 줄 셋). 움직이지 않는다.
+function skeletons() {
+  const box = element("div", "cards skeletons");
+  box.setAttribute("aria-hidden", "true");
+  for (let i = 0; i < SKELETON_COUNT; i += 1) {
+    const card = element("div", "skeleton");
+    card.append(element("span", "skeleton-cover"));
+    const lines = element("span", "skeleton-lines");
+    lines.append(element("span"), element("span"), element("span"));
+    card.append(lines);
+    box.append(card);
+  }
+  return box;
+}
+
+// 대화 줄 안의 오류 띠. 보조 기술이 바로 읽는다.
+function alertBox(text) {
+  const box = element("div", "alert alert-error", text);
+  box.setAttribute("role", "alert");
+  return box;
+}
+
+// ui: { thread, column, emptyState, picks, picksBody, basket, setBusy(bool), restoreInput(text),
+//       onUnauthorized(), onRequestBook(), onSessionLost() }
+// column: 빈 대화일 때 is-empty 클래스가 붙는 대화 칸, picks: 빈 대화의 "이달의 추천" 줄(제목 포함), picksBody: 그 안의 내용 자리
 export function createChat(ui) {
   let sessionId = null;
   let busy = false;
@@ -38,13 +93,14 @@ export function createChat(ui) {
   const pending = new Set();
 
   const cardOptions = {
-    loadSimilar: (id) => api.similar(id),
-    onAsk: (book) => sendSelected(book.library_book_id, book.title),
+    onSimilar: (book) => showSimilar(book),
     basket: ui.basket,
   };
 
+  // 대화 줄에 무엇이든 더하면 시작 거리를 숨기고 입력칸은 아래에 붙는다(숨기는 곳은 여기 하나)
   function add(node) {
     ui.emptyState.hidden = true;
+    ui.column.classList.remove("is-empty");
     ui.thread.append(node);
     node.scrollIntoView({ block: "nearest" });
   }
@@ -58,11 +114,45 @@ export function createChat(ui) {
 
   function showFound(reply, status, books) {
     if (books.length === 0) return;
-    const { strip, nodes } = cards(books, "summary");
+    const { strip } = cards(books, "summary");
     reply.insertBefore(strip, status);
-    // 찾은 책이 한 권이면 비슷한 책을 저절로 펼친다
-    if (nodes.length === 1) nodes[0].expand();
+    // 찾은 책이 한 권이면 그 카드 아래에 비슷한 책 결과를 저절로 더한다(카드 안에 펼치지 않는다)
+    if (books.length === 1) reply.insertBefore(similarBlock(books[0], true), status);
     strip.scrollIntoView({ block: "nearest" });
+  }
+
+  // 비슷한 책 결과 블록: 기다리는 동안 뼈대, 오면 카드, 0권이면 한 줄, 실패하면 오류 띠.
+  // LLM과 서버 대화 세션은 쓰지 않는다. 기다리는 요청은 [새 대화]·비우기(reset)가 끊는다.
+  function similarBlock(book, titled) {
+    const block = element("section", "results similar-results");
+    if (titled) block.append(element("p", "results-title", similarTitle(book.title)));
+    const waiting = skeletons();
+    block.append(waiting);
+    const mine = new AbortController();
+    pending.add(mine);
+    api
+      .similar(book.library_book_id, mine.signal)
+      .then((books) => {
+        waiting.remove();
+        block.append(
+          books.length === 0 ? element("p", "results-note", SIMILAR_EMPTY) : cards(books, "similar").strip,
+        );
+        block.scrollIntoView({ block: "nearest" });
+      })
+      .catch((error) => {
+        if (error.name === "AbortError") return;
+        waiting.remove();
+        if (error.kind === "unauthorized") return ui.onUnauthorized();
+        block.append(alertBox(GENERIC_ERROR));
+      })
+      .finally(() => pending.delete(mine));
+    return block;
+  }
+
+  // 카드의 [비슷한 책 찾기]: 대화 줄 끝에 이용자 말풍선과 결과 블록을 더한다
+  function showSimilar(book) {
+    add(element("div", "bubble bubble-user", similarTitle(book.title)));
+    add(similarBlock(book, false));
   }
 
   function showAnswer(reply, status, answer) {
@@ -81,13 +171,21 @@ export function createChat(ui) {
     reply.scrollIntoView({ block: "nearest" });
   }
 
+  // 실패를 대화 줄에 오류 띠로 그렸으면 참이다. 끊음(AbortError)·401·404는 띠 없이 거짓이다.
   function failed(error, target) {
-    if (error.name === "AbortError") return;
-    if (error.kind === "unauthorized") return ui.onUnauthorized();
-    if (error.kind === "not_found") return ui.onSessionLost();
+    if (error.name === "AbortError") return false;
+    if (error.kind === "unauthorized") {
+      ui.onUnauthorized();
+      return false;
+    }
+    if (error.kind === "not_found") {
+      ui.onSessionLost();
+      return false;
+    }
     // 409(답하는 중, 턴 한도)와 429(일일 상한)는 서버 문구를 그대로 보인다
     const shown = (error.kind === "conflict" || error.kind === "limit") && error.detail;
-    target.append(element("p", "reply-error", shown || GENERIC_ERROR));
+    target.append(alertBox(shown || GENERIC_ERROR));
+    return true;
   }
 
   async function runTurn(body, userText) {
@@ -96,10 +194,14 @@ export function createChat(ui) {
     ui.setBusy(true);
     add(element("div", "bubble bubble-user", userText));
     const reply = element("div", "reply");
-    const status = element("p", "reply-status", WAITING);
+    const status = element("p", "reply-status");
+    const statusText = element("span", "reply-status-text", WAITING);
+    status.append(dots(), statusText);
     reply.append(status);
     add(reply);
     controller = new AbortController();
+    // 실패하면 보낸 글을 입력칸에 되돌린다. 고른 책(본문에 message 없음)은 되돌리지 않는다.
+    const restorable = body.message !== undefined;
     let finished = false;
     let answered = false;
     try {
@@ -110,18 +212,20 @@ export function createChat(ui) {
       for await (const event of readEvents(response)) {
         if (event.name === "session") sessionId = event.data.session_id;
         else if (event.name === "found") showFound(reply, status, event.data.books);
-        else if (event.name === "status") status.textContent = event.data.text;
+        else if (event.name === "status") statusText.textContent = event.data.text;
         else if (event.name === "answer") {
           answered = true;
           showAnswer(reply, status, event.data);
         } else if (event.name === "done") finished = true;
       }
       status.remove();
-      const needsAnswer = body.message !== undefined;
-      if (!finished || (needsAnswer && !answered)) reply.append(element("p", "reply-error", GENERIC_ERROR));
+      if (!finished || (restorable && !answered)) {
+        reply.append(alertBox(GENERIC_ERROR));
+        if (restorable) ui.restoreInput(userText);
+      }
     } catch (error) {
       status.remove();
-      failed(error, reply);
+      if (failed(error, reply) && restorable) ui.restoreInput(userText);
     } finally {
       busy = false;
       controller = null;
@@ -139,18 +243,34 @@ export function createChat(ui) {
     return runTurn({ selected_library_book_id: id }, `『${title}』`);
   }
 
+  // "모두 찾기": 기다리는 동안 뼈대, 0권이면 한 줄과 다음 행동 버튼 둘(보조 버튼)
   async function showSearch(query) {
     const block = element("section", "results");
-    block.append(element("p", "results-title", `'${query}' 검색 결과`));
+    const waiting = skeletons();
+    block.append(element("p", "results-title", `'${query}' 검색 결과`), waiting);
     add(block);
     try {
       const books = await api.search(query);
+      waiting.remove();
       if (books.length === 0) {
-        block.append(element("p", "results-note", "찾은 책이 없어요."));
+        const next = element("div", "results-next");
+        const ask = element("button", "btn", ASK_BUTTON);
+        ask.type = "button";
+        ask.addEventListener("click", () => {
+          if (busy || ask.disabled) return;
+          ask.disabled = true;
+          sendText(query);
+        });
+        const request = element("button", "btn", BOOK_REQUEST_BUTTON);
+        request.type = "button";
+        request.addEventListener("click", () => ui.onRequestBook());
+        next.append(ask, request);
+        block.append(element("p", "results-note", SEARCH_EMPTY), next);
       } else {
         block.append(cards(books, "summary").strip);
       }
     } catch (error) {
+      waiting.remove();
       failed(error, block);
     }
     return true;
@@ -180,7 +300,7 @@ export function createChat(ui) {
     const top = found.slice(0, TWO_STEP_TOP_COUNT);
     const block = element("section", "results two-step");
     const lower = element("div", "two-step-lower");
-    lower.append(element("p", "results-note", LOWER_WAITING));
+    lower.append(skeletons());
     const ask = element("button", "btn two-step-ask", ASK_BUTTON);
     ask.type = "button";
     ask.addEventListener("click", () => {
@@ -203,11 +323,14 @@ export function createChat(ui) {
     searching = true;
     const mine = new AbortController();
     searchController = mine;
+    const waiting = skeletons();
+    add(waiting);
     let found = null;
     try {
       found = await api.search(text, mine.signal);
     } catch (error) {
       if (error.name === "AbortError") return;
+      waiting.remove();
       if (error.kind === "unauthorized") return ui.onUnauthorized();
     } finally {
       if (searchController === mine) {
@@ -216,6 +339,8 @@ export function createChat(ui) {
       }
     }
     if (mine.signal.aborted) return;
+    // 뼈대를 지우고 두 단계 결과를 그 자리에 둔다. 0권·실패면 대화(점 세 개)로 넘어간다.
+    waiting.remove();
     if (!found || found.length === 0) return sendText(text);
     showTwoStep(text, found);
   }
@@ -231,6 +356,23 @@ export function createChat(ui) {
     sessionId = null;
     ui.thread.replaceChildren();
     ui.emptyState.hidden = false;
+    ui.column.classList.add("is-empty");
+  }
+
+  // 빈 대화의 "이달의 추천": 게시본 제목·소개와 앞 3권을 대화의 추천 카드와 같은 카드로.
+  // 게시본이 없거나(null) 책이 없으면 줄을 제목째 숨긴다. 문구는 없다.
+  function showPicks(curation) {
+    const books = curation ? curation.books.slice(0, PICKS_COUNT) : [];
+    if (books.length === 0) {
+      ui.picks.hidden = true;
+      ui.picksBody.replaceChildren();
+      return;
+    }
+    const nodes = [element("p", "picks-name", curation.title)];
+    if (curation.intro) nodes.push(element("p", "picks-intro", curation.intro));
+    nodes.push(cards(books, "recommend").strip);
+    ui.picksBody.replaceChildren(...nodes);
+    ui.picks.hidden = false;
   }
 
   return {
@@ -238,6 +380,7 @@ export function createChat(ui) {
     sendSelected,
     showSearch,
     submitText,
+    showPicks,
     reset,
     get busy() {
       return busy;

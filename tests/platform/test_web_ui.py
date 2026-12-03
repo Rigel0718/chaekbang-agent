@@ -148,6 +148,7 @@ ALLOWED_CALLS = {
     "/catalog/books/{id}/similar": {"GET"},
     "/librarian/messages": {"POST"},
     "/librarian/sessions/{id}": {"DELETE"},
+    "/librarian/curations": {"GET"},
     "/library": {"GET"},
     "/library/guide": {"GET"},
     "/library/closures": {"GET", "POST"},
@@ -1374,6 +1375,527 @@ def test_reduced_motion_rule():
     assert re.search(r"animation(?:-duration)?:\s*(?:none|0m?s)\s*!important", block)
     # 움직임은 누름(100ms)과 칸(200ms) 토큰만 쓴다
     assert re.search(r"--t-press:\s*100ms", css) and re.search(r"--t-panel:\s*200ms", css)
+    # 기다림 표시의 점 세 개(.dots)만 따로 시간을 쓴다(움직임이 있는 곳 검사가 본다)
     for path in [BASE_CSS, *SCREEN_CSS]:
-        for duration in re.findall(r"\b\d+(?:\.\d+)?m?s\b", _css(path)):
-            assert duration in {"100ms", "200ms", "0s", "0ms"}, (path.name, duration)
+        for selector, body in _css_rules(path):
+            if _is_dots_rule(selector):
+                continue
+            for duration in re.findall(r"\b\d+(?:\.\d+)?m?s\b", body):
+                assert duration in {"100ms", "200ms", "0s", "0ms"}, (path.name, selector, duration)
+
+
+# 이용자 화면 배치(polish-librarian-layout)
+
+LIBRARIAN = PUBLIC / "librarian"
+LIBRARIAN_CSS = LIBRARIAN / "librarian.css"
+ACTIONS_JS = LIBRARIAN / "actions.js"
+BASKET_JS = LIBRARIAN / "basket.js"
+CARD_JS = SHARED / "card.js"
+
+
+def _is_dots_rule(selector: str) -> bool:
+    """기다림 표시의 점 세 개 규칙. 움직임은 여기에만 있다."""
+    return all(re.search(r"\.dots\b", part) for part in selector.split(","))
+
+
+def _block_of(html: str, element_id: str) -> str:
+    """id가 붙은 요소의 여는 태그부터 짝이 맞는 닫는 태그까지."""
+    start = html.index(_tag(html, element_id))
+    name = re.match(r"<(\w+)", html[start:]).group(1)
+    depth = 0
+    for match in re.finditer(rf"<(/?){name}\b[^>]*>", html[start:]):
+        depth += -1 if match.group(1) else 1
+        if depth == 0:
+            return html[start : start + match.end()]
+    raise AssertionError(f"닫히지 않은 요소: {element_id}")
+
+
+def _text_of(fragment: str) -> str:
+    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", fragment)).strip()
+
+
+def _media_blocks(css: str, head: str) -> list[str]:
+    """`@media`로 시작하는 블록 가운데 머리(괄호 안 조건)가 head와 같은 것들의 안쪽."""
+    blocks = []
+    for match in re.finditer(r"@media([^{]+)\{", css):
+        if re.sub(r"\s+", " ", match.group(1)).strip() == head:
+            blocks.append(_css_block(css[match.start() :], "@media"))
+    return blocks
+
+
+START_CARDS = {
+    "책 찾기": "책 제목이나 저자로 있는 곳을 찾아요",
+    "추천 받기": "읽고 싶은 것을 말하면 AI 사서가 골라 드려요",
+    "빌리기·반납": "휴대폰 번호로 로그인하고 빌려요",
+    "희망도서 신청": "없는 책은 신청해 주세요",
+}
+
+
+def test_start_screen_cards():
+    """[web-ui] 시작 화면의 할 수 있는 일 / 카드 셋: 카드 넷(셋째 둘), 안에 버튼·링크 없음."""
+    html = INDEX.read_text(encoding="utf-8")
+    start = _block_of(html, "start-screen")
+    inner = start[start.index(">") + 1 :]
+    assert not re.search(r"<(?:button|a)\b", inner)
+    text = _text_of(start)
+    for title, line in START_CARDS.items():
+        assert title in text and line in text, title
+    assert text.index("책 찾기") < text.index("추천 받기") < text.index("빌리기·반납")
+    # 셋째 자리: 빌리기·반납은 숨김으로, 희망도서 신청은 보이게 시작한다
+    loan = _tag(html, "start-loan")
+    request = _tag(html, "start-request")
+    assert re.search(r"\bhidden\b", loan) and not re.search(r"\bhidden\b", request)
+    assert "빌리기·반납" in _text_of(_block_of(html, "start-loan"))
+    assert "희망도서 신청" in _text_of(_block_of(html, "start-request"))
+    # 카드 문구는 고정 문구다(스크립트가 글자를 넣지 않는다)
+    code = _code(LIBRARIAN_MAIN)
+    assert not re.search(r"start(?:Loan|Request)\.(?:textContent|innerHTML)", code)
+
+
+def test_third_start_card_follows_loan_mode():
+    """[web-ui] 시작 화면의 할 수 있는 일 / 셋째 카드를 고르는 곳: [대출·반납]과 같은 판단 한 곳."""
+    code = _code(LIBRARIAN_MAIN)
+    guide = code[code.index("async function loadGuide(") :].split("\n}\n")[0]
+    tried, caught = guide.split("} catch (error) {")
+    assert 'const internal = guide.loan_mode === "internal";' in tried
+    assert "actions.setLoanAvailable(internal);" in tried
+    assert "setStartCard(internal);" in tried
+    # 안내를 읽지 못하면 희망도서 신청 카드
+    assert "setStartCard(false);" in caught
+    # 카드를 바꾸는 곳은 setStartCard 하나다
+    body = code[code.index("function setStartCard(internal)") :].split("\n}\n")[0]
+    assert "startLoan.hidden = !internal;" in body and "startRequest.hidden = internal;" in body
+    assert len(re.findall(r"start(?:Loan|Request)\.hidden\s*=", code)) == 2
+
+
+def _example_questions() -> list[str]:
+    code = _code(CHAT_JS)
+    block = re.search(r"export const EXAMPLE_QUESTIONS = \[(.*?)\];", code, re.S)
+    assert block
+    return re.findall(r'"([^"]+)"', block.group(1))
+
+
+def test_example_questions_count_and_text():
+    """[web-ui] 빈 대화의 예시 질문 / 버튼 수와 문구: 3~4개, 해요체, 마침표 없음."""
+    questions = _example_questions()
+    assert 3 <= len(questions) <= 4, questions
+    for text in questions:
+        assert not re.search(r"니다(?=[.?\s]|$)", text), text
+        assert not text.endswith("."), text
+        assert "AI 사서" in text or "사서" not in text, text
+
+
+def test_example_question_goes_straight_to_chat():
+    """[web-ui] 빈 대화의 예시 질문 / 바로 대화로: sendText만 부르고 찾기를 거치지 않는다."""
+    code = _code(LIBRARIAN_MAIN)
+    assert "EXAMPLE_QUESTIONS" in code
+    loop = code[code.index("for (const text of EXAMPLE_QUESTIONS)") :].split("\n}\n")[0]
+    assert "chat.sendText(text)" in loop
+    assert "submitText" not in loop and "api.search" not in loop and "showSearch" not in loop
+    # 답을 받는 중이거나 찾는 중이면 보내지 않는다
+    assert loop.index("chat.busy || chat.searching") < loop.index("chat.sendText(text)")
+    assert 'className = "btn"' in loop  # 보조 버튼. 빈 대화의 채운 버튼은 [보내기] 하나다
+
+
+def test_picks_read_published_curation_fields():
+    """[web-ui] 빈 대화의 이달의 추천 / 읽는 필드: PublishedCuration 필드만, 같은 책 카드."""
+    from app.library.schemas.curation import PublishedCuration
+
+    assert "publishedCurations: () =>" in API_JS.read_text(encoding="utf-8")
+    read: set[str] = set()
+    for path in sorted(LIBRARIAN.glob("*.js")):
+        read |= set(re.findall(r"\bcuration\.(\w+)", _code(path)))
+    assert {"title", "books"} <= read
+    assert read <= set(PublishedCuration.model_fields), read - set(PublishedCuration.model_fields)
+    chat = _code(CHAT_JS)
+    picks = chat[chat.index("function showPicks(curation)") :].split("\n  }\n")[0]
+    assert 'cards(books, "recommend")' in picks  # 대화의 추천 카드와 같은 카드
+    assert "slice(0, PICKS_COUNT)" in picks
+    assert re.search(r"const PICKS_COUNT = 3;", chat)
+    assert not re.search(r"innerHTML|outerHTML|insertAdjacentHTML", picks)
+
+
+def test_picks_hidden_without_curation():
+    """[web-ui] 빈 대화의 이달의 추천 / 게시본이 없음: 줄을 제목째 숨기고 실패 문구가 없다."""
+    html = INDEX.read_text(encoding="utf-8")
+    picks = _tag(html, "picks")
+    assert re.search(r"\bhidden\b", picks)
+    assert "이달의 추천" in _text_of(_block_of(html, "picks"))
+    assert "picks" in _text_of(_block_of(html, "empty")) or 'id="picks"' in _block_of(html, "empty")
+    chat = _code(CHAT_JS)
+    picks_js = chat[chat.index("function showPicks(curation)") :].split("\n  }\n")[0]
+    assert "ui.picks.hidden = true;" in picks_js and "books.length === 0" in picks_js
+    main = _code(LIBRARIAN_MAIN)
+    load = main[main.index("async function loadPicks()") :].split("\n}\n")[0]
+    assert "api.publishedCurations()" in load
+    caught = load.split("} catch (error) {")[1]
+    assert "chat.showPicks(null);" in caught
+    assert "onUnauthorized()" in caught
+    assert not re.search(r"showNotice|GENERIC_ERROR|textContent", caught)
+    # 도서관 안내를 부르는 세 곳(처음, resetAll, resetChat)에서 함께 부른다
+    assert main.count("loadGuide();") == 3 and main.count("loadPicks();") == 3
+
+
+def test_empty_state_toggled_in_two_places():
+    """[web-ui] 빈 대화와 대화 중의 배치 / 시작 거리는 한 곳에서 숨김: add 숨김, reset 보임."""
+    chat = _code(CHAT_JS)
+    assert len(re.findall(r"ui\.emptyState\.hidden\s*=", chat)) == 2
+    assert len(re.findall(r"is-empty", chat)) == 2
+    add = chat[chat.index("function add(node)") :].split("\n  }\n")[0]
+    assert "ui.emptyState.hidden = true;" in add
+    assert 'ui.column.classList.remove("is-empty");' in add
+    reset = chat[chat.index("function reset()") :].split("\n  }\n")[0]
+    assert "ui.emptyState.hidden = false;" in reset
+    assert 'ui.column.classList.add("is-empty");' in reset
+    # 처음 그린 화면은 빈 대화 상태다
+    html = INDEX.read_text(encoding="utf-8")
+    column = re.search(r'<section\b[^>]*\bclass="chat-col[^"]*"', html)
+    assert column and "is-empty" in column.group(0)
+    # 빈 대화에서 입력칸은 제목 아래, 자동완성은 아래로 펼친다
+    css = _css(LIBRARIAN_CSS)
+    assert re.search(r"\.chat-col\.is-empty\s+\.composer\s*\{[^}]*\border:", css)
+    assert re.search(r"\.is-empty\s+\.suggest\s*\{[^}]*top:\s*100%", css)
+
+
+def test_chat_column_one_width():
+    """[web-ui] 가운데 대화 칸 / 한 폭 값: 다섯 영역의 최대 폭은 --chat-w(800px) 하나다."""
+    css = _css(LIBRARIAN_CSS)
+    assert len(re.findall(r"--chat-w:\s*800px", css)) == 1
+    widths = []
+    for selector, body in _css_rules(LIBRARIAN_CSS):
+        for value in re.findall(r"max-width:\s*([^;]+)", body):
+            widths.append((selector, value.strip()))
+    chat = [(s, v) for s, v in widths if v == "var(--chat-w)"]
+    # 대화 칸 하나와 말풍선(읽기 좋은 폭)만 이 값을 쓴다
+    assert sorted(s for s, _ in chat) == [".bubble", ".chat-col"], chat
+    chat_rule = next(body for s, body in _css_rules(LIBRARIAN_CSS) if s == ".chat-col")
+    assert re.search(r"margin-inline:\s*auto", chat_rule)
+    # 알림·칸·시작 거리·대화 줄·입력칸에는 따로 고정 최대 폭이 없다
+    region = re.compile(r"\.(notice|desk-panel|empty|thread|composer)\b")
+    for selector, value in widths:
+        if region.search(selector):
+            assert value in {"100%", "none"}, (selector, value)
+    assert "760px" not in css
+
+
+def test_wide_screen_chat_fills_middle():
+    """[web-ui] 가운데 대화 칸 / 세 칸 배치의 넓은 대화 칸: 최대 폭을 풀고 말풍선은 --chat-w."""
+    css = _css(LIBRARIAN_CSS)
+    wide = _media_blocks(css, "(min-width: 1440px) and (orientation: landscape)")[0]
+    assert re.search(r"\.chat-col\s*\{[^}]*max-width:\s*none", wide)
+    outside = css.replace(wide, "")
+    assert re.search(r"\.bubble\s*\{[^}]*max-width:\s*var\(--chat-w\)", outside)
+
+
+def test_card_rows_up_to_three():
+    """[web-ui] 책 카드 줄 / 한 줄 최대 3장: 카드 칸 최소 폭은 320px과 줄 폭의 3분의 1 중 큰 값."""
+    rules = [body for selector, body in _css_rules(LIBRARIAN_CSS) if selector == ".cards"]
+    assert len(rules) == 1
+    columns = re.search(r"grid-template-columns:\s*([^;]+)", rules[0]).group(1)
+    compact = re.sub(r"\s+", "", columns)
+    expected = "repeat(auto-fill,minmax(max(320px,calc((100%-2*var(--s-3))/3)),1fr))"
+    assert compact == expected, columns
+    assert re.search(r"\bgap:\s*var\(--s-3\)", rules[0])
+
+
+def test_wide_screen_rule():
+    """[web-ui] 넓은 화면의 세 칸 배치 / 넓은 화면 규칙: 1440px 이상이고 가로일 때만 세 칸."""
+    css = _css(LIBRARIAN_CSS)
+    blocks = _media_blocks(css, "(min-width: 1440px) and (orientation: landscape)")
+    assert len(blocks) == 1
+    wide = blocks[0]
+    assert re.search(r"grid-template-columns:\s*260px\s+minmax\(0,\s*1fr\)\s+300px", wide)
+    assert re.search(r"\.top\s*\{[^}]*display:\s*contents", wide)
+    # 1440px 경계는 이 규칙에만 있다
+    assert len(re.findall(r"1440px", css)) == 1
+    # 위 띠 배치(기본)에서 메뉴 묶음은 위 띠 한 줄에 풀린다
+    outside = css.replace(wide, "")
+    assert re.search(r"\.menu\s*\{[^}]*display:\s*contents", outside)
+
+
+TOP_BUTTONS = {
+    "open-loan": "대출·반납",
+    "open-request": "희망도서 신청",
+    "new-chat": "새 대화",
+    "open-login": "회원 로그인",
+    "member-logout": "로그아웃",
+    "basket-toggle": "담은 책",
+    "staff-login": "직원 로그인",
+}
+
+
+def test_top_buttons_one_set():
+    """[web-ui] 넓은 화면의 세 칸 배치 / 버튼은 한 벌: 위 띠 버튼이 각각 하나씩이다."""
+    html = INDEX.read_text(encoding="utf-8")
+    controls = re.findall(r"<(?:button|a)\b[^>]*>(.*?)</(?:button|a)>", html, re.S)
+    texts = [_text_of(inner) for inner in controls]
+    for element_id, label in TOP_BUTTONS.items():
+        assert len(re.findall(rf'\bid="{element_id}"', html)) == 1, element_id
+        assert sum(1 for t in texts if t == label or t.startswith(f"{label} ")) == 1, label
+    # 위 띠는 메뉴 묶음과 회원 묶음 둘로 나뉜다
+    top = html[html.index('<header class="top"') : html.index("</header>")]
+    menu = _block_of(html, "menu")
+    member = _block_of(html, "member")
+    assert menu in top and member in top
+    for element_id in ("open-loan", "open-request", "new-chat", "staff-login", "due", "loan-note"):
+        assert f'id="{element_id}"' in menu, element_id
+    for element_id in ("open-login", "basket-toggle", "member-status", "member-logout"):
+        assert f'id="{element_id}"' in member, element_id
+
+
+def test_member_column_hint():
+    """[web-ui] 넓은 화면의 세 칸 배치 / 회원 칸의 안내: 로그인 전 안내 문장."""
+    html = INDEX.read_text(encoding="utf-8")
+    member = _text_of(_block_of(html, "member"))
+    assert "로그인하면 책을 담고 빌릴 수 있어요." in member
+    assert "회원" in member
+    # 제목·안내 보이기는 .app.logged-in 클래스 하나로 CSS가 한다(스크립트는 안 바꾼다)
+    assert "member-hint" not in _code(LIBRARIAN_MAIN)
+
+
+DESK_TITLES = {
+    "login": "회원 로그인",
+    "borrow": "대출·반납",
+    "return": "대출·반납",
+    "request": "희망도서 신청",
+}
+
+
+def test_desk_titles():
+    """[web-ui] 입력칸 칸의 제목과 닫기 / 칸 제목: 모드마다 제목이 있다."""
+    code = _code(ACTIONS_JS)
+    block = code[code.index("const MODES = {") :].split("};")[0]
+    titles = dict(re.findall(r'(\w+):\s*\{[^}]*\btitle:\s*"([^"]+)"', block))
+    assert titles == DESK_TITLES
+    render = code[code.index("function render()") :].split("\n  }\n")[0]
+    assert "ui.title.textContent = current.title;" in render
+    assert 'title: $("desk-title")' in _code(LIBRARIAN_MAIN)
+
+
+def test_desk_close_button():
+    """[web-ui] 입력칸 칸의 제목과 닫기 / 닫기 버튼: 글자 "닫기", 조용한 버튼, × 없음."""
+    html = INDEX.read_text(encoding="utf-8")
+    close = _tag(html, "desk-close")
+    assert _button_kind(_classes(close)) == "quiet"
+    assert "aria-label" not in close
+    assert _text_of(_block_of(html, "desk-close")) == "닫기"
+    desk = _block_of(html, "desk")
+    assert "×" not in desk
+    assert 'aria-labelledby="desk-title"' in _tag(html, "desk")
+    assert re.search(r'<h2\b[^>]*\bid="desk-title"', desk)
+
+
+def test_reply_waiting_dots():
+    """[web-ui] 기다림 표시 / AI 사서 답 기다림: 점 세 개와 진행 문구, 답이나 오류가 오면 지운다."""
+    chat = _code(CHAT_JS)
+    dots = chat[chat.index("function dots()") :].split("\n}\n")[0]
+    assert 'element("span", "dots")' in dots
+    assert "for (let i = 0; i < 3; i += 1)" in dots
+    turn = chat[chat.index("async function runTurn(") :].split("\n  }\n")[0]
+    assert "status.append(dots(), statusText)" in turn
+    assert "statusText.textContent = event.data.text" in turn
+    assert turn.count("status.remove();") >= 2
+    assert "font-style: italic" not in _css(LIBRARIAN_CSS)
+
+
+def test_search_waiting_skeletons():
+    """[web-ui] 기다림 표시 / 카드 뼈대: 찾기와 주제 검색은 뼈대 2장이고 글자 줄은 없다."""
+    chat = _code(CHAT_JS)
+    assert re.search(r"export const SKELETON_COUNT = 2;", chat)
+    assert "LOWER_WAITING" not in chat and "관련된 책을 찾는 중" not in chat
+    maker = chat[chat.index("function skeletons()") :].split("\n}\n")[0]
+    assert "i < SKELETON_COUNT" in maker and '"skeleton"' in maker
+    # 서명·저자 찾기, 아래 단, 모두 찾기 세 곳에서 쓴다
+    places = ("async function submitText(", "function showTwoStep(", "async function showSearch(")
+    for name in places:
+        body = chat[chat.index(name) :].split("\n  }\n")[0]
+        assert "skeletons()" in body, name
+    submit = chat[chat.index("async function submitText(") :].split("\n  }\n")[0]
+    # 0권·실패로 대화로 넘어가거나 401이면 뼈대를 지운다
+    assert submit.index("waiting.remove()") < submit.index("return sendText(text)")
+
+
+def test_empty_result_buttons():
+    """[web-ui] 빈 결과의 다음 행동 / 빈 결과 버튼: 문장 하나와 보조 버튼 둘."""
+    chat = _code(CHAT_JS)
+    search = chat[chat.index("async function showSearch(") :].split("\n  }\n")[0]
+    empty = search[search.index("books.length === 0") : search.index("} else {")]
+    assert '"찾은 책이 없어요."' in chat and "SEARCH_EMPTY" in empty
+    assert "ASK_BUTTON" in empty and "BOOK_REQUEST_BUTTON" in empty
+    assert "btn-primary" not in empty and '"send"' not in empty
+    assert "ui.onRequestBook()" in empty
+    # [AI 사서에게 묻기]는 한 번 보내고 꺼진다
+    assert "ask.disabled = true;" in empty and "sendText(query)" in empty
+    assert "if (busy || ask.disabled) return;" in empty
+
+
+def test_error_alert_in_thread():
+    """[web-ui] 대화 줄의 오류 알림 / 오류 띠: role="alert" 띠, 문구는 일반 실패나 서버 문구."""
+    chat = _code(CHAT_JS)
+    maker = chat[chat.index("function alertBox(text)") :].split("\n}\n")[0]
+    assert '"alert alert-error"' in maker and 'setAttribute("role", "alert")' in maker
+    assert "reply-error" not in chat
+    failed = chat[chat.index("function failed(") :].split("\n  }\n")[0]
+    assert "alertBox(shown || GENERIC_ERROR)" in failed
+    turn = chat[chat.index("async function runTurn(") :].split("\n  }\n")[0]
+    assert "alertBox(GENERIC_ERROR)" in turn
+    css = _css(LIBRARIAN_CSS)
+    rule = re.search(r"\.alert-error\s*\{([^}]*)\}", css)
+    assert rule and "var(--danger)" in rule.group(1)
+
+
+def test_failed_turn_restores_input():
+    """[web-ui] 대화 줄의 오류 알림 / 보낸 글 되돌리기: 실패하면 비어 있는 입력칸에만 되돌린다."""
+    chat = _code(CHAT_JS)
+    turn = chat[chat.index("async function runTurn(") :].split("\n  }\n")[0]
+    # 고른 책(본문에 message 없음)은 되돌리지 않는다
+    assert "const restorable = body.message !== undefined;" in turn
+    assert turn.count("if (restorable) ui.restoreInput(userText);") == 1
+    assert "if (failed(error, reply) && restorable) ui.restoreInput(userText);" in turn
+    # failed는 화면에 띠를 그렸을 때만 참이다(AbortError·401·404는 거짓)
+    failed = chat[chat.index("function failed(") :].split("\n  }\n")[0]
+    assert failed.count("return false;") == 3 and "return true;" in failed
+    main = _code(LIBRARIAN_MAIN)
+    restore = main[main.index("restoreInput(text) {") :].split("\n  },\n")[0]
+    assert "if (!input.value.trim()) input.value = text;" in restore
+
+
+def test_only_thread_scrolls():
+    """[web-ui] 입력칸 고정과 세로 화면 / 스크롤하는 곳: 화면은 창 높이, 스크롤은 세 곳뿐."""
+    rules = _css_rules(LIBRARIAN_CSS)
+    app_rules = [body for selector, body in rules if selector == ".app"]
+    assert any(re.search(r"height:\s*100dvh", body) for body in app_rules)
+    assert any(re.search(r"overflow:\s*hidden", b) for s, b in rules if s == "body")
+    scrolling = [s for s, b in rules if re.search(r"overflow-y:\s*auto", b)]
+    assert scrolling, "스크롤하는 곳이 없다"
+    for selector in scrolling:
+        assert re.fullmatch(r"\.thread|\.empty-more|\.basket ul|#basket-list", selector), selector
+    assert {".thread", ".empty-more"} <= set(scrolling)
+    assert any(s in {".basket ul", "#basket-list"} for s in scrolling)
+    composer = [b for s, b in rules if s == ".composer"]
+    assert any(re.search(r"flex:\s*none", b) for b in composer)
+
+
+def test_portrait_rule():
+    """[web-ui] 입력칸 고정과 세로 화면 / 세로 화면 규칙: 세로·폭 900px 이하는 한 칸과 [담은 책]."""
+    css = _css(LIBRARIAN_CSS)
+    blocks = _media_blocks(css, "(max-width: 900px), (orientation: portrait)")
+    assert len(blocks) == 1
+    narrow = blocks[0]
+    assert re.search(r"\.basket-toggle\s*\{[^}]*display:\s*inline-flex", narrow)
+    assert re.search(r"grid-template-columns:\s*minmax\(0,\s*1fr\)\s*;", narrow)
+    assert not _media_blocks(css, "(max-width: 900px)")  # 옛 규칙은 넓힌 규칙 하나로
+
+
+def test_card_and_basket_show_publisher():
+    """[web-ui] 책 카드와 담은 책의 출판사 / 카드와 담은 책이 읽는 값: 출판사 이름표를 붙인다."""
+    card = _code(CARD_JS)
+    meta = card[card.index("export function metaLine(book)") :].split("\n}\n")[0]
+    assert "book.author" in meta and "book.publisher" in meta
+    assert "`출판사 ${book.publisher}`" in meta
+    assert '.join(" · ")' in meta
+    assert "metaLine(book)" in card[card.index("export function createCard(") :]
+    assert "[book.author, book.publisher]" not in card
+    basket = _code(BASKET_JS)
+    assert re.search(r"import \{[^}]*\bmetaLine\b[^}]*\} from \"\.\./shared/card\.js\";", basket)
+    assert "metaLine(book)" in basket
+    # 담은 책이 읽는 필드는 BookSummary(BasketBook)에 있다
+    assert _card_fields_read(basket) <= set(BookSummary.model_fields)
+
+
+def test_external_loan_note_markup():
+    """[web-ui] 외부 대출 안내 / 처음 그린 화면: 숨김으로 시작하고 문구가 정해져 있다."""
+    html = INDEX.read_text(encoding="utf-8")
+    note = _tag(html, "loan-note")
+    assert re.search(r"\bhidden\b", note)
+    assert _text_of(_block_of(html, "loan-note")) == "대출·반납은 데스크에서 해 주세요."
+    # 운영 시간 바로 아래, 한 묶음
+    start = html.index('class="top-info"')
+    info = html[start : html.index("<button", start)]
+    assert info.index('id="due"') < info.index('id="loan-note"')
+
+
+def test_external_loan_note_condition():
+    """[web-ui] 외부 대출 안내 / 보이는 조건: 읽은 뒤 internal이 아닐 때만, 못 읽으면 숨김."""
+    code = _code(LIBRARIAN_MAIN)
+    guide = code[code.index("async function loadGuide(") :].split("\n}\n")[0]
+    tried, caught = guide.split("} catch (error) {")
+    assert "loanNote.hidden = internal;" in tried
+    assert "loanNote.hidden = true;" in caught
+    assert len(re.findall(r"loanNote\.hidden\s*=", code)) == 2
+
+
+def test_motion_only_on_dots():
+    """[web-ui] 움직임 줄이기 / 움직임이 있는 곳: animation과 @keyframes는 점 세 개에만."""
+    found_animation = False
+    for path in [BASE_CSS, *SCREEN_CSS]:
+        css = _css(path)
+        names = re.findall(r"@keyframes\s+([\w-]+)", css)
+        if path == LIBRARIAN_CSS:
+            assert names == ["dots"], names
+        else:
+            assert not names, (path.name, names)
+        for selector, body in _css_rules(path):
+            if not re.search(r"\banimation(?:-[\w-]+)?\s*:", body):
+                continue
+            if path == BASE_CSS and "prefers-reduced-motion" in css and "!important" in body:
+                continue  # 움직임 줄이기 규칙
+            assert path == LIBRARIAN_CSS and _is_dots_rule(selector), (path.name, selector)
+            assert re.search(r"animation:\s*dots\b", body) or "animation-delay" in body
+            found_animation = True
+    assert found_animation
+    # 뼈대는 움직이지 않는다
+    for selector, body in _css_rules(LIBRARIAN_CSS):
+        if "skeleton" in selector:
+            assert not re.search(r"\b(animation|transition)\b", body), selector
+
+
+# 카드의 비슷한 책 찾기
+
+
+def test_card_similar_button():
+    """[web-ui] 카드의 비슷한 책 찾기 / 버튼 이름과 부르는 곳: 비슷한 책 경로만 부른다."""
+    card = _code(CARD_JS)
+    assert '"비슷한 책 찾기"' in card
+    assert "이 책 물어보기" not in card
+    assert "options.onSimilar(book)" in card
+    chat = _code(CHAT_JS)
+    assert "이 책 물어보기" not in chat
+    options = chat[chat.index("const cardOptions = {") :].split("};")[0]
+    assert "onSimilar:" in options
+    assert "onAsk" not in options and "loadSimilar" not in options
+    block = chat[chat.index("function similarBlock(") :].split("\n  }\n")[0]
+    assert re.search(r"\bapi\s*\.similar\(", block)
+    assert "sendText" not in block and "sendSelected" not in block and "openMessages" not in block
+
+
+def test_card_has_no_inline_similar():
+    """[web-ui] 카드의 비슷한 책 찾기 / 카드 안 펼치기 없음: 펼치는 자리·본문 누르기가 없다."""
+    card = _code(CARD_JS)
+    gone_names = ('element("div", "similar")', "aria-expanded", "card.expand", "loadSimilar")
+    for gone in (*gone_names, 'role", "button'):
+        assert gone not in card, gone
+    create = card[card.index("export function createCard(") :]
+    assert "main.addEventListener" not in create
+    assert 'kind !== "similar"' not in create
+    base = _css(BASE_CSS)
+    assert not re.search(r"\.similar(-note)?\b", base)
+    assert not re.search(r"\.card-main:hover", base)
+    chat = _code(CHAT_JS)
+    assert ".expand()" not in chat
+
+
+def test_similar_block_added_to_thread():
+    """[web-ui] 카드의 비슷한 책 찾기 / 대화 줄에 더함: add를 거치고 뼈대·빈 결과·오류 띠."""
+    chat = _code(CHAT_JS)
+    block = chat[chat.index("function similarBlock(") :].split("\n  }\n")[0]
+    assert "skeletons()" in block
+    assert "SIMILAR_EMPTY" in block and "alertBox(" in block
+    assert re.search(r'const SIMILAR_EMPTY = "비슷한 책이 없어요\.";', chat)
+    show = chat[chat.index("function showSimilar(") :].split("\n  }\n")[0]
+    assert "add(" in show and "bubble-user" in show
+    # 기다리는 요청은 [새 대화]·비우기가 끊는다
+    assert "pending.add(" in block and "pending.delete(" in block
+    # 찾은 책이 한 권이면 그 카드 아래에 저절로 더한다
+    found = chat[chat.index("function showFound(") :].split("\n  }\n")[0]
+    assert "books.length === 1" in found and "similarBlock(" in found

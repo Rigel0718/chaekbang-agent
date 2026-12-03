@@ -2,7 +2,7 @@
 // 담기·빼기·비우기는 서버가 성공한 뒤에 사본을 바꾼다. 로그아웃하면 사본만 비우고 서버에는 남는다.
 // 브라우저 저장소에는 쓰지 않는다(공용 PC).
 import { api } from "../shared/api.js";
-import { basketLabel, formatSynced, statusText } from "../shared/card.js";
+import { basketLabel, formatSynced, metaLine, statusText } from "../shared/card.js";
 
 function element(tag, className, text) {
   const node = document.createElement(tag);
@@ -33,6 +33,8 @@ export function createBasket(ui) {
     for (const [id, book] of entries) {
       const row = element("li");
       row.append(element("strong", null, book.title));
+      const meta = metaLine(book);
+      if (meta) row.append(element("span", "meta", meta));
       const where = [book.shelf_location, book.call_number].filter(Boolean).join(" · ");
       if (where) row.append(element("span", "where", `서가 ${where}`));
       row.append(element("span", "state", statusText(book)));
