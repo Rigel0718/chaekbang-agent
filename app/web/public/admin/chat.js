@@ -3,10 +3,27 @@
 import { api, GENERIC_ERROR } from "../shared/api.js";
 import { button, el } from "../shared/dom.js";
 import { readEvents } from "../shared/sse.js";
+import { alertBox } from "./ui.js";
 
 const WAITING = "살펴보는 중…";
 const UNSUPPORTED_NOTE = "지금은 못 하는 분석이에요.";
 const SESSION_ENDED = "대화가 끝나 새 대화로 시작해요. 보낸 문장은 입력칸에 되돌려 놨어요.";
+// 빈 화면의 예시 질문. 누르면 그 문장을 한 번 보낸다(LLM 1회). 외부 대출 기관(과 운영 방식을 모를 때)은
+// 대출 분석을 못 하므로 other 벌에는 대출 질문이 없다.
+export const EXAMPLE_QUESTIONS = {
+  internal: [
+    "이번 달 대출이 많았던 분야 알려 주세요",
+    "1년 동안 한 번도 안 빌린 책 알려 주세요",
+    "어린이 책으로 큐레이션 만들어 주세요",
+    "희망도서로 구매 요청서 만들어 주세요",
+  ],
+  other: [
+    "어린이 책이랑 일반 책은 각각 몇 권이에요?",
+    "분실되거나 훼손된 책 보여 주세요",
+    "어린이 책으로 큐레이션 만들어 주세요",
+    "희망도서로 구매 요청서 만들어 주세요",
+  ],
+};
 // 초안 결과의 종류 → 승인 목록의 묶음
 const DRAFT_KINDS = { curation: "curations", template: "templates", purchase: "purchases" };
 
@@ -44,13 +61,23 @@ function tableBlock(result) {
   return block;
 }
 
-// ui: { thread, form, input, send, newChat, onDone(), onOpenDraft(kind, id), onUnauthorized() }
+// 기다림 표시의 점 세 개
+function dots() {
+  return el("span", { className: "dots", attrs: { "aria-hidden": "true" }, children: [el("span"), el("span"), el("span")] });
+}
+
+// ui: { panel, empty, examples, exampleSet(), thread, form, input, send, newChat, onDone(), onOpenDraft(kind, id),
+//       onUnauthorized() }
 export function createChat(ui) {
   let sessionId = null;
   let busy = false;
   let controller = null;
+  let examplesBuilt = false;
 
+  // 대화 줄에 무엇을 더하면 빈 화면(제목·안내·예시 질문)을 숨긴다. 다시 보이는 곳은 reset뿐이다.
   function add(node) {
+    ui.empty.hidden = true;
+    ui.panel.classList.remove("is-empty");
     ui.thread.append(node);
     node.scrollIntoView({ block: "nearest" });
   }
@@ -77,7 +104,8 @@ export function createChat(ui) {
     setBusy(true);
     add(el("div", { className: "bubble bubble-user", text }));
     const reply = el("div", { className: "reply" });
-    const status = el("p", { className: "reply-status", text: WAITING });
+    const statusText = el("span", { text: WAITING });
+    const status = el("p", { className: "reply-status", children: [dots(), statusText] });
     reply.append(status);
     add(reply);
     controller = new AbortController();
@@ -91,7 +119,7 @@ export function createChat(ui) {
       );
       for await (const event of readEvents(response)) {
         if (event.name === "session") sessionId = event.data.session_id;
-        else if (event.name === "status") status.textContent = event.data.text;
+        else if (event.name === "status") statusText.textContent = event.data.text;
         else if (event.name === "result") results.push(event.data);
         else if (event.name === "answer") {
           answered = true;
@@ -103,7 +131,7 @@ export function createChat(ui) {
         } else if (event.name === "done") finished = true;
       }
       status.remove();
-      if (!answered || !finished) reply.append(el("p", { className: "reply-error", text: GENERIC_ERROR }));
+      if (!answered || !finished) reply.append(alertBox(GENERIC_ERROR));
     } catch (error) {
       status.remove();
       if (error.name === "AbortError") return;
@@ -112,11 +140,11 @@ export function createChat(ui) {
         // 세션이 끝났다: 세션을 버리고 보낸 문장을 입력칸에 되돌린다
         sessionId = null;
         ui.input.value = text;
-        reply.append(el("p", { className: "reply-error", text: SESSION_ENDED }));
+        reply.append(alertBox(SESSION_ENDED));
         return;
       }
       const shown = (error.kind === "conflict" || error.kind === "limit") && error.detail;
-      reply.append(el("p", { className: "reply-error", text: shown || GENERIC_ERROR }));
+      reply.append(alertBox(shown || GENERIC_ERROR));
     } finally {
       controller = null;
       setBusy(false);
@@ -131,6 +159,21 @@ export function createChat(ui) {
     sessionId = null;
     ui.thread.replaceChildren();
     ui.input.value = "";
+    ui.empty.hidden = false;
+    ui.panel.classList.add("is-empty");
+  }
+
+  // 예시 질문 버튼은 운영 방식을 읽은 뒤(처음 show) 한 번 만든다
+  function buildExamples() {
+    if (examplesBuilt) return;
+    examplesBuilt = true;
+    const buttons = EXAMPLE_QUESTIONS[ui.exampleSet()].map((text) =>
+      button(text, () => {
+        if (busy) return;
+        send(text);
+      }),
+    );
+    ui.examples.replaceChildren(...buttons);
   }
 
   ui.form.addEventListener("submit", (event) => {
@@ -142,5 +185,5 @@ export function createChat(ui) {
   });
   ui.newChat.addEventListener("click", reset);
 
-  return { reset, show() {} };
+  return { reset, show: buildExamples };
 }

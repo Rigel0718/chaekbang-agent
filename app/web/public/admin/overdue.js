@@ -1,11 +1,10 @@
 // 오늘의 연체 탭: 승인한 틀로 채운 안내 문안 목록(회원 값 포함). 탭에 들어올 때마다 비우고 서버에서 다시 읽는다.
 import { api, GENERIC_ERROR } from "../shared/api.js";
-import { el } from "../shared/dom.js";
+import { button, el } from "../shared/dom.js";
 import { formatPhone } from "../shared/phone.js";
+import { alertBox, emptyLine, skeletonItems } from "./ui.js";
 
-const NO_TEMPLATE_HELP = "[AI 도우미]로 양식을 만들어 승인해 주세요.";
-
-// ui: { summary, list, onUnauthorized() }
+// ui: { summary, list, onOpenChat(), onUnauthorized() }
 export function createOverdue(ui) {
   function line(notice) {
     const item = el("li", { className: "row member-row" });
@@ -20,21 +19,23 @@ export function createOverdue(ui) {
   }
 
   async function load() {
-    ui.summary.textContent = "불러오는 중…";
+    ui.list.replaceChildren(...skeletonItems());
     try {
       const data = await api.overdueToday();
       ui.summary.textContent = `${data.today} 기준 ${data.total}건`;
-      if (data.lines.length === 0) ui.list.append(el("li", { className: "empty-note", text: "연체 중인 대출이 없어요." }));
+      ui.list.replaceChildren();
+      if (data.lines.length === 0) ui.list.append(emptyLine("연체 중인 대출이 없어요.", "li"));
       ui.list.append(...data.lines.map(line));
     } catch (error) {
       if (error.kind === "unauthorized") return ui.onUnauthorized();
+      ui.summary.textContent = "";
       if (error.kind === "conflict") {
-        ui.summary.textContent = "";
-        ui.list.append(el("li", { className: "error-line", text: `${error.detail || ""} ${NO_TEMPLATE_HELP}`.trim() }));
+        // 승인한 양식이 없다: 서버 문구와 [AI 도우미] 하나(안내 문장은 덧붙이지 않는다)
+        const chat = button("AI 도우미", () => ui.onOpenChat());
+        ui.list.replaceChildren(alertBox(error.detail || GENERIC_ERROR, { warn: true, action: chat, tag: "li" }));
         return;
       }
-      ui.summary.textContent = "";
-      ui.list.append(el("li", { className: "error-line", text: error.detail || GENERIC_ERROR }));
+      ui.list.replaceChildren(alertBox(error.detail || GENERIC_ERROR, { tag: "li" }));
     }
   }
 

@@ -2,6 +2,7 @@
 // 초안은 운영 대화로 만든다. 만들기·고치기 양식은 두지 않는다.
 import { api, GENERIC_ERROR } from "../shared/api.js";
 import { button, el, when, won } from "../shared/dom.js";
+import { alertBox, emptyLine, skeletonItems } from "./ui.js";
 
 const REJECT_LIMIT = 200; // 서버 반려 사유 상한과 같다
 const BUSY = "처리하는 중…";
@@ -28,6 +29,14 @@ const APPROVE_CONFIRM = {
 function statusLabel(row) {
   if (row.status === "draft" && row.rejected_reason) return "반려됨";
   return STATUS_LABELS[row.status] || row.status;
+}
+
+// 상태 배지의 색: 기다림(승인 대기), 됨(승인·게시 중·확정), 반려됨. 그 밖은 흐린 배지다.
+const STATUS_TONES = { pending_approval: "is-wait", approved: "is-ok", published: "is-ok", confirmed: "is-ok" };
+
+function statusTone(row) {
+  if (row.status === "draft" && row.rejected_reason) return "is-rejected";
+  return STATUS_TONES[row.status] || "";
 }
 
 // 종류마다 줄에 보일 것과 상세 그리기. 새 종류를 더하려면 여기에 한 항목을 더한다.
@@ -79,16 +88,11 @@ function purchaseDetail(row, box) {
     );
   } else if (estimate) {
     if (estimate.unavailable) {
-      box.append(el("p", { className: "error-line", text: "지금 정가를 조회할 수 없어요. 잠시 뒤 다시 해 주세요." }));
+      box.append(alertBox("지금 정가를 조회할 수 없어요. 잠시 뒤 다시 해 주세요.", { warn: true }));
     } else {
       box.append(el("p", { text: `추정 총액 ${won(estimate.estimated_total)} · ${when(estimate.priced_at)} 조회` }));
       if (estimate.missing_price_count > 0) {
-        box.append(
-          el("p", {
-            className: "error-line",
-            text: `가격 없는 항목이 ${estimate.missing_price_count}건 있으면 승인이 거절돼요.`,
-          }),
-        );
+        box.append(alertBox(`가격 없는 항목이 ${estimate.missing_price_count}건 있으면 승인이 거절돼요.`, { warn: true }));
       }
     }
   }
@@ -131,13 +135,13 @@ export function createApprovals(ui) {
       const rows = await (view === "pending" ? api.approvalPending(kind) : api.approvalAll(kind));
       list.replaceChildren();
       if (rows.length === 0) {
-        list.append(el("li", { className: "empty-note", text: view === "pending" ? "승인할 초안이 없어요." : "초안이 없어요." }));
+        list.append(emptyLine(view === "pending" ? "승인할 초안이 없어요." : "초안이 없어요.", "li"));
         return;
       }
       for (const row of rows) list.append(renderRow(kind, row));
     } catch (error) {
       if (error.kind === "unauthorized") return ui.onUnauthorized();
-      list.replaceChildren(el("li", { className: "error-line", text: error.detail || GENERIC_ERROR }));
+      list.replaceChildren(alertBox(error.detail || GENERIC_ERROR, { tag: "li" }));
     }
   }
 
@@ -149,7 +153,7 @@ export function createApprovals(ui) {
       attrs: { type: "button", "aria-expanded": String(open && open.kind === kind && open.id === row.id) },
       children: [
         el("span", { children: [el("span", { className: "row-title", text: info.title }), el("br"), el("span", { className: "row-meta", text: info.meta })] }),
-        el("span", { className: "status-badge", text: statusLabel(row) }),
+        el("span", { className: `status-badge ${statusTone(row)}`.trim(), text: statusLabel(row) }),
       ],
     });
     head.addEventListener("click", () => {
@@ -171,7 +175,7 @@ export function createApprovals(ui) {
       .then((row) => fillDetail(kind, row, box))
       .catch((error) => {
         if (error.kind === "unauthorized") return ui.onUnauthorized();
-        box.replaceChildren(el("p", { className: "error-line", text: error.detail || GENERIC_ERROR }));
+        box.replaceChildren(alertBox(error.detail || GENERIC_ERROR));
       });
     return box;
   }
@@ -179,10 +183,10 @@ export function createApprovals(ui) {
   function fillDetail(kind, row, box) {
     box.replaceChildren();
     if (row.status === "draft" && row.rejected_reason) {
-      box.append(el("p", { className: "error-line", text: `반려 사유: ${row.rejected_reason}` }));
+      box.append(alertBox(`반려 사유: ${row.rejected_reason}`, { warn: true }));
     }
     KINDS[kind].detail(row, box);
-    const errorLine = el("p", { className: "error-line", attrs: { role: "alert" } });
+    const errorLine = el("div", { className: "alert alert-error", attrs: { role: "alert" } });
     errorLine.hidden = true;
     const actions = el("div", { className: "detail-actions" });
     const buttons = [];
@@ -197,7 +201,7 @@ export function createApprovals(ui) {
       } catch (error) {
         if (error.kind === "unauthorized") return ui.onUnauthorized();
         for (const b of buttons) b.disabled = false;
-        errorLine.className = "error-line";
+        errorLine.className = "alert alert-error";
         // 409·503은 서버 문구를 그대로 보이고 상태는 바뀌지 않은 채다
         errorLine.textContent = error.detail || GENERIC_ERROR;
         return;
@@ -288,5 +292,11 @@ export function createApprovals(ui) {
     load();
   });
 
-  return { show: load, reveal };
+  // 탭에 들어올 때는 묶음마다 뼈대 줄을 먼저 보인다(줄을 펼치고 접을 때는 그대로 다시 그린다)
+  function show() {
+    for (const kind of ui.enabledKinds()) listOf(kind).replaceChildren(...skeletonItems());
+    return load();
+  }
+
+  return { show, reveal };
 }

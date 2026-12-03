@@ -8,11 +8,12 @@ import { createImports } from "./imports.js";
 import { createMembers } from "./members.js";
 import { createOverdue } from "./overdue.js";
 import { createRequests } from "./requests.js";
+import { createToday } from "./today.js";
 
 const me = await requireRole("admin");
 
 const $ = (id) => document.getElementById(id);
-const DEFAULT_TAB = "chat";
+const DEFAULT_TAB = "today";
 
 $("org").textContent = me.library_name;
 $("login-id").textContent = me.login_id;
@@ -27,6 +28,7 @@ function onUnauthorized() {
 let overdueEnabled = false;
 let collectionEnabled = false;
 let importsEnabled = false;
+let libraryMode = null; // [오늘]의 셋째 줄: "internal" | "external" | null(못 읽음)
 async function loadLibrary() {
   try {
     const mode = (await api.library()).loan_mode;
@@ -36,23 +38,33 @@ async function loadLibrary() {
       $("group-templates").hidden = false;
       collectionEnabled = true;
       $("tab-collection").hidden = false;
+      libraryMode = "internal";
     } else if (mode === "external") {
       importsEnabled = true;
       $("tab-imports").hidden = false;
+      libraryMode = "external";
     }
   } catch (error) {
     if (error.kind === "unauthorized") onUnauthorized();
   }
 }
 
+// 승인 목록 묶음과 승인 대기 수를 세는 종류. 연체 안내 양식은 자체 대출 기관만 쓴다.
+function enabledKinds() {
+  return overdueEnabled ? ["curations", "templates", "purchases"] : ["curations", "purchases"];
+}
+
+// [승인 목록] 탭 배지. [오늘]이 센 수도 여기로 온다.
+function setPendingCount(count) {
+  const badge = $("pending-count");
+  badge.textContent = String(count);
+  badge.hidden = count === 0;
+}
+
 async function refreshPendingCount() {
-  const kinds = overdueEnabled ? ["curations", "templates", "purchases"] : ["curations", "purchases"];
   try {
-    const lists = await Promise.all(kinds.map((kind) => api.approvalPending(kind)));
-    const count = lists.reduce((sum, list) => sum + list.length, 0);
-    const badge = $("pending-count");
-    badge.textContent = String(count);
-    badge.hidden = count === 0;
+    const lists = await Promise.all(enabledKinds().map((kind) => api.approvalPending(kind)));
+    setPendingCount(lists.reduce((sum, list) => sum + list.length, 0));
   } catch (error) {
     if (error.kind === "unauthorized") onUnauthorized();
   }
@@ -68,7 +80,21 @@ function openDraft(kind, id) {
 await loadLibrary();
 
 const tabs = {
+  today: createToday({
+    date: $("today-date"),
+    list: $("today-list"),
+    hours: $("today-hours"),
+    chat: $("today-chat"),
+    mode: () => libraryMode,
+    enabledKinds,
+    onPendingCount: setPendingCount,
+    onUnauthorized,
+  }),
   chat: createChat({
+    panel: $("panel-chat"),
+    empty: $("chat-empty"),
+    examples: $("chat-examples"),
+    exampleSet: () => (overdueEnabled ? "internal" : "other"),
     thread: $("chat-thread"),
     form: $("chat-form"),
     input: $("chat-input"),
@@ -81,7 +107,7 @@ const tabs = {
   approvals: createApprovals({
     root: $("panel-approvals"),
     note: $("approvals-note"),
-    enabledKinds: () => (overdueEnabled ? ["curations", "templates", "purchases"] : ["curations", "purchases"]),
+    enabledKinds,
     pendingButton: $("view-pending"),
     allButton: $("view-all"),
     onChanged: refreshPendingCount,
@@ -95,11 +121,15 @@ const tabs = {
   overdue: createOverdue({
     summary: $("overdue-summary"),
     list: $("list-overdue"),
+    onOpenChat: () => {
+      location.hash = "chat";
+    },
     onUnauthorized,
   }),
   imports: createImports({
     form: $("import-form"),
     file: $("import-file"),
+    fileName: $("import-file-name"),
     submit: $("import-submit"),
     columns: $("import-columns"),
     error: $("import-error"),

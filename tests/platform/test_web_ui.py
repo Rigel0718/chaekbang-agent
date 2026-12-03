@@ -12,11 +12,13 @@ from fastapi.routing import APIRoute
 from httpx import AsyncClient
 
 from app.core.config import get_settings
+from app.core.schemas import Page
 from app.library.api.catalog import MAX_QUERY_LENGTH
 from app.library.importing import rows as import_rows
 from app.library.importing.columns import LABELS
 from app.library.models.catalog import HoldingStatus
 from app.library.schemas.admin_results import DraftKind, DraftLink, TableResult
+from app.library.schemas.book_request import BookRequestAdminRead
 from app.library.schemas.catalog import (
     BookSummary,
     HoldingCreate,
@@ -25,9 +27,17 @@ from app.library.schemas.catalog import (
     RelatedBook,
 )
 from app.library.schemas.circulation import MemberCreate, MemberRead, MemberUpdate
-from app.library.schemas.guide import ClosureCreate, ClosureRead
+from app.library.schemas.guide import (
+    ClosureCreate,
+    ClosureRead,
+    DaySchedule,
+    GuideRead,
+    Span,
+    Today,
+)
 from app.library.schemas.holding_imports import HoldingImportRead, HoldingImportRow
 from app.library.schemas.librarian import BookCard
+from app.library.schemas.overdue_notice import NoticeList
 from app.main import app
 
 WEB = Path(__file__).resolve().parents[2] / "app" / "web"
@@ -622,13 +632,15 @@ ADMIN_MODE_SHOWS = {
 
 
 def test_admin_mode_tabs_start_hidden():
-    """[web-ui] 처음 그린 화면(관리자): 연체 탭·틀 묶음·장서 가져오기·장서 탭은 숨김으로 시작하고
-    회원·휴관일 탭은 숨기지 않는다."""
+    """[web-ui] 관리자 화면의 탭과 운영 방식 / 처음 그린 화면: 첫 탭은 [오늘]이고, 연체 탭·틀 묶음·
+    장서 가져오기·장서 탭은 숨김으로 시작하며 오늘·회원·휴관일 탭은 숨기지 않는다."""
     html = ADMIN_INDEX.read_text(encoding="utf-8")
+    tabs = re.findall(r'<button\b[^>]*\bclass="tab"[^>]*\bdata-tab="(\w+)"', html)
+    assert len(tabs) == 9 and tabs[0] == "today", tabs
     for element_id in ("tab-overdue", "group-templates", "tab-imports", "tab-collection"):
         tag = re.search(rf"<\w+\b[^>]*\bid=\"{element_id}\"[^>]*>", html)
         assert tag and re.search(r"\bhidden\b", tag.group(0)), element_id
-    for element_id in ("tab-members", "tab-closures"):
+    for element_id in ("tab-today", "tab-members", "tab-closures"):
         tag = re.search(rf"<\w+\b[^>]*\bid=\"{element_id}\"[^>]*>", html)
         assert tag and not re.search(r"\bhidden\b", tag.group(0)), element_id
 
@@ -647,14 +659,16 @@ def test_admin_mode_tabs_shown_in_one_place():
             assert code.count(show) == 1, show
 
 
-def test_admin_hidden_tab_hash_opens_chat():
-    """[web-ui] 자체 대출 기관(관리자): 숨긴 탭의 주소는 운영 대화로 간다."""
+def test_admin_hidden_tab_hash_opens_today():
+    """[web-ui] 관리자 화면의 탭과 운영 방식 / 기본 탭:
+    기본 탭은 [오늘]이고 숨긴 탭의 주소도 그리로 간다."""
     code = _admin_code("main.js")
     block = code[code.index("function tabName()") :].split("\n}")[0]
     assert 'if (name === "overdue" && !overdueEnabled) return DEFAULT_TAB;' in block
     assert 'if (name === "imports" && !importsEnabled) return DEFAULT_TAB;' in block
     assert 'if (name === "collection" && !collectionEnabled) return DEFAULT_TAB;' in block
-    assert 'const DEFAULT_TAB = "chat";' in code
+    assert 'const DEFAULT_TAB = "today";' in code
+    assert "if (!(name in tabs)) return DEFAULT_TAB;" in block
 
 
 def test_admin_chat_request_body_keys():
@@ -715,7 +729,7 @@ def test_admin_open_draft_button_and_reveal():
     assert "onOpenDraft: openDraft" in main
     assert "tabs.approvals.reveal(kind, id);" in main and 'location.hash = "approvals"' in main
     approvals = _admin_code("approvals.js")
-    assert "return { show: load, reveal };" in approvals
+    assert "return { show, reveal };" in approvals
     show = approvals[approvals.index("async function showTarget") :].split("\n  }")[0]
     assert show.index('view = "all"') < show.index("ui.note.textContent = NOT_FOUND")
     assert "scrollIntoView" in show
@@ -788,7 +802,12 @@ def test_admin_pending_count_skips_templates_for_external():
     main = _admin_code("main.js")
     chat = _admin_code("chat.js")
     assert "onDone: refreshPendingCount" in main and "ui.onDone()" in chat
-    assert main.count('overdueEnabled ? ["curations", "templates", "purchases"]') == 2
+    assert main.count('overdueEnabled ? ["curations", "templates", "purchases"]') == 1
+    kinds = _function(main.replace("\n}\n", "\n  }\n"), "enabledKinds")
+    both = '["curations", "templates", "purchases"] : ["curations", "purchases"]'
+    assert f"overdueEnabled ? {both}" in kinds
+    assert "enabledKinds().map((kind) => api.approvalPending(kind))" in main
+    assert main.count("    enabledKinds,\n") == 2  # [오늘]과 승인 목록이 같은 함수를 쓴다
     assert 'api.approvalPending("templates")' not in main
 
 
@@ -1739,7 +1758,7 @@ def test_error_alert_in_thread():
     assert "alertBox(shown || GENERIC_ERROR)" in failed
     turn = chat[chat.index("async function runTurn(") :].split("\n  }\n")[0]
     assert "alertBox(GENERIC_ERROR)" in turn
-    css = _css(LIBRARIAN_CSS)
+    css = _css(BASE_CSS)  # 오류 띠는 관리자 화면과 함께 쓰는 공통 부품이다(polish-admin-layout)
     rule = re.search(r"\.alert-error\s*\{([^}]*)\}", css)
     assert rule and "var(--danger)" in rule.group(1)
 
@@ -1831,7 +1850,7 @@ def test_motion_only_on_dots():
     for path in [BASE_CSS, *SCREEN_CSS]:
         css = _css(path)
         names = re.findall(r"@keyframes\s+([\w-]+)", css)
-        if path == LIBRARIAN_CSS:
+        if path == BASE_CSS:  # 점 세 개는 공통 부품이다(polish-admin-layout)
             assert names == ["dots"], names
         else:
             assert not names, (path.name, names)
@@ -1840,12 +1859,12 @@ def test_motion_only_on_dots():
                 continue
             if path == BASE_CSS and "prefers-reduced-motion" in css and "!important" in body:
                 continue  # 움직임 줄이기 규칙
-            assert path == LIBRARIAN_CSS and _is_dots_rule(selector), (path.name, selector)
+            assert path == BASE_CSS and _is_dots_rule(selector), (path.name, selector)
             assert re.search(r"animation:\s*dots\b", body) or "animation-delay" in body
             found_animation = True
     assert found_animation
     # 뼈대는 움직이지 않는다
-    for selector, body in _css_rules(LIBRARIAN_CSS):
+    for selector, body in [*_css_rules(BASE_CSS), *_css_rules(LIBRARIAN_CSS)]:
         if "skeleton" in selector:
             assert not re.search(r"\b(animation|transition)\b", body), selector
 
@@ -1899,3 +1918,292 @@ def test_similar_block_added_to_thread():
     # 찾은 책이 한 권이면 그 카드 아래에 저절로 더한다
     found = chat[chat.index("function showFound(") :].split("\n  }\n")[0]
     assert "books.length === 1" in found and "similarBlock(" in found
+
+
+# 관리자 화면 배치(polish-admin-layout)
+
+TODAY_JS = ADMIN / "today.js"
+ADMIN_UI_JS = ADMIN / "ui.js"
+ADMIN_CSS = ADMIN / "admin.css"
+
+
+def _reads(code: str, name: str) -> set[str]:
+    """`name.field` 꼴로 읽는 필드."""
+    return set(re.findall(rf"\b{name}\.(\w+)", code))
+
+
+def test_today_reads_only_counts():
+    """[web-ui] 관리자 화면의 회원 값 / [오늘]이 읽는 값: 희망도서는 total과 첫 줄의 created_at,
+    오늘의 연체는 total뿐이다."""
+    code = _code(TODAY_JS)
+    assert _reads(code, "requests") == {"items", "total"}
+    assert "requests.items[0].created_at" in code
+    assert re.findall(r"requests\.items\[0\]\.(\w+)", code) == ["created_at"]
+    assert _reads(code, "overdue") == {"total"}
+    assert {"total", "items"} <= set(Page.model_fields)
+    assert "created_at" in BookRequestAdminRead.model_fields and "total" in NoticeList.model_fields
+    for field in ("member_number", "phone", "lines", "message", ".name"):
+        assert field not in code, field
+
+
+def test_today_rows_and_buttons():
+    """[web-ui] 관리자 화면의 [오늘] 할 일 / 줄과 버튼: 부르는 목록과 줄 버튼이 가는 탭."""
+    code = _code(TODAY_JS)
+    calls = set(re.findall(r"\bapi\.(\w+)\(", code))
+    assert calls == {"approvalPending", "bookRequests", "overdueToday", "importList", "guide"}
+    assert "location.hash = tab;" in code
+    tabs = set(re.findall(r'tab: "(\w+)"', code)) | set(re.findall(r'go\("(\w+)"\)', code))
+    assert tabs == {"approvals", "requests", "overdue", "imports", "chat"}
+    assert _reads(code, "record") <= set(HoldingImportRead.model_fields)
+    # 연체 409(양식 없음)는 경고 띠와 [AI 도우미]
+    overdue = _function(code, "overdueRow")
+    assert 'error.kind !== "conflict"' in overdue and 'button("AI 도우미"' in overdue
+    assert "warn: true" in overdue
+
+
+def test_today_one_primary_button():
+    """[web-ui] 관리자 화면의 [오늘] 할 일 / 채운 버튼 하나: 수가 1 이상인 첫 줄만 채운 버튼이다."""
+    code = _code(TODAY_JS)
+    mark = _function(code, "markPrimary")
+    assert "rows.find((row) => row.action && row.count !== null && row.count > 0)" in mark
+    assert 'row.action.className = row === first ? "primary" : "btn";' in mark
+    assert code.count('"primary"') == 1
+    assert "markPrimary(rows);" in code
+
+
+def test_today_mode_passed_in():
+    """[web-ui] 관리자 화면의 [오늘] 할 일 / 운영 방식은 한 곳에서: [오늘]은 운영 방식 필드를 읽지
+    않고 조립 스크립트가 넘긴 값을 쓴다."""
+    assert "loan_mode" not in _code(TODAY_JS)
+    main = _admin_code("main.js")
+    assert "mode: () => libraryMode," in main
+    for mode in ("internal", "external"):
+        assert main.count(f'libraryMode = "{mode}";') == 1, mode
+    third = _function(_code(TODAY_JS), "thirdRow")
+    assert 'mode === "internal"' in third and 'mode === "external"' in third
+
+
+def test_today_guide_fields():
+    """[web-ui] 관리자 화면의 [오늘] 운영 / 안내를 읽는 곳: 읽는 안내 필드가 GuideRead에 있다."""
+    code = _code(TODAY_JS)
+    assert _reads(code, "guide") <= set(GuideRead.model_fields)
+    assert {"registered", "today", "next_days"} <= _reads(code, "guide")
+    assert _reads(code, "today") <= set(Today.model_fields)
+    assert _reads(code, "day") <= set(DaySchedule.model_fields)
+    assert _reads(code, "span") <= set(Span.model_fields)
+    assert '"운영 시간을 등록하지 않았어요."' in code
+
+
+def _admin_examples() -> dict[str, list[str]]:
+    code = _admin_code("chat.js")
+    body = code[code.index("export const EXAMPLE_QUESTIONS = {") :].split("\n};")[0]
+    sets = {}
+    for name, items in re.findall(r"(\w+): \[(.*?)\]", body, flags=re.S):
+        sets[name] = re.findall(r'"([^"]+)"', items)
+    return sets
+
+
+def test_admin_example_question_sets():
+    """[web-ui] 운영 대화의 빈 화면과 예시 질문 / 예시 질문 상수:
+    두 벌, 각 4개, other에는 대출 질문이 없다."""
+    sets = _admin_examples()
+    assert set(sets) == {"internal", "other"}
+    assert all(len(items) == 4 for items in sets.values())
+    assert not [text for text in sets["other"] if "대출" in text]
+    assert not [text for items in sets.values() for text in items if text.endswith(".")]
+    main = _admin_code("main.js")
+    assert 'exampleSet: () => (overdueEnabled ? "internal" : "other"),' in main
+
+
+def test_admin_chat_empty_toggled_in_two_places():
+    """[web-ui] 운영 대화의 빈 화면과 예시 질문 / 보이고 숨는 곳:
+    더할 때 숨기고 [새 대화]에서 보인다."""
+    code = _admin_code("chat.js")
+    assert code.count("ui.empty.hidden = ") == 2
+    add = _function(code, "add")
+    assert "ui.empty.hidden = true;" in add and 'ui.panel.classList.remove("is-empty");' in add
+    reset = _function(code, "reset")
+    assert "ui.empty.hidden = false;" in reset and 'ui.panel.classList.add("is-empty");' in reset
+    html = ADMIN_INDEX.read_text(encoding="utf-8")
+    assert "is-empty" in _classes(_tag(html, "panel-chat"))
+    assert not re.search(r"\bhidden\b", _tag(html, "chat-empty"))
+    assert "회원 이름·번호는 적지 마세요." in _block_of(html, "chat-empty")
+
+
+def test_admin_example_question_sends():
+    """[web-ui] 운영 대화의 빈 화면과 예시 질문 / 누르면 보냄:
+    보조 버튼이고 기다리는 중에는 보내지 않는다."""
+    code = _admin_code("chat.js")
+    build = _function(code, "buildExamples")
+    assert "EXAMPLE_QUESTIONS[ui.exampleSet()]" in build
+    assert "button(text, () => {" in build and "primary" not in build
+    assert build.index("if (busy) return;") < build.index("send(text);")
+    assert "show: buildExamples" in code
+
+
+def test_admin_row_buttons_quiet():
+    """[web-ui] 관리자 표의 줄 행동 / 줄 버튼 종류:
+    [수정]·[반납]·[취소]는 조용한 버튼, [삭제]는 오류 색
+    조용한 버튼이고 테두리 위험 버튼이 없다."""
+    for name in ("members.js", "closures.js", "collection.js", "imports.js"):
+        code = _admin_code(name)
+        assert '"btn danger"' not in code, name
+        for found in re.findall(r'button\("삭제", [^\n]*', code):
+            assert '"btn btn-quiet danger")' in found, (name, found)
+    members = _admin_code("members.js")
+    assert re.search(r'button\("수정", [^\n]*"btn btn-quiet"\)', members)
+    assert re.search(r'button\("취소", [^\n]*"btn btn-quiet"\)', members)
+    assert 'button("삭제", () => remove(member), "btn btn-quiet danger")' in members
+    collection = _admin_code("collection.js")
+    assert re.search(r'button\("반납", [^\n]*"btn btn-quiet"\)', collection)
+    css = _css(ADMIN_CSS)
+    rule = re.search(r"\.btn-quiet\.danger\s*\{([^}]*)\}", css)
+    assert rule and "var(--danger)" in rule.group(1)
+    # 테두리 위험 버튼은 승인 목록 상세 안에서만 쓴다
+    assert not re.search(r"(?m)^\.btn\.danger\b", css)
+
+
+def test_admin_request_close_button_position():
+    """[web-ui] 관리자 표의 줄 행동 / 처리 완료 자리: 보조 버튼이고 줄 오른쪽에 놓인다."""
+    code = _admin_code("requests.js")
+    close = code[code.index('const close = button("처리 완료"') :].split("\n    });")[0]
+    assert "primary" not in close and '"btn' not in close  # 기본 보조 버튼
+    assert '"row req-row"' in code and '"req-what"' in code
+    rule = re.search(r"\.req-row\s*\{([^}]*)\}", _css(ADMIN_CSS))
+    assert rule and "display: flex" in rule.group(1)
+
+
+def test_admin_on_loan_badge():
+    """[web-ui] 관리자 표의 줄 행동 / 대출 중 배지: 공통 대출 상태 배지 옆에 조용한 [반납]."""
+    code = _admin_code("collection.js")
+    status = _function(code, "statusCell")
+    assert 'className: "status loan-state", text: "대출 중"' in status
+    # 버튼을 먼저 만들고 배지 다음에 둔다
+    assert status.index('"대출 중"') > status.index('button("반납"')
+    assert re.search(r"(?m)^\.status\s*\{", _css(BASE_CSS))
+    rule = re.search(r"table\.grid td\s*\{([^}]*)\}", _css(ADMIN_CSS))
+    assert rule and "height: 48px" in rule.group(1)
+
+
+def test_admin_file_picker_markup():
+    """[web-ui] 장서 가져오기의 파일 고르기 모양 / 기본 파일 칸 숨김:
+    숨긴 입력칸과 이름표, 파일 이름 자리,
+    꺼진 [올리기]."""
+    html = ADMIN_INDEX.read_text(encoding="utf-8")
+    assert "visually-hidden" in _classes(_tag(html, "import-file"))
+    assert re.search(r'<label for="import-file" class="btn">\s*파일 고르기\s*</label>', html)
+    assert "고른 파일이 없어요" in _block_of(html, "import-file-name")
+    assert re.search(r"\bdisabled\b", _tag(html, "import-submit"))
+    rule = re.search(r"\.visually-hidden\s*\{([^}]*)\}", _css(BASE_CSS))
+    assert rule and "display: none" not in rule.group(1) and "clip" in rule.group(1)
+    assert 'input[type="file"]' not in _css(ADMIN_CSS)
+
+
+def test_admin_file_picker_sync():
+    """[web-ui] 장서 가져오기의 파일 고르기 모양 / 올리기 켜기:
+    선택이 바뀌거나 비워질 때 이름과 [올리기]를 고친다."""
+    code = _admin_code("imports.js")
+    sync = _function(code, "syncFile")
+    assert "ui.fileName.textContent" in sync and "ui.submit.disabled = busy || !file;" in sync
+    assert 'ui.form.classList.toggle("has-file", Boolean(file));' in sync
+    resets = code.count("ui.form.reset();")
+    assert resets == 2 and code.count("ui.form.reset();\n      syncFile();") == resets
+    change = code[code.index('ui.file.addEventListener("change"') :].split("});")[0]
+    assert "syncFile();" in change
+    assert "ui.submit.disabled = value || !ui.file.files[0];" in _function(code, "setBusy")
+
+
+def test_admin_skeleton_rows():
+    """[web-ui] 관리자 화면의 기다림 표시 / 뼈대 줄: 상수 3, 목록·표를 읽기 전에 뼈대를 넣는다."""
+    helper = _code(ADMIN_UI_JS)
+    assert "export const SKELETON_ROWS = 3;" in helper
+    for name in ("today.js", "approvals.js", "requests.js", "overdue.js", "imports.js"):
+        assert "skeletonItems()" in _admin_code(name), name
+    for name in ("collection.js", "members.js", "closures.js"):
+        assert "skeletonTable(COLUMNS.length)" in _admin_code(name), name
+    # 뼈대 다음에 오는 결과·빈 결과·오류는 그 자리를 바꾼다(표 탭의 실패는 뼈대를 지운다)
+    for name in ("collection.js", "members.js"):
+        load = _function(_admin_code(name), "load")
+        assert "if (offset === 0) ui.table.replaceChildren();" in load, name
+
+
+def test_admin_errors_are_alerts():
+    """[web-ui] 관리자 화면의 빈 결과와 알림 띠 / 오류는 알림 띠: 오류 요소는 role="alert" 띠다."""
+    helper = _code(ADMIN_UI_JS)
+    maker = helper[helper.index("export function alertBox(") :].split("\n}\n")[0]
+    assert '"alert alert-warn" : "alert alert-error"' in maker and 'role: "alert"' in maker
+    for path in [*ADMIN.glob("*.js"), ADMIN_INDEX, ADMIN_CSS]:
+        text = path.read_text(encoding="utf-8")
+        assert "error-line" not in text and "reply-error" not in text, path.name
+    html = ADMIN_INDEX.read_text(encoding="utf-8")
+    for tag in re.findall(r'<\w+\b[^>]*\bid="[\w-]*(?:-error|-note)"[^>]*>', html):
+        assert {"alert", "alert-error"} <= _classes(tag) and 'role="alert"' in tag, tag
+
+
+def test_admin_overdue_without_template():
+    """[web-ui] 관리자 화면의 회원 값 / 양식이 없는 연체:
+    서버 문구와 [AI 도우미] 하나, 덧붙인 안내 없음."""
+    code = _admin_code("overdue.js")
+    assert "NO_TEMPLATE_HELP" not in code and "양식을 만들어" not in code
+    conflict = code[code.index('if (error.kind === "conflict")') :].split("return;")[0]
+    assert 'button("AI 도우미", () => ui.onOpenChat())' in conflict
+    assert "alertBox(error.detail || GENERIC_ERROR, { warn: true, action: chat" in conflict
+    assert 'location.hash = "chat";' in _admin_code("main.js")
+
+
+def test_admin_reply_waiting_dots():
+    """[web-ui] 관리자 화면의 기다림 표시 / 답 기다림:
+    점 세 개와 진행 문구, 답이나 오류가 오면 지운다."""
+    code = _admin_code("chat.js")
+    dots = code[code.index("function dots()") :].split("\n}\n")[0]
+    assert 'className: "dots"' in dots and dots.count('el("span")') == 3
+    send = _function(code, "send")
+    assert 'el("p", { className: "reply-status", children: [dots(), statusText] })' in send
+    assert "statusText.textContent = event.data.text" in send
+    assert send.count("status.remove();") >= 2
+
+
+STATE_PARTS = re.compile(r"^\.(alert|alert-error|alert-warn|dots|skeleton-line|visually-hidden)\b")
+
+
+def test_state_parts_in_base_css():
+    """[web-ui] 관리자 화면의 빈 결과와 알림 띠 / 공통 모양:
+    띠·점 세 개·뼈대 규칙은 공통 CSS에만 있다."""
+    base = _css(BASE_CSS)
+    for selector in (".alert {", ".alert-error {", ".alert-warn {", ".dots {", ".skeleton-line {"):
+        assert selector in base, selector
+    warn = re.search(r"\.alert-warn\s*\{([^}]*)\}", base)
+    assert warn and "var(--wait)" in warn.group(1) and "var(--wait-bg)" in warn.group(1)
+    for path in SCREEN_CSS:
+        for selector, _body in _css_rules(path):
+            for part in selector.split(","):
+                assert not STATE_PARTS.match(part.strip()), (path.name, selector)
+
+
+def test_admin_header_logout_quiet():
+    """[web-ui] 관리자 화면 머리와 상태 배지 / 머리 버튼:
+    [로그아웃]은 조용한 버튼이고 아이디와 한 묶음이다."""
+    html = ADMIN_INDEX.read_text(encoding="utf-8")
+    assert _classes(_tag(html, "logout")) == {"btn", "btn-quiet"}
+    me = html[html.index('<div class="me">') :].split("</div>")[0]
+    assert 'id="login-id"' in me and 'id="logout"' in me
+
+
+def test_admin_status_badges():
+    """[web-ui] 관리자 화면 머리와 상태 배지 / 상태 배지: 바탕과 글자가 함께 있고 색은 토큰이다."""
+    code = _admin_code("approvals.js")
+    tones = re.search(r"const STATUS_TONES = \{([^}]*)\};", code).group(1)
+    assert dict(re.findall(r'(\w+): "([\w-]+)"', tones)) == {
+        "pending_approval": "is-wait",
+        "approved": "is-ok",
+        "published": "is-ok",
+        "confirmed": "is-ok",
+    }
+    assert 'return "is-rejected";' in code
+    css = _css(ADMIN_CSS)
+    for tone in ("is-wait", "is-ok"):
+        rule = re.search(rf"\.status-badge\.{tone}\s*\{{([^}}]*)\}}", css)
+        body = rule.group(1) if rule else ""
+        assert "background: var(--" in body and "color: var(--" in body, tone
+    base = re.search(r"\.status-badge\s*\{([^}]*)\}", css)
+    assert base and "background:" in base.group(1)

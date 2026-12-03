@@ -10,11 +10,12 @@
 </head>
 <body class="admin">
   <header class="admin-top">
-    <div class="who"><img class="mark" src="../shared/logo.svg" alt=""> <strong id="org"></strong> <span class="brand-sub">AI 사서</span> <span id="login-id" class="muted"></span></div>
-    <button type="button" id="logout" class="btn">로그아웃</button>
+    <div class="who"><img class="mark" src="../shared/logo.svg" alt=""> <strong id="org"></strong> <span class="brand-sub">AI 사서</span></div>
+    <div class="me"><span id="login-id" class="muted"></span> <button type="button" id="logout" class="btn btn-quiet">로그아웃</button></div>
   </header>
 
   <nav class="tabs" aria-label="관리 화면">
+    <button type="button" class="tab" data-tab="today" id="tab-today">오늘</button>
     <button type="button" class="tab" data-tab="chat" id="tab-chat">AI 도우미</button>
     <button type="button" class="tab" data-tab="approvals" id="tab-approvals">승인 목록 <span id="pending-count" class="badge" hidden></span></button>
     <button type="button" class="tab" data-tab="requests" id="tab-requests">희망도서</button>
@@ -26,12 +27,38 @@
   </nav>
 
   <main class="admin-main">
-    <section id="panel-chat" class="panel" data-panel="chat" hidden>
+    <section id="panel-today" class="panel" data-panel="today" hidden>
+      <h2 id="today-date" class="today-date"></h2>
+      <div class="today">
+        <section class="today-todo">
+          <h3>할 일</h3>
+          <ul class="todo-list" id="today-list"></ul>
+        </section>
+        <div class="today-side">
+          <section class="today-card">
+            <h3>오늘 운영</h3>
+            <div id="today-hours"></div>
+          </section>
+          <section class="today-card">
+            <h3>AI 도우미</h3>
+            <p class="muted">궁금한 현황을 묻거나 큐레이션·구매 요청서 초안을 만들 수 있어요.</p>
+            <button type="button" id="today-chat" class="btn">AI 도우미</button>
+          </section>
+        </div>
+      </div>
+    </section>
+
+    <section id="panel-chat" class="panel is-empty" data-panel="chat" hidden>
+      <div id="chat-empty" class="chat-empty">
+        <h2 class="chat-empty-title">무엇을 도와드릴까요?</h2>
+        <p class="chat-empty-note muted">회원 이름·번호는 적지 마세요.</p>
+        <div id="chat-examples" class="examples"></div>
+      </div>
       <div id="chat-thread" class="thread" aria-live="polite"></div>
       <form id="chat-form" class="chat-form" autocomplete="off">
         <input id="chat-input" type="text" maxlength="500" placeholder="예: 이번 달 대출이 많은 분야 알려줘" aria-label="AI 도우미에게 질문" autocomplete="off">
         <button type="submit" id="chat-send" class="primary">보내기</button>
-        <button type="button" id="chat-new" class="btn">새 대화</button>
+        <button type="button" id="chat-new" class="btn btn-quiet">새 대화</button>
       </form>
     </section>
 
@@ -40,7 +67,7 @@
         <button type="button" class="btn" id="view-pending" aria-pressed="true">승인 대기</button>
         <button type="button" class="btn" id="view-all" aria-pressed="false">전체</button>
       </div>
-      <p id="approvals-note" class="error-line" role="alert"></p>
+      <p id="approvals-note" class="alert alert-error" role="alert"></p>
       <section class="group" data-kind="curations"><h2>큐레이션</h2><ul class="list" id="list-curations"></ul></section>
       <section class="group" data-kind="templates" id="group-templates" hidden><h2>연체 안내 양식</h2><ul class="list" id="list-templates"></ul></section>
       <section class="group" data-kind="purchases"><h2>구매 요청서</h2><ul class="list" id="list-purchases"></ul></section>
@@ -60,12 +87,17 @@
 
     <section id="panel-imports" class="panel" data-panel="imports" hidden>
       <h2>책 목록 파일 올리기</h2>
-      <form id="import-form" class="import-form">
-        <input id="import-file" type="file" accept=".xlsx,.xls,.csv,.txt" aria-label="책 목록 파일(xlsx, CSV)" required>
-        <button type="submit" id="import-submit" class="primary">올리기</button>
+      <form id="import-form" class="pick">
+        <input id="import-file" class="visually-hidden" type="file" accept=".xlsx,.xls,.csv,.txt" aria-label="책 목록 파일(xlsx, CSV)">
+        <label for="import-file" class="btn">파일 고르기</label>
+        <div class="file-name">
+          <p id="import-file-name">고른 파일이 없어요</p>
+          <p class="muted">대출 프로그램에서 내보낸 엑셀이나 CSV 파일</p>
+        </div>
+        <button type="submit" id="import-submit" class="primary" disabled>올리기</button>
       </form>
       <div id="import-columns" class="import-columns"></div>
-      <p id="import-error" class="error-line" role="alert"></p>
+      <p id="import-error" class="alert alert-error" role="alert"></p>
       <div id="import-summary"></div>
       <h2>지난 가져오기</h2>
       <ul class="list" id="list-imports"></ul>
@@ -99,9 +131,9 @@
           <button type="submit" id="register-submit" class="primary">등록</button>
           <button type="button" id="register-close" class="btn">닫기</button>
         </div>
-        <p id="register-error" class="entry-wide error-line" role="alert"></p>
+        <p id="register-error" class="entry-wide alert alert-error" role="alert"></p>
       </form>
-      <p id="collection-error" class="error-line" role="alert"></p>
+      <p id="collection-error" class="alert alert-error" role="alert"></p>
       <div id="collection-table" class="table-wrap"></div>
       <button type="button" id="collection-more" class="btn" hidden>더 보기</button>
     </section>
@@ -122,9 +154,9 @@
           <button type="submit" id="member-submit" class="primary">등록</button>
           <button type="button" id="member-close" class="btn">닫기</button>
         </div>
-        <p id="member-form-error" class="entry-wide error-line" role="alert"></p>
+        <p id="member-form-error" class="entry-wide alert alert-error" role="alert"></p>
       </form>
-      <p id="member-error" class="error-line" role="alert"></p>
+      <p id="member-error" class="alert alert-error" role="alert"></p>
       <div id="member-table" class="table-wrap"></div>
       <button type="button" id="member-more" class="btn" hidden>더 보기</button>
     </section>
@@ -136,7 +168,7 @@
         <input id="closure-reason" type="text" maxlength="100" placeholder="사유" aria-label="휴관 사유" autocomplete="off">
         <button type="submit" id="closure-submit" class="primary">등록</button>
       </form>
-      <p id="closure-error" class="error-line" role="alert"></p>
+      <p id="closure-error" class="alert alert-error" role="alert"></p>
       <div id="closure-table" class="table-wrap"></div>
     </section>
   </main>

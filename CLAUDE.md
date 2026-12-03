@@ -16,7 +16,7 @@ MVP 대상은 작은도서관이다. 독립서점은 2단계 '모드'(대출 대
 ## 현재 단계
 
 <!-- 이 절은 세 줄까지만. 결정·수치·미룬 일은 docs/roadmap.md에 쓴다. -->
-진행 중: 없음(`polish-librarian-layout` archive 끝) · 다음: 프론트엔드 다듬기 C 관리자 화면(`docs/ui-ux.md` 9절, propose 전)
+진행 중: 없음(`polish-admin-layout` archive 끝) · 다음: 미정(`docs/roadmap.md`의 남은 change, 또는 `docs/ui-ux.md` 9절 D 움직임·마감)
 change 순서와 상태, 확정된 기본값(임베딩 텍스트, 주제로 찾기, 비슷한 책, 최근 기록), 미룬 일은 `docs/roadmap.md`에 있다.
 
 ## OpenSpec 작업 규칙

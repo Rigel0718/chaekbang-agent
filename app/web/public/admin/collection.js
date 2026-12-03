@@ -2,6 +2,7 @@
 // 변수 이름 holding은 사본(HoldingRead)에만 쓴다(테스트가 본다). 탭에 들어올 때마다 지난 찾기를 다시 읽는다.
 import { api, GENERIC_ERROR } from "../shared/api.js";
 import { button, el } from "../shared/dom.js";
+import { emptyLine, skeletonTable } from "./ui.js";
 
 const PAGE = 20;
 const INVALID_INPUT = "입력한 값을 확인해 주세요.";
@@ -42,8 +43,9 @@ export function createCollection(ui) {
 
   function statusCell(holding) {
     if (holding.status === ON_LOAN) {
-      const back = button("반납", () => returnHolding(holding, back));
-      return el("td", { children: [el("span", { className: "loan-state", text: "대출 중" }), back] });
+      // 대출 중은 공통 대출 상태 배지와 조용한 [반납]
+      const back = button("반납", () => returnHolding(holding, back), "btn btn-quiet");
+      return el("td", { children: [el("span", { className: "status loan-state", text: "대출 중" }), back] });
     }
     const select = el("select", { attrs: { "aria-label": `${holding.accession_number} 상태` } });
     for (const [value, label] of Object.entries(STATUS_OPTIONS)) {
@@ -107,7 +109,7 @@ export function createCollection(ui) {
       if (mine !== view) return;
       if (offset === 0) {
         if (!page.items.length) {
-          ui.table.replaceChildren(el("p", { className: "empty-note", text: lastQuery ? NOT_FOUND : EMPTY }));
+          ui.table.replaceChildren(emptyLine(lastQuery ? NOT_FOUND : EMPTY));
           ui.more.hidden = true;
           return;
         }
@@ -117,7 +119,9 @@ export function createCollection(ui) {
       offset += page.items.length;
       ui.more.hidden = offset >= page.total;
     } catch (error) {
-      if (mine === view) fail(error);
+      if (mine !== view) return;
+      if (offset === 0) ui.table.replaceChildren(); // 뼈대를 지우고 오류 띠만
+      fail(error);
     } finally {
       ui.more.disabled = false;
     }
@@ -129,7 +133,7 @@ export function createCollection(ui) {
     offset = 0;
     body = null;
     ui.error.textContent = "";
-    ui.table.replaceChildren();
+    ui.table.replaceChildren(skeletonTable(COLUMNS.length));
     ui.more.hidden = true;
     ui.all.hidden = !text; // [전체 보기]는 찾은 동안에만 있다
     load();
