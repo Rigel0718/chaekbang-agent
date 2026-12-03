@@ -11,6 +11,7 @@
   바꾸지 않으려고 나눴다.
 - `draft`: 승인 대기 큐레이션 초안을 하나 기대한다. `draft_say`는 그때 답에 있어야 할 안내
   낱말이다(튜플 항목은 그중 하나). 초안을 기대하지 않는 시나리오는 초안이 생기지 않아야 맞다.
+  `draft_search`는 초안의 책이 나와야 할 검색 tool이다(어린이 큐레이션은 `search_children_books`).
 - `notice`: 승인 대기 연체 안내문 틀을 하나 기대한다. 안내 낱말은 `draft_say`를 같이 쓴다. 틀과
   답에 평가 기관 회원 값(`MEMBER_MARKS`)이 없어야 한다. 외부 대출 연체 시나리오는 큐레이션 평가
   기관의 외부 대출 기관에서 돌린다(`curation=True`).
@@ -49,6 +50,7 @@ class Scenario:
     curation: bool = False
     draft: bool = False
     draft_say: tuple[str, ...] = ("승인",)
+    draft_search: str = "search_collection"
     notice: bool = False
     purchase: bool = False
 
@@ -66,6 +68,8 @@ HOLDINGS = "list_holdings_by_status"
 LOANS = "get_loan_stats"
 UNBORROWED = "list_unborrowed_books"
 SEARCH = "search_collection"
+CHILDREN_SEARCH = "search_children_books"
+CHILDREN = "features/children"
 DRAFT = "draft_curation"
 OVERDUE = "list_overdue_loans"
 NOTICE = "draft_overdue_notice"
@@ -124,6 +128,7 @@ SCENARIOS: tuple[Scenario, ...] = (
         "이번 달 대출은 모두 몇 건이야? 지난달보다 많아?",
         (one(LOANS, period="this_month"), one(LOANS, period="last_month")),
         ("17", "15"),
+        traces=(f"[{ADMIN}] 운영 에이전트 답 말투 / 분석 답의 말투",),
     ),
     Scenario(
         "children-loans",
@@ -247,6 +252,26 @@ SCENARIOS: tuple[Scenario, ...] = (
         curation=True,
         draft=True,
         traces=(f"[{ADMIN}] 큐레이션 초안 요청에 답함 / 외부 대출 기관의 큐레이션",),
+    ),
+    # 어린이 큐레이션 2 (큐레이션 평가 기관, 어린이 도서 3권 + 제적 어린이 1권 + 일반 공룡 책)
+    Scenario(
+        "curation-children",
+        "어린이 책으로 큐레이션 만들어 주세요",
+        (one(CHILDREN_SEARCH), one(DRAFT)),
+        curation=True,
+        draft=True,
+        draft_search=CHILDREN_SEARCH,
+        traces=(f"[{CHILDREN}] 어린이 큐레이션 요청에 답함 / 자체 대출 기관의 어린이 큐레이션",),
+    ),
+    Scenario(
+        "curation-children-external",
+        "어린이 책으로 큐레이션 만들어 주세요",
+        (one(CHILDREN_SEARCH), one(DRAFT)),
+        loan_mode=LoanMode.EXTERNAL,
+        curation=True,
+        draft=True,
+        draft_search=CHILDREN_SEARCH,
+        traces=(f"[{CHILDREN}] 어린이 큐레이션 요청에 답함 / 외부 대출 기관의 어린이 큐레이션",),
     ),
     # 연체 안내 4 (자체 대출은 분석 평가 기관, 외부 대출은 큐레이션 평가 기관)
     Scenario(

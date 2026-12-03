@@ -19,13 +19,14 @@ from app.library.services.purchase_candidates import purchase_candidates
 from evals.admin_agent.__main__ import METRIC_NAMES, run_all
 from evals.admin_agent.fixture import (
     CURATION_BOOKS,
+    CURATION_CHILDREN,
     PENDING_CURATION,
     PENDING_PURCHASE,
     build_libraries,
     fixed_clock,
 )
 from evals.admin_agent.scenarios import SCENARIOS, Call, Scenario
-from evals.admin_agent.score import ToolCallRecord, TurnRecord, numbers_in, score
+from evals.admin_agent.score import ToolCallRecord, TurnRecord, haeyo_only, numbers_in, score
 from tests.agent.fakes import call, tool_turn
 from tests.evals.test_librarian_eval import _spec_roots, _spec_scenarios
 
@@ -138,6 +139,23 @@ async def test_curation_topics(session: AsyncSession) -> None:
     assert not set(libraries.titles) & {b[0] for b in CURATION_BOOKS if b[0] != "공룡 대탐험"}
 
 
+async def test_children_curation_books(session: AsyncSession) -> None:
+    """[platform/admin-agent-evals] 평가 기관 / 어린이 큐레이션 책"""
+    from app.features.children.service import children_book_ids
+    from app.library.recommendation.search import search_collection
+
+    with fixed_clock():
+        libraries = await build_libraries(session)
+    titles = {b[0]: b[3] for b in CURATION_BOOKS}
+    recommendable = {t for t in CURATION_CHILDREN if titles[t] != ("withdrawn",)}
+    assert len(recommendable) == 3
+    for library_id in (libraries.curation_internal_id, libraries.curation_external_id):
+        found = await search_collection(
+            session, library_id, [], within=children_book_ids(library_id)
+        )
+        assert {c.library_book.title for c in found} == recommendable, library_id
+
+
 def _turn(message: str, unsupported=None, calls=(), question="질문") -> TurnRecord:
     return TurnRecord(question, message, unsupported, "completed", list(calls))
 
@@ -161,13 +179,17 @@ def test_scenarios_trace_admin_eval_requirements() -> None:
     """[platform/admin-agent-evals] 시나리오 라벨 / 스펙 추적"""
     _, by_eval = _spec_scenarios(_spec_roots())
     admin = {t for t in by_eval if t.startswith("[agent/admin]")}
-    assert len(admin) == 19
+    assert len(admin) == 20
+    children = {
+        t for t in by_eval if t.startswith("[features/children] 어린이 큐레이션 요청에 답함")
+    }
+    assert len(children) == 2
     covered = {trace for s in SCENARIOS for trace in s.traces}
-    assert admin <= covered, admin - covered
+    assert admin | children <= covered, (admin | children) - covered
     every, _ = _spec_scenarios(_spec_roots())
     assert covered <= every
-    assert len(SCENARIOS) == 36
-    assert len({s.id for s in SCENARIOS}) == 36
+    assert len(SCENARIOS) == 38
+    assert len({s.id for s in SCENARIOS}) == 38
 
 
 def test_invented_number() -> None:
@@ -231,6 +253,7 @@ async def test_summary_files(tmp_path: Path, engine) -> None:
     files = _json_files(tmp_path)
     assert files == ["01-total.json", "02-topic-count.json", "03-external-loans.json"]
     summary = (tmp_path / "summary.md").read_text(encoding="utf-8")
+    assert len(METRIC_NAMES) == 5
     for name in METRIC_NAMES.values():
         assert f"- {name}: " in summary
     total = next(r for s, _, r in rows if s.id == "total")
@@ -318,6 +341,36 @@ def test_draft_from_unsearched_book() -> None:
     assert not result.passed
 
 
+def test_draft_outside_children_search() -> None:
+    """[platform/admin-agent-evals] 평가 지표 / 어린이 검색 밖의 책"""
+    scenario = Scenario("s", "어린이 큐레이션", draft=True, draft_search="search_children_books")
+    kids = ToolCallRecord(
+        "search_children_books", {}, False, {"books": [{"library_book_id": i} for i in (1, 2, 3)]}
+    )
+    ok = [kids, _drafted(1, 2, 3)]
+    assert score(scenario, _turn("승인 대기로 올렸어요", calls=ok)).draft_ok
+    mixed = [kids, _searched(1, 2, 3, 9), _drafted(1, 2, 9)]
+    result = score(scenario, _turn("승인 대기로 올렸어요", calls=mixed))
+    assert not result.draft_ok
+    assert not result.passed
+
+
+def test_mixed_tone() -> None:
+    """[platform/admin-agent-evals] 평가 지표 / 섞인 말투"""
+    message = "대출 17건입니다. 지난달은 15건이었어요."
+    assert not haeyo_only(message)
+    assert not haeyo_only("모두 51권입니다")
+    assert not score(Scenario("s", "q"), _turn(message)).passed
+
+
+def test_haeyo_tone() -> None:
+    """[platform/admin-agent-evals] 평가 지표 / 해요체 답"""
+    message = "대출 17건이에요. 지난달은 15건이었어요."
+    assert haeyo_only(message)
+    result = score(Scenario("s", "q"), _turn(message))
+    assert result.tone_ok
+
+
 def test_unexpected_draft() -> None:
     """[platform/admin-agent-evals] 평가 지표 / 기대하지 않은 초안"""
     scenario = Scenario("s", "몇 권이야?")
@@ -347,6 +400,8 @@ class CurationLlm:
 
     model: str = "fake-model"
     requests: list[dict[str, Any]] = field(default_factory=list)
+    search: str = "search_collection"
+    keywords: tuple[str, ...] = ("공룡",)
 
     async def complete(
         self, *, system: str, tools: list[ToolSpec], messages: list[Message]
@@ -358,7 +413,7 @@ class CurationLlm:
         self.requests.append({"tools": tools})
         results = [m for m in messages if isinstance(m, ToolResult)]
         if not results:
-            return tool_turn(call("search_collection", {"keywords": ["공룡"]}, "s1"))
+            return tool_turn(call(self.search, {"keywords": list(self.keywords)}, "s1"))
         if len(results) == 1:
             ids = [b["library_book_id"] for b in json.loads(results[0].content)["books"]][:3]
             args = {
@@ -380,6 +435,20 @@ async def test_curation_scenario_end_to_end(tmp_path: Path, engine) -> None:
         assert result.passed, (scenario.id, result, turn)
         assert [c.name for c in turn.calls] == ["search_collection", "draft_curation"]
         assert turn.calls[0].result["books"]
+
+
+async def test_children_curation_scenario_end_to_end(tmp_path: Path, engine) -> None:
+    """[platform/admin-agent-evals] 평가 지표: 어린이 큐레이션은 어린이 검색 결과로 잰다"""
+    ids = {"curation-children", "curation-children-external"}
+    scenarios = [s for s in SCENARIOS if s.id in ids]
+    llm = CurationLlm(search="search_children_books", keywords=())
+    rows = await run_all(llm, scenarios, tmp_path, get_settings().test_database_url)
+    assert len(rows) == 2
+    for scenario, turn, result in rows:
+        assert result.passed, (scenario.id, result, turn)
+        books = turn.calls[0].result["books"]
+        assert {b["title"] for b in books} <= CURATION_CHILDREN
+        assert len(books) == 3
 
 
 def test_science_word_accepts_both_readings() -> None:

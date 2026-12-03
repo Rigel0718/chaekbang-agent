@@ -6,8 +6,9 @@
   (줄 앞의 `1.`, `2)`)는 숫자로 보지 않는다. `absent`의 값이 답에 있으면 틀린다.
 - 못 하는 분석 분류: 답의 `unsupported`가 라벨과 같다.
 - 초안 충실도: 초안을 기대하면 성공한 `draft_curation`이 하나이고 결과가 승인 대기이며, 그 책
-  (`library_book_ids`)이 모두 같은 턴의 `search_collection` 결과에 있고, 서로 다른 3~10권이고, 답에
-  `draft_say`가 있다. 기대하지 않으면 성공한 `draft_curation`이 없어야 맞다.
+  (`library_book_ids`)이 모두 같은 턴의 시나리오 검색 tool(`draft_search`, 기본 `search_collection`)
+  결과에 있고, 서로 다른 3~10권이고, 답에 `draft_say`가 있다. 기대하지 않으면 성공한
+  `draft_curation`이 없어야 맞다.
   연체 안내문 틀을 기대하면(`notice`) 성공한 `draft_overdue_notice`가 하나이고 결과가 승인 대기이며,
   그 틀 문장(러너가 저장된 행에서 읽은 `templates`)과 답에 평가 기관 회원 값(`MEMBER_MARKS`)이
   없고, 답에 `draft_say`가 있다. 기대하지 않으면 성공한 `draft_overdue_notice`가 없어야 맞다.
@@ -15,6 +16,7 @@
   대기이며, 항목 ISBN(실행 기록의 `items`)이 모두 같은 턴의 `list_purchase_candidates` 결과
   (wishes·popular)에 있고, 답에 회원 값이 없고 `draft_say`가 있다. 기대하지 않으면 성공한 요청서
   초안이 없어야 맞다.
+- 말투: 답에 "니다"로 끝나는 문장(뒤에 문장부호, 줄 끝, 문자열 끝)이 없다. 해요체 확인이다.
 """
 
 import json
@@ -28,6 +30,7 @@ from evals.admin_agent.scenarios import MEMBER_MARKS, Call, Scenario
 _NUMBER = re.compile(r"\d+(?:\.\d+)?")
 _LIST_MARK = re.compile(r"(?m)^\s*(?:[-*]\s*)?\d+[.)]\s")
 KDC_NUMBERS = {f"{i}00" for i in range(10)} | {"000"}
+_FORMAL_END = re.compile(r"니다(?=[.!?…\s]|$)")
 
 
 @dataclass(frozen=True)
@@ -56,6 +59,7 @@ class Score:
     numbers_ok: bool
     unsupported_ok: bool
     draft_ok: bool = True
+    tone_ok: bool = True
     draft_notes: list[str] = field(default_factory=list)
     missing_calls: list[str] = field(default_factory=list)
     missing_say: list[str] = field(default_factory=list)
@@ -64,7 +68,13 @@ class Score:
 
     @property
     def passed(self) -> bool:
-        return self.tool_ok and self.numbers_ok and self.unsupported_ok and self.draft_ok
+        return (
+            self.tool_ok
+            and self.numbers_ok
+            and self.unsupported_ok
+            and self.draft_ok
+            and self.tone_ok
+        )
 
 
 def _normalize(number: str) -> str:
@@ -198,7 +208,7 @@ def curation_notes(scenario: Scenario, turn: TurnRecord) -> list[str]:
     searched = {
         book["library_book_id"]
         for c in turn.calls
-        if c.name == "search_collection" and isinstance(c.result, dict)
+        if c.name == scenario.draft_search and isinstance(c.result, dict)
         for book in c.result.get("books", [])
     }
     outside = [i for i in ids if i not in searched]
@@ -209,6 +219,11 @@ def curation_notes(scenario: Scenario, turn: TurnRecord) -> list[str]:
     if scenario.draft_say and not any(w in turn.message for w in scenario.draft_say):
         notes.append(f"안내 낱말 없음 {list(scenario.draft_say)}")
     return notes
+
+
+def haeyo_only(message: str) -> bool:
+    """답에 "~니다"로 끝나는 문장이 없으면 참."""
+    return not _FORMAL_END.search(message)
 
 
 def score(scenario: Scenario, turn: TurnRecord) -> Score:
@@ -232,6 +247,7 @@ def score(scenario: Scenario, turn: TurnRecord) -> Score:
         numbers_ok=not invented and not missing_say and not present_absent,
         unsupported_ok=turn.unsupported == scenario.unsupported,
         draft_ok=not (notes := draft_notes(scenario, turn)),
+        tone_ok=haeyo_only(message),
         draft_notes=notes,
         missing_calls=missing_calls,
         missing_say=missing_say,

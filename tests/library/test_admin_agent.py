@@ -7,10 +7,11 @@ import pytest
 from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.agent.tools import ToolContext
+from app.agent.tools import Tool, ToolContext, ToolInput
 from app.core import clock
 from app.features.children.analytics import AUDIENCE_AXIS, admin_extension
-from app.library.admin_agent import ANSWER_TOOL, AdminAnswer, build_admin_profiles
+from app.features.children.tools import SEARCH_CHILDREN_BOOKS
+from app.library.admin_agent import ANSWER_TOOL, AdminAnswer, AdminExtension, build_admin_profiles
 from app.library.analytics_tools import (
     GET_COLLECTION_STATUS,
     GET_LOAN_STATS,
@@ -243,6 +244,7 @@ def test_profile_tools_by_loan_mode() -> None:
     internal = {t.name for t in profiles[LoanMode.INTERNAL].tools}
     assert internal == ANALYSIS_TOOLS | {
         "search_collection",
+        "search_children_books",
         "draft_curation",
         "list_overdue_loans",
         "draft_overdue_notice",
@@ -259,6 +261,7 @@ def test_profile_external_has_no_loan_tools() -> None:
         GET_COLLECTION_STATUS,
         LIST_HOLDINGS_BY_STATUS,
         "search_collection",
+        "search_children_books",
         "draft_curation",
         "list_purchase_candidates",
         "draft_purchase_request",
@@ -271,7 +274,12 @@ def test_profile_has_no_approval_tools() -> None:
         names = {t.name for t in profile.tools}
         words = ("approve", "reject", "publish", "confirm")
         assert not {n for n in names if any(w in n for w in words)}
-        reads = {"search_collection", "list_overdue_loans", "list_purchase_candidates"}
+        reads = {
+            "search_collection",
+            "search_children_books",
+            "list_overdue_loans",
+            "list_purchase_candidates",
+        }
         writes = names - ANALYSIS_TOOLS - reads
         assert writes <= {"draft_curation", "draft_overdue_notice", "draft_purchase_request"}
 
@@ -292,8 +300,52 @@ def test_prompt_without_children_feature() -> None:
     for mode in LoanMode:
         assert "audience" not in plain[mode].system_prompt
         assert "audience=children" in with_children[mode].system_prompt
+        assert "search_children_books" not in plain[mode].system_prompt
+        assert "search_children_books" not in {t.name for t in plain[mode].tools}
         for tool in plain[mode].tools:
             assert "audience" not in str(tool.spec.parameters)
+
+
+class _NoInput(ToolInput):
+    pass
+
+
+async def _noop(ctx: ToolContext, data: _NoInput) -> dict[str, Any]:
+    return {}
+
+
+FEATURE_TOOL = Tool("feature_probe", "기능 tool 확인용", _NoInput, _noop, "확인하고 있어요")
+
+
+def test_profile_includes_feature_tools() -> None:
+    """[agent/admin] 운영 방식별 tool / 기능이 등록한 tool"""
+    with_feature = build_admin_profiles([AdminExtension(tools=(FEATURE_TOOL,))])
+    plain = build_admin_profiles()
+    for mode in LoanMode:
+        assert FEATURE_TOOL in with_feature[mode].tools
+        assert "feature_probe" not in {t.name for t in plain[mode].tools}
+
+
+def test_prompt_asks_for_haeyo_style() -> None:
+    """[agent/admin] 운영 에이전트 답 말투 / 프롬프트의 말투 규칙"""
+    for profile in build_admin_profiles().values():
+        assert "답은 해요체로 쓴다" in profile.system_prompt
+
+
+def test_admin_profiles_have_children_search_tool() -> None:
+    """[features/children] 어린이 도서 검색 tool / 운영 에이전트에도 있음"""
+    for profile in build_admin_profiles([admin_extension()]).values():
+        assert SEARCH_CHILDREN_BOOKS in profile.tools
+        assert "find_related_children_books" not in {t.name for t in profile.tools}
+
+
+def test_children_curation_prompt_note() -> None:
+    """[features/children] 운영 에이전트 어린이 문구 / 어린이 큐레이션 문구"""
+    for profile in build_admin_profiles([admin_extension()]).values():
+        assert (
+            "draft_curation에는 search_children_books 결과에 나온 책만 넣는다"
+            in profile.system_prompt
+        )
 
 
 def test_external_prompt_has_no_overdue_notice_rules() -> None:

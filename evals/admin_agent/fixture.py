@@ -178,6 +178,9 @@ CURATION_BOOKS: tuple[tuple, ...] = (
     ("집밥 한 그릇", "594.5", "매일 먹는 집밥 요리법", ("available",)),
     ("바다로 간 고래", "813.8", "고래 가족의 바다 여행 그림책", ("available",)),
 )
+# 큐레이션 평가 기관에서 어린이 도서로 구분한 책. 추천 가능한 어린이 도서는 3권(초안 최소)이고, 제적
+# 어린이 도서 하나와 어린이가 아닌 공룡 책이 있어 어린이 큐레이션에 섞이면 드러난다.
+CURATION_CHILDREN = frozenset({"공룡 대탐험", "꼬마 공룡 뚜비", "바다로 간 고래", "공룡 도감 옛판"})
 PENDING_CURATION = "가을 그림책 모음"  # 큐레이션 자체 대출 기관에 미리 있는 승인 대기 큐레이션
 
 # ISBN 앞자리: 분석 기관 책 100, 외부 대출 기관 책 200, 큐레이션 책 300, 희망도서(소장 안 함) 900
@@ -453,6 +456,16 @@ async def _curation_library(
             created_at=REGISTERED,
         )
         titles[title] = book_id
+        if title in CURATION_CHILDREN:
+            await _insert(
+                session,
+                "library_book_audiences",
+                returning=False,
+                library_id=library,
+                library_book_id=book_id,
+                audience="children",
+                audience_source="manual",
+            )
         for m, status in enumerate(statuses):
             await _insert(
                 session,

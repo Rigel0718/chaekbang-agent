@@ -5,17 +5,21 @@ import json
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agent.llm import ToolResult
+from app.agent.tools import ToolContext
 from app.central.official_embeddings import run_official_embedding
+from app.features.children.analytics import admin_extension
 from app.features.children.service import children_book_ids
 from app.features.children.tools import children_extension
+from app.library.admin_agent import build_admin_profiles
 from app.library.models.library import LoanMode
 from app.library.recommendation.embeddings import run_library_embedding
 from app.library.recommendation.search import search_collection
 from app.library.services.topic import QUERY_ENCODER
+from app.library.tools import SearchInput
 from tests.agent.fakes import FakeLlm
 from tests.conftest import Tenant
 from tests.embedding_helpers import FakeEmbedder, toward, unit
-from tests.helpers import add_audience
+from tests.helpers import add_audience, make_isbn
 from tests.library.librarian_helpers import (
     add_held_book,
     librarian,
@@ -67,3 +71,31 @@ async def test_fallback_children_search(session: AsyncSession, library_a: Tenant
         session, library_a.id, ["공룡"], within=children_book_ids(library_a.id)
     )
     assert ids == [c.library_book.id for c in keyword]
+
+
+async def test_admin_children_browse_without_encoder(
+    session: AsyncSession, library_a: Tenant, library_b: Tenant
+) -> None:
+    """[features/children] 어린이 도서 검색 tool / 운영 에이전트의 낱말 없는 어린이 검색"""
+    kids = []
+    for status in ("available", "on_loan"):
+        book = await add_held_book(session, library_a.id, status, title=f"어린이책 {status}")
+        await add_audience(session, library_a.id, book["id"])
+        kids.append(book["id"])
+    withdrawn = await add_held_book(session, library_a.id, "withdrawn", title="어린이책 제적")
+    await add_audience(session, library_a.id, withdrawn["id"])
+    general = await add_held_book(session, library_a.id, title="일반책")
+    isbn = make_isbn(777)
+    other = await add_held_book(session, library_a.id, isbn=isbn, title="다른 기관 구분")
+    other_b = await add_held_book(session, library_b.id, isbn=isbn, title="다른 기관 구분")
+    await add_audience(session, library_b.id, other_b["id"])
+
+    for mode in LoanMode:
+        tools = build_admin_profiles([admin_extension()])[mode].tools
+        [tool] = [t for t in tools if t.name == "search_children_books"]
+        result = await tool.handler(
+            ToolContext(library_a.id, session, {QUERY_ENCODER: None}), SearchInput(keywords=[])
+        )
+        ids = {row["library_book_id"] for row in result["books"]}
+        assert ids == set(kids)
+        assert not ids & {withdrawn["id"], general["id"], other["id"]}

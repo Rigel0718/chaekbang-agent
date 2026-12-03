@@ -11,10 +11,10 @@
 분석으로 답할 수 없는 질문은 못 한다고 말하고 종류(`unsupported`)를 고른다. 종류는 실행 행에
 남고(최종 답의 기록 필드), 질문 문장은 남지 않는다.
 
-조립은 `app/main.py`가 한다. 기관 개별 기능은 `AdminExtension`으로 분석 축과 프롬프트 문구를
-넘기고, 이 모듈은 기능을 이름으로 부르지 않는다. 프롬프트에 날짜 같은 실행마다 바뀌는 값을 넣지
-않는다. 외부 대출 기관에는 대출 행이 없어 대출 tool과 연체 안내 tool을 빼고, 연체 안내 규칙도
-자체 대출 기관의 문구에만 둔다.
+조립은 `app/main.py`가 한다. 기관 개별 기능은 `AdminExtension`으로 분석 축, tool, 프롬프트 문구를
+넘기고, 이 모듈은 기능을 이름으로 부르지 않는다. 기능 tool은 두 운영 방식에 모두 들어간다.
+프롬프트에 날짜 같은 실행마다 바뀌는 값을 넣지 않는다. 외부 대출 기관에는 대출 행이 없어 대출
+tool과 연체 안내 tool을 빼고, 연체 안내 규칙도 자체 대출 기관의 문구에만 둔다.
 
 최종 검사는 없다. 답의 숫자가 tool 결과에 있는지는 평가(`evals/admin_agent`)로 먼저 잰다(design
 `add-admin-agent` 결정 11).
@@ -27,7 +27,7 @@ from enum import StrEnum
 from pydantic import Field
 
 from app.agent.profile import Profile
-from app.agent.tools import AnswerTool, ToolInput
+from app.agent.tools import AnswerTool, Tool, ToolInput
 from app.library.analytics.axes import AnalysisAxis
 from app.library.analytics_tools import analytics_tools
 from app.library.curation_tools import DRAFT_CURATION
@@ -37,7 +37,7 @@ from app.library.purchase_tools import DRAFT_PURCHASE_REQUEST, LIST_PURCHASE_CAN
 from app.library.tools import SEARCH_COLLECTION
 
 PROFILE_NAME = "admin"
-PROFILE_VERSION = "v4"
+PROFILE_VERSION = "v5"
 MESSAGE_LIMIT = 600
 
 FALLBACK_MESSAGE = "지금은 분석 결과를 드리기 어려워요. 잠시 뒤에 다시 물어봐 주세요."
@@ -78,6 +78,7 @@ class AdminExtension:
     """기관 개별 기능이 운영 에이전트에 끼우는 값."""
 
     axes: tuple[AnalysisAxis, ...] = ()
+    tools: tuple[Tool, ...] = ()
     prompt_note: str | None = None
 
 
@@ -88,6 +89,7 @@ BASE_PROMPT = """\
 만들어 승인 대기로 올린다.
 
 원칙
+- 답은 해요체로 쓴다(~예요, ~해요, ~했어요). "~입니다", "~습니다"로 끝나는 문장을 쓰지 않는다.
 - 숫자는 tool 결과의 값만 쓴다. 직접 세거나 더하거나 나누거나 어림하지 않는다. 결과에 없는 숫자를 \
 만들지 않는다. 두 결과를 비교할 때는 두 값을 그대로 말하고 차이는 말로만 설명한다.
 - 기간이 있는 결과는 결과의 period.label을 그대로 말한다. 진행 중(in_progress)이면 아직 끝나지 \
@@ -212,6 +214,7 @@ def system_prompt(loan_mode: LoanMode, notes: Sequence[str] = ()) -> str:
 def build_admin_profiles(extensions: Sequence[AdminExtension] = ()) -> dict[LoanMode, Profile]:
     """운영 방식별 프로필. 평가도 이 함수를 부른다."""
     axes = tuple(axis for e in extensions for axis in e.axes)
+    feature_tools = tuple(t for e in extensions for t in e.tools)
     notes = [e.prompt_note for e in extensions if e.prompt_note]
     return {
         mode: Profile(
@@ -221,6 +224,7 @@ def build_admin_profiles(extensions: Sequence[AdminExtension] = ()) -> dict[Loan
             tools=(
                 *analytics_tools(axes, loans=mode == LoanMode.INTERNAL),
                 SEARCH_COLLECTION,
+                *feature_tools,
                 DRAFT_CURATION,
                 *((LIST_OVERDUE_LOANS, DRAFT_OVERDUE_NOTICE) if mode == LoanMode.INTERNAL else ()),
                 LIST_PURCHASE_CANDIDATES,
