@@ -6,7 +6,7 @@
 
 | 위치 | 내용 |
 | --- | --- |
-| `public/shared/` | 화면들이 함께 쓰는 모듈: `api.js`(화면별 토큰, 역할 확인, 경로 함수, 오류 구분, 공통 실패 문구 `GENERIC_ERROR`), `sse.js`(fetch 스트림을 사건으로), `card.js`(책 카드, `safeUrl`), `dom.js`(글자만 넣는 요소 도우미), `phone.js`(휴대폰 번호 하이픈: 보이기와 입력칸), `base.css` |
+| `public/shared/` | 화면들이 함께 쓰는 모듈: `api.js`(화면별 토큰, 역할 확인, 경로 함수, 오류 구분, 공통 실패 문구 `GENERIC_ERROR`), `sse.js`(fetch 스트림을 사건으로), `card.js`(책 카드, `safeUrl`), `dom.js`(글자만 넣는 요소 도우미), `phone.js`(휴대폰 번호 하이픈: 보이기와 입력칸), `base.css`(시각 체계: 토큰·글꼴·버튼 세 종류·책 카드), `logo.svg`(표시와 탭 아이콘), `fonts/`(Pretendard 가변 글꼴 `PretendardVariable.woff2`, 출처 `orioncactus/pretendard` v1.3.9, 라이선스 SIL OFL 1.1 `OFL.txt`) |
 | `public/login/` | 로그인 화면: `index.html`, `login.css`, `login.js`(응답 역할로 행선지) |
 | `public/librarian/` | 이용자 화면: `index.html`, `librarian.css`, `suggest.js`(자동완성), `chat.js`(턴 흐름, 두 단계 검색 결과 블록), `basket.js`(담은 책: 서버 보관 `/basket`을 불러오고 담기·빼기·비우기, 사본은 메모리), `member.js`(회원 로그인 상태와 토큰 한 칸), `actions.js`(로그인·대출·반납·희망도서 입력칸), `idle.js`(두 시계), `main.js`(조립) |
 | `public/admin/` | 관리자 화면(한 페이지, 탭 여덟): `index.html`, `admin.css`, `main.js`(조립·탭·로그아웃), `chat.js`([AI 도우미] 대화와 결과 표·[초안 보기]), `approvals.js`(승인 목록), `requests.js`(희망도서), `overdue.js`(오늘의 연체), `imports.js`(책 가져오기), `collection.js`(책 목록), `members.js`(회원), `closures.js`(휴관일) |
@@ -39,6 +39,11 @@
 - **담은 책**(`basket.js`): 로그인하면 `GET /basket`으로 불러오고(문구 없음, 실패해도 빈 목록, 401은 로그인 화면·403은 회원 로그아웃과 로그인 칸), 담기·빼기·[모두 빼기]는 서버가 성공한 뒤에 사본을 바꾼다. 실패 문구는 둘뿐이다(10권 상한 409 "담은 책은 10권까지예요.", 그 밖 "잠시 뒤 다시 해 주세요."). 로그아웃(버튼·무입력·상한·403)은 사본만 비우고 서버를 부르지 않는다. 담은 책 줄에는 도서명·서가·대출 상태가 있고 외부 대출 기관은 "대출 상태 … 기준"을 함께 보인다. 요청하는 사이 로그아웃했으면(토큰이 바뀜) 응답으로 비워 둔 사본을 채우지 않는다.
 - **대출·반납·희망도서·로그인 입력칸**(`actions.js`)은 칸 하나에 모드 넷(로그인, 빌리기, 반납하기, 희망도서)이다. [대출·반납] 버튼은 HTML에서 `hidden`으로 시작하고, 도서관 안내의 `loan_mode`가 `internal`일 때만 보인다(`main.js`의 `loadGuide`, 안내를 못 읽으면 숨김). 외부 대출 기관은 서버가 409로 막는다. [희망도서 신청]은 두 방식 모두 보이고, AI 사서가 희망도서를 안내한 답(`suggest_book_request`)에도 같은 버튼이 붙는다.
 - **입력은 칸이 열린 동안만 둔다.** 칸을 닫거나 화면을 비우면(`resetAll`: 익명 무입력, `memberLogout`: 로그아웃) 모든 입력을 지운다. 입력칸은 `autocomplete="off"`다. 로그인이 성공하면 휴대폰 번호를, 빌리기·반납이 성공하면 등록번호만 지우고(연속 대출) 희망도서가 성공하면 모두 지운다. 서버 문구(404·409)는 글자로만 칸 안에 보인다.
+- **시각 체계는 `shared/base.css` 한곳이다.** 값의 기준은 `docs/ui-ux.md` 8절(숲)이다. 색 토큰(`--bg`, `--alt`, `--card`, `--ink`, `--muted`, `--line`, `--accent`, `--on-accent`, `--accent-soft`, `--ok`·`--ok-bg`(대출 가능), `--wait`·`--wait-bg`(대출 중·경고), `--danger`(오류·삭제·제적)), 글자 크기(`--t-xs`~`--t-hero`, 처음 값은 키오스크 본문 20px, 관리자는 `body.admin`에서 16px), 간격 `--s-1`~`--s-8`, 모서리 `--r-sm`·`--r-md`·`--r-lg`·`--r-btn`, 움직임 `--t-press`·`--t-panel`이 있다. 화면 CSS는 색을 직접 적지 않고 토큰을 쓴다(색 직접 값은 `base.css`와 `logo.svg` 안에만). 그림자는 쓰지 않고 테두리로 나눈다. 한글은 낱말 단위로 줄을 바꾼다(`word-break: keep-all`).
+- **버튼은 세 종류다.** 주(`btn btn-primary`, 채움. 관리자 화면은 `.primary`), 보조(`btn`, 테두리), 조용한(`btn btn-quiet`, 글자만). 채운 버튼은 한 영역에 하나다. 높이는 키오스크 위 띠 56px·카드 안 48px·입력칸 옆 [보내기] 72px, 관리자 40px다. 이용자 위 띠는 [회원 로그인]만 주, [대출·반납]·[희망도서 신청]·[담은 책]은 보조, [새 대화]·[로그아웃]·[직원 로그인]은 조용한 버튼이다.
+- **표시와 기관 이름.** 세 화면 머리에 `shared/logo.svg`(그림 속 색은 직접 값)와 "AI 사서"를 두고, `<head>`의 탭 아이콘도 같은 파일이다. 이용자 화면은 `requireRole`이 돌려준 `library_name`을 위 띠와 시작 화면에 글자로만 넣고, 비면 "AI 사서"만 보인다. 긴 이름은 말줄임이다.
+- **외부 주소를 쓰지 않는다.** 글꼴·스타일·스크립트는 `/ui/` 아래 파일뿐이다(서버 값인 표지 주소는 예외). 글꼴은 서버가 내주고, 못 읽으면 PC 기본 글꼴(맑은 고딕)로 보인다.
+- **움직임은 누름(100ms)과 칸 열기·닫기(200ms)뿐이다.** 기기의 움직임 줄이기(`prefers-reduced-motion: reduce`)에서는 전환과 움직임을 모두 끈다. 스크롤·자동 넘김 움직임은 두지 않는다.
 - 최신 크롬·엣지를 가정한다(`fetch` 스트림, `TextDecoderStream`, ES 모듈).
 - 대화 요청은 POST에 토큰 헤더가 필요해서 `EventSource`가 아니라 `fetch` 스트림으로 읽는다.
 
@@ -61,4 +66,4 @@
 
 ## 시험
 
-`tests/platform/test_web_ui.py`가 세 화면의 서빙, 경로(서버 OpenAPI와 대조), 기존 API만 쓰기, 저장 규칙, 안전한 표시, 카드 필드 계약, 회원 토큰의 행선지, 회원 로그인(시계·표시·저장), 대출 버튼 조건, 입력칸 자동 완성, 로그인·역할 확인, 시간 값, 관리자 화면 규칙, [AI 도우미]의 결과(`answer` 뒤에만 그림, 읽는 필드, 초안 종류 이름 맞춤, [초안 보기]), 책 가져오기 화면(필드 계약, 열·표기 이름, 확인 순서, [적용] 조건), 책 목록·회원·휴관일 화면(보내는 값과 읽는 필드가 스키마에 있음, 상태 고르기, 확인 순서, 책 등록의 확인·이어 하기, 휴관일 조회 기간)을 본다. 화면 문구는 `test_ui_copy.py`가 본다. 화면 동작은 change `design.md`의 브라우저 확인 항목으로 본다(`add-librarian-web-ui`, `add-librarian-actions`, `add-web-ui`, `add-two-step-search`, `add-member-login`, `add-admin-import-ui`, `add-admin-analytics-ui`). 브라우저 자동화 테스트(Playwright)는 승인 흐름이 화면으로 생겼으니 `add-admin-analytics-ui` 뒤에 다시 본다.
+`tests/platform/test_web_ui.py`가 세 화면의 서빙, 경로(서버 OpenAPI와 대조), 기존 API만 쓰기, 저장 규칙, 안전한 표시, 카드 필드 계약, 회원 토큰의 행선지, 회원 로그인(시계·표시·저장), 대출 버튼 조건, 입력칸 자동 완성, 로그인·역할 확인, 시간 값, 관리자 화면 규칙, [AI 도우미]의 결과(`answer` 뒤에만 그림, 읽는 필드, 초안 종류 이름 맞춤, [초안 보기]), 책 가져오기 화면(필드 계약, 열·표기 이름, 확인 순서, [적용] 조건), 책 목록·회원·휴관일 화면(보내는 값과 읽는 필드가 스키마에 있음, 상태 고르기, 확인 순서, 책 등록의 확인·이어 하기, 휴관일 조회 기간)을 본다. 시각 체계는 같은 파일이 표시·아이콘 링크·외부 주소 없음·글꼴 파일·색 직접 값 없음·위 띠 버튼 종류와 높이·움직임 줄이기를 검사한다. 화면 문구는 `test_ui_copy.py`가 본다. 화면 동작은 change `design.md`의 브라우저 확인 항목으로 본다(`add-librarian-web-ui`, `add-librarian-actions`, `add-web-ui`, `add-two-step-search`, `add-member-login`, `add-admin-import-ui`, `add-admin-analytics-ui`). 브라우저 자동화 테스트(Playwright)는 승인 흐름이 화면으로 생겼으니 `add-admin-analytics-ui` 뒤에 다시 본다.
