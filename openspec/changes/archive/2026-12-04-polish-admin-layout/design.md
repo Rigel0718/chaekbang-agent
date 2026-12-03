@@ -68,7 +68,7 @@
 
 - `#chat-empty`(새로 만든다) 안에 제목 "무엇을 도와드릴까요?", 개인정보 안내, 예시 질문 줄을 둔다. 입력칸 폼은 HTML 자리 그대로이고, 패널에 `is-empty` 클래스와 CSS `order`로 빈 화면에서는 제목 아래, 대화 중에는 대화 아래에 둔다(B 결정 4와 같다. `#chat-empty`는 `display: contents`).
 - 숨기고 보이는 곳은 `chat.js`의 `add`(숨김)와 `reset`(보임) 두 곳이다.
-- `EXAMPLE_QUESTIONS = { internal: [...4], other: [...4] }`(새로 만든다). `createChat`은 `ui.examples()`로 고를 벌 이름을 받는다(`main.js`가 `overdueEnabled ? "internal" : "other"`). 버튼은 처음 `show()` 때 만든다(운영 방식을 읽은 뒤라서).
+- `EXAMPLE_QUESTIONS = { internal: [...4], other: [...4] }`(새로 만든다). `createChat`은 `ui.exampleSet()`으로 고를 벌 이름을 받는다(`main.js`가 `overdueEnabled ? "internal" : "other"`). 버튼은 처음 `show()` 때 만든다(운영 방식을 읽은 뒤라서).
 - 처음 문구(3번 묶음 확인에서 실제 답을 보고 고친다. B처럼 사용자가 정한다)
   - internal: 이번 달 대출이 많았던 분야 알려 주세요 / 1년 동안 한 번도 안 빌린 책 알려 주세요 / 어린이 책으로 큐레이션 만들어 주세요 / 희망도서로 구매 요청서 만들어 주세요
   - other: 어린이 책이랑 일반 책은 각각 몇 권이에요? / 분실되거나 훼손된 책 보여 주세요 / 어린이 책으로 큐레이션 만들어 주세요 / 희망도서로 구매 요청서 만들어 주세요
@@ -80,7 +80,7 @@
 
 - `base.css`로 옮김: `.alert`, `.alert-error`, `.alert-warn`(새로 만든다, `--wait`·`--wait-bg`), `.dots`와 `@keyframes dots`, `.skeleton-line`(새로 만든다, 표·목록용 한 줄 뼈대, `--alt` 바탕). `librarian.css`의 같은 규칙은 지운다. 이용자 화면 모양은 바뀌지 않는다.
 - 관리자 도우미 `admin/ui.js`(새로 만든다)
-  - `SKELETON_ROWS = 3`, `skeleton(kind)`: 목록(`ul`)이면 `li` 셋, 표 자리(`div.table-wrap`)면 줄 셋인 표
+  - `SKELETON_ROWS = 3`, `skeletonItems()`: 목록(`ul`)의 `li` 셋, `skeletonTable(columns)`: 표 자리의 줄 셋인 표
   - `alertBox(text, { warn, action })`: `role="alert"`인 띠. `action`은 보조 버튼 하나
   - `emptyLine(text)`: `.empty-note` 한 줄
 - 오류: HTML의 `.error-line` 7곳은 클래스를 `alert alert-error`로 바꾸고 `:empty`면 숨긴다(지금의 `.error-line:empty`와 같은 방식). 스크립트가 만드는 오류 14곳은 `alertBox`로 바꾼다. `.reply-error`도 `alertBox`다. `.error-line`·`.reply-error` 규칙은 `admin.css`에서 지운다.
@@ -100,7 +100,7 @@
 ### 7. 파일 고르기
 
 - HTML: `<form id="import-form" class="pick">` 안에 `<input id="import-file" class="visually-hidden" type="file" …>`, `<label for="import-file" class="btn">파일 고르기</label>`, `<div class="file-name"><p id="import-file-name">고른 파일이 없어요</p><p class="muted">대출 프로그램에서 내보낸 엑셀이나 CSV 파일</p></div>`, `[올리기]`(`primary`, `disabled`로 시작).
-- `.visually-hidden`(새로 만든다, `base.css`): 1px 잘라 숨김. `display: none`이 아니라 Tab으로 초점이 가고, 초점이 있으면 이름표에 초점 테두리(`.pick:focus-within label`)를 보인다.
+- `.visually-hidden`(새로 만든다, `base.css`): 1px 잘라 숨김. `display: none`이 아니라 Tab으로 초점이 가고, 입력칸에 초점이 있으면 이름표에 초점 테두리(`.pick input:focus-visible + label`)를 보인다.
 - `imports.js`의 `syncFile()`(새로 만든다): 파일 이름·크기(KB, 반올림)와 [올리기] 꺼짐, 칸의 `has-file` 클래스를 정한다. 파일 선택이 바뀔 때(`change`)와 선택을 비우는 곳(`form.reset()` 뒤) 두 곳에서 부른다. 올리는 동안 꺼짐은 지금의 `setBusy`가 하고, 끝나면 `syncFile()`이 다시 정한다.
 - 이름표는 `<button>`이 아니라 `<label>`이다(파일 선택 창을 여는 표준 방법). 문구 검사의 버튼 목록에는 들어가지 않지만, 문구는 버튼 규칙(명사형, 마침표 없음)을 따른다. "고른 파일이 없어요"는 한 줄 표시라 마침표가 없다.
 - 다른 안: 숨긴 입력칸을 스크립트로 `click()`하는 [파일 고르기] 버튼. 레이블 방식이 스크립트 없이 키보드·화면 읽기 프로그램에서 동작해서 골랐다.
@@ -146,3 +146,23 @@
 - 예시 질문을 관리자가 정하기, 관리자 무입력 자동 로그아웃
 - [AI 도우미] 입력칸 고정(대화 줄만 스크롤)
 - [오늘]의 연체 수를 양식 없이도 보이기(`GET /loans?status=overdue`)
+- 3번 묶음 확인에서 나온 일(고치지 않음)
+  - [AI 도우미] 입력칸 안내 "예: 이번 달 대출이 많은 분야 알려줘"는 예전 문구라 해요체가 아니고 외부 대출 기관에도 대출 질문이 보인다
+  - [오늘]의 한 줄 실패 띠에 어느 줄인지가 없다("잠시 뒤 다시 해 주세요."만)
+  - 지난 가져오기의 적용함 배지(`--ok-bg`)가 같은 초록 계열 카드 바탕(`--accent-soft`) 위라 대비가 약하다
+  - 예시 질문 "이번 달 대출이 많았던 분야"는 달 초에 빈 답이 나온다("지난달"로 바꿀지)
+  - 운영 에이전트 답 품질(확인용 DB): 어린이 도서가 있는데 큐레이션 초안을 만들지 못함, 햇살 "1년 동안 안 빌린 책" 0권, 답 말투가 "~입니다"와 "~해요"로 섞임. 운영 에이전트 프롬프트·tool 다듬기 때 본다
+
+## 확인 결과(2026-12-04)
+
+- 테스트: `uv run pytest` 2357 통과·7 건너뜀, `ruff check`·`ruff format --check` 통과, `openspec validate --strict` 통과. `tests/platform/test_ui_copy.py`는 사용자 허락으로 탭 이름 목록에 "오늘" 한 줄만 더했다(다른 검사는 그대로).
+- 헤드리스(확인용 DB `chaekbang_check`, `check-samples/polish-admin-layout.md` C1~C14, 스크린샷 `check-samples/polish-admin-layout/after/`)
+  - 세 크기(1920×1080, 1536×864, 1280×800) × 두 계정의 모든 탭과 상태 장면 61장, 가로 넘침 없음
+  - [오늘]: 햇살은 승인할 초안 줄만 채운 버튼, 양식이 없는 연체는 경고 띠 + [AI 도우미]. 푸른숲은 마지막 가져오기 "28일 전", 수가 모두 0이라 채운 버튼 없음. 운영 시간·날 띠·휴관일은 안내 응답을 브라우저 안에서 바꿔 확인. 한 줄 실패는 그 줄만 오류 띠
+  - 다시 읽음(3.2): 희망도서 [처리 완료] 뒤 [오늘]로 돌아오면 1 → 0 (확인용 DB에 쓰기 1회)
+  - [AI 도우미] 빈 화면과 예시 질문: 운영 방식별로 다른 4개, 누르면 빈 화면이 사라지고 점 세 개
+  - 줄 행동·대출 중 배지·[처리 완료] 자리·상태 배지·뼈대 줄·오류 띠가 설계대로
+  - 파일 고르기: 고르기 전 [올리기] 꺼짐, 고른 뒤 켜짐, Tab 초점이 숨긴 입력칸으로 감
+  - 숨긴 탭 주소(푸른숲 `#collection`)는 [오늘]
+- 예시 질문(3.3, LLM 8회, 사용자 승인): 8개 모두 요청 한 번, 못 하는 분석 표시·오류 없음, 표는 답 아래에 그려짐. 초안 질문 4개는 초안을 만들지 않아 [초안 보기]는 보지 못했다(사용자 결정: 화면만 확인하고 마무리). 새 승인 대기 초안이 없어 반려한 것도 없다.
+- 이용자 화면은 다시 찍지 않았다. 공통 CSS로 옮긴 `.alert`·`.dots`는 같은 값이고 이용자 화면 소스 검사는 통과했다.
