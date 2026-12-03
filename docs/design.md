@@ -11,6 +11,7 @@
 | `docs/recommendation.md` | 추천 품질 평가: 지표, 평가 세트, 라벨, 실험별 요약 |
 | `docs/data-sources.md` | 외부 데이터 API(정보나루·카카오·YES24), 세 출처 합치기, 이용 조건과 저장 예외 |
 | `docs/roadmap.md` | change 순서와 상태, 확정된 기본값, 미룬 일 |
+| `docs/ui-ux.md` | 화면 UX 설계: 사람, 원칙, 흐름, 상태, 부품, 배치, 시각 체계 |
 | `docs/backlog.md` | 지금 범위 밖의 메모 |
 | `docs/glossary.md` | 도메인 용어 |
 

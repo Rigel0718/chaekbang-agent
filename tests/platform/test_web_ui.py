@@ -1175,3 +1175,205 @@ def test_closure_reason_length_matches_schema():
     html = ADMIN_INDEX.read_text(encoding="utf-8")
     tag = re.search(r"<input\b[^>]*\bid=\"closure-reason\"[^>]*>", html).group(0)
     assert f'maxlength="{limit}"' in tag
+
+
+# 화면의 시각 체계(polish-ui-look)
+
+SHARED = PUBLIC / "shared"
+BASE_CSS = SHARED / "base.css"
+LOGO = SHARED / "logo.svg"
+SCREEN_CSS = sorted(p for p in PUBLIC.rglob("*.css") if p != BASE_CSS)
+
+
+def _css(path: Path) -> str:
+    """주석을 뺀 CSS."""
+    return re.sub(r"/\*.*?\*/", "", path.read_text(encoding="utf-8"), flags=re.S)
+
+
+def _css_rules(path: Path) -> list[tuple[str, str]]:
+    """(선택자, 선언) 목록. @media 안의 규칙도 안쪽 규칙 하나씩 나온다."""
+    return [
+        (sel.strip(), body)
+        for sel, body in re.findall(r"([^{}]+)\{([^{}]*)\}", _css(path))
+        if not sel.strip().startswith("@")
+    ]
+
+
+def _css_block(text: str, head: str) -> str:
+    """`head {` 로 시작하는 블록의 안쪽(중괄호 짝을 센다)."""
+    start = text.index("{", text.index(head)) + 1
+    depth = 1
+    for i in range(start, len(text)):
+        depth += {"{": 1, "}": -1}.get(text[i], 0)
+        if depth == 0:
+            return text[start:i]
+    raise AssertionError(f"닫히지 않은 블록: {head}")
+
+
+def _tag(html: str, element_id: str) -> str:
+    match = re.search(rf"<\w+\b[^>]*\bid=\"{element_id}\"[^>]*>", html)
+    assert match, element_id
+    return match.group(0)
+
+
+def _classes(tag: str) -> set[str]:
+    match = re.search(r'\bclass="([^"]*)"', tag)
+    return set(match.group(1).split()) if match else set()
+
+
+@pytest.mark.parametrize("index", SCREEN_INDEXES, ids=lambda p: p.parent.name)
+def test_logo_on_three_screens(index: Path):
+    """[web-ui] 화면의 표시와 기관 이름 / 세 화면의 표시: 같은 표시 그림과 "AI 사서" 글자가 있다."""
+    html = index.read_text(encoding="utf-8")
+    body = html[html.index("<body") :]
+    images = re.findall(r"<img\b[^>]*\bsrc=\"([^\"]+)\"", body)
+    assert any(_reference(index, src) == LOGO for src in images), index
+    assert "AI 사서" in re.sub(r"<title>.*?</title>", "", body), index
+
+
+async def test_logo_file_is_served(client: AsyncClient):
+    """[web-ui] 화면의 표시와 기관 이름 / 표시 파일: 토큰 없이 200이고 SVG다."""
+    response = await client.get("/ui/shared/logo.svg")
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("image/svg+xml")
+    assert "<svg" in response.text
+
+
+def test_library_name_is_text_only():
+    """[web-ui] 화면의 표시와 기관 이름 / 기관 이름은 글자로만: 내 정보의 이름을 textContent로."""
+    code = _code(LIBRARIAN_MAIN)
+    # 이름은 이미 부르는 역할 확인(/auth/me) 결과에서 온다. 새 호출은 "화면이 부르는 경로"가 본다.
+    assert 'const me = await requireRole("kiosk");' in code
+    assert "me.library_name" in code
+    for line in code.splitlines():
+        if "library_name" in line or "libraryName" in line:
+            assert not re.search(r"innerHTML|outerHTML|insertAdjacentHTML", line), line
+    assert re.search(r"\.textContent = libraryName;", code)
+    # 위 띠와 시작 화면 두 곳에 넣고, 이름이 비면 숨겨 "AI 사서"만 보인다
+    html = INDEX.read_text(encoding="utf-8")
+    for element_id in ("org-name", "start-org"):
+        _tag(html, element_id)
+        assert f'"{element_id}"' in code, element_id
+    assert re.search(r"\.hidden = !libraryName;", code)
+
+
+@pytest.mark.parametrize("index", SCREEN_INDEXES, ids=lambda p: p.parent.name)
+def test_icon_link(index: Path):
+    """[web-ui] 탭 아이콘 / 아이콘 링크: <head>에 rel="icon" 링크가 표시 그림을 가리킨다."""
+    html = index.read_text(encoding="utf-8")
+    head = html[: html.index("</head>")]
+    links = [t for t in re.findall(r"<link\b[^>]*>", head) if re.search(r'\brel="icon"', t)]
+    assert len(links) == 1, index
+    href = re.search(r'\bhref="([^"]+)"', links[0]).group(1)
+    assert _reference(index, href) == LOGO
+    assert 'type="image/svg+xml"' in links[0]
+
+
+def _style_addresses(path: Path) -> list[str]:
+    text = path.read_text(encoding="utf-8")
+    found = re.findall(r"""\b(?:src|href)=["']([^"']+)["']""", text)
+    found += re.findall(r"""url\(\s*["']?([^"')]+)""", text)
+    found += re.findall(r"""@import\s+(?:url\()?\s*["']?([^"');\s]+)""", text)
+    return found
+
+
+def test_no_external_addresses():
+    """[web-ui] 외부 요청 없는 글꼴과 스타일 / 외부 주소 없음: HTML·CSS에 외부 주소가 없다."""
+    files = [*SCREEN_INDEXES, BASE_CSS, *SCREEN_CSS]
+    assert len(files) >= 7
+    for path in files:
+        for address in _style_addresses(path):
+            assert not re.match(r"(?i)(https?:)?//", address), (path, address)
+
+
+async def test_font_files_are_served(client: AsyncClient):
+    """[web-ui] 외부 요청 없는 글꼴과 스타일 / 글꼴 파일: 공통 CSS의 글꼴과 라이선스가 200이다."""
+    css = _css(BASE_CSS)
+    face = _css_block(css, "@font-face")
+    assert re.search(r'font-family:\s*"Pretendard"', face)
+    assert "font-display: swap" in face
+    urls = re.findall(r"""url\(\s*["']?([^"')]+)""", face)
+    assert urls
+    for ref in urls:
+        assert ref.startswith("./"), ref  # 상대 경로
+        path = (BASE_CSS.parent / ref).resolve()
+        assert path.exists(), path
+        url = "/ui/" + path.relative_to(PUBLIC).as_posix()
+        assert (await client.get(url)).status_code == 200, url
+    license_file = SHARED / "fonts" / "OFL.txt"
+    assert (await client.get("/ui/shared/fonts/OFL.txt")).status_code == 200
+    assert "SIL Open Font License" in license_file.read_text(encoding="utf-8")
+    # 글꼴 목록은 Pretendard 다음에 PC 기본 글꼴로 내려간다
+    assert re.search(r'--font:\s*"Pretendard",[^;]*"Malgun Gothic"', css)
+
+
+COLOR_LITERAL = re.compile(r"#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?)\(")
+
+
+def test_no_color_literals_outside_base():
+    """[web-ui] 색은 공통 토큰으로 / 색 직접 값 없음: 공통 CSS 밖에 #색·rgb(·hsl(이 없다."""
+    assert {p.name for p in SCREEN_CSS} >= {"login.css", "librarian.css", "admin.css"}
+    for path in SCREEN_CSS:
+        values = re.findall(r":\s*([^;{}]+)[;}]", _css(path))
+        for value in values:
+            assert not COLOR_LITERAL.search(value), (path.name, value.strip())
+    # 옛 토큰 이름은 남지 않는다(별칭 없음)
+    for path in [BASE_CSS, *SCREEN_CSS]:
+        assert not re.search(r"var\(--(surface|text|warn|radius)\)", _css(path)), path.name
+
+
+TOP_BUTTON_KINDS = {
+    "open-login": "primary",
+    "open-loan": "secondary",
+    "open-request": "secondary",
+    "basket-toggle": "secondary",
+    "new-chat": "quiet",
+    "member-logout": "quiet",
+    "staff-login": "quiet",
+}
+
+
+def _button_kind(classes: set[str]) -> str:
+    assert "btn" in classes, classes
+    assert not {"btn-primary", "btn-quiet"} <= classes, classes
+    if "btn-primary" in classes:
+        return "primary"
+    return "quiet" if "btn-quiet" in classes else "secondary"
+
+
+def test_top_bar_button_kinds():
+    """[web-ui] 이용자 화면 위 띠의 버튼 위계 / 버튼 종류: [회원 로그인]만 주 버튼이다."""
+    html = INDEX.read_text(encoding="utf-8")
+    top = html[html.index('<header class="top"') : html.index("</header>")]
+    buttons = re.findall(r"<(?:button|a)\b[^>]*>", top)
+    found = {}
+    for tag in buttons:
+        element_id = re.search(r'\bid="([^"]+)"', tag).group(1)
+        found[element_id] = _button_kind(_classes(tag))
+    assert found == TOP_BUTTON_KINDS
+
+
+def test_top_bar_buttons_easy_to_press():
+    """[web-ui] 이용자 화면 위 띠의 버튼 위계 / 누르기 쉬운 크기: 위 띠 버튼 최소 높이 56px 이상."""
+    heights = []
+    for path in (BASE_CSS, PUBLIC / "librarian" / "librarian.css"):
+        for selector, body in _css_rules(path):
+            if not re.search(r"\.(app|top|top-actions)\s+\.btn\b(?![-\w])", selector):
+                continue
+            match = re.search(r"min-height:\s*(\d+)px", body)
+            if match:
+                heights.append(int(match.group(1)))
+    assert heights and min(heights) >= 56, heights
+
+
+def test_reduced_motion_rule():
+    """[web-ui] 움직임 줄이기 / 움직임 줄이기 규칙: 공통 CSS가 transition과 animation을 끈다."""
+    css = _css(BASE_CSS)
+    block = _css_block(css, "@media (prefers-reduced-motion: reduce)")
+    assert re.search(r"transition(?:-duration)?:\s*(?:none|0m?s)\s*!important", block)
+    assert re.search(r"animation(?:-duration)?:\s*(?:none|0m?s)\s*!important", block)
+    # 움직임은 누름(100ms)과 칸(200ms) 토큰만 쓴다
+    assert re.search(r"--t-press:\s*100ms", css) and re.search(r"--t-panel:\s*200ms", css)
+    for path in [BASE_CSS, *SCREEN_CSS]:
+        for duration in re.findall(r"\b\d+(?:\.\d+)?m?s\b", _css(path)):
+            assert duration in {"100ms", "200ms", "0s", "0ms"}, (path.name, duration)

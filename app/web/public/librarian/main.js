@@ -11,9 +11,16 @@ const SESSION_ENDED_NOTICE = "대화가 끝나서 새로 시작해요.";
 const BASKET_FULL = "담은 책은 10권까지예요.";
 
 // 키오스크 계정이 아니면 로그인 화면으로 가고, 이 아래는 실행되지 않는다
-await requireRole("kiosk");
+const me = await requireRole("kiosk");
 
 const $ = (id) => document.getElementById(id);
+
+// 기관 이름은 이미 받은 내 정보에서 글자로만 넣는다. 비면 숨겨 "AI 사서"만 보인다
+const libraryName = (me.library_name || "").trim();
+for (const id of ["org-name", "start-org"]) {
+  $(id).textContent = libraryName;
+  $(id).hidden = !libraryName;
+}
 const input = $("input");
 const send = $("send");
 const notice = $("notice");
