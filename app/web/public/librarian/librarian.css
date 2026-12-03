@@ -1,50 +1,117 @@
-.app { max-width: 1180px; margin: 0 auto; padding: 0 var(--s-4) var(--s-4); min-height: 100vh; display: flex; flex-direction: column; }
+/* 배치는 둘이다(HTML·버튼은 한 벌, 자리만 CSS가 바꾼다)
+   - 기본(1440px 미만 가로): 위 띠 + 가운데 대화 칸 + 로그인 중이면 오른쪽 담은 책 칸
+   - 1440px 이상 가로: 왼쪽 메뉴 + 가운데 대화 칸 + 오른쪽 회원 칸·담은 책
+   - 세로이거나 폭 900px 이하: 위 띠 + 한 칸, 담은 책은 위 띠 [담은 책]으로 연다
+   화면은 창 높이에 맞추고 페이지는 스크롤하지 않는다. 스크롤은 대화 줄·시작 거리·담은 책 목록에만 있다. */
+:root { --chat-w: 800px; }
 
-/* 위 띠: 왼쪽은 표시·기관 이름·"AI 사서"와 세로선 뒤 운영 시간, 오른쪽은 버튼 세 종류 */
-.top {
-  display: flex; align-items: center; gap: var(--s-4); min-height: 88px;
-  padding: var(--s-4) 0; border-bottom: 1px solid var(--line);
+body { overflow: hidden; }
+
+.app {
+  height: 100vh; height: 100dvh;
+  display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr);
+  grid-template-areas: "top" "chat";
 }
+.app.logged-in { grid-template-columns: minmax(0, 1fr) 300px; grid-template-areas: "top top" "chat side"; }
+/* main은 칸을 묶지 않는다. 대화 칸과 담은 책이 .app 격자에 바로 놓인다 */
+.layout { display: contents; }
+
+/* 위 띠: 메뉴 묶음은 풀어서 한 줄에 놓고, [직원 로그인]은 맨 오른쪽 끝이다 */
+.top {
+  grid-area: top; display: flex; align-items: center; gap: var(--s-3); min-height: 88px; min-width: 0;
+  padding: var(--s-4) var(--s-5); border-bottom: 1px solid var(--line);
+}
+.menu { display: contents; }
+.top .btn { min-height: 56px; }
 .brand { display: flex; align-items: center; gap: var(--s-3); min-width: 0; flex: 0 1 auto; }
 /* 버튼 줄은 줄지 않고, 긴 기관 이름이 말줄임으로 줄어든다 */
 .org-name { font-size: 24px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .brand-sub { color: var(--muted); font-weight: 600; white-space: nowrap; }
-.due { flex: 0 1 auto; min-width: 0; padding-left: var(--s-4); border-left: 1px solid var(--line); font-size: var(--t-sm); font-weight: 600; line-height: 1.35; }
+/* 운영 시간과 그 아래 외부 대출 안내 */
+.top-info { flex: 0 1 auto; min-width: 0; margin-right: auto; padding-left: var(--s-4); border-left: 1px solid var(--line); }
+.top-info:has(> .due[hidden]):has(> .loan-note[hidden]) { border-left: 0; }
+.due { font-size: var(--t-sm); font-weight: 600; line-height: 1.35; }
 .due small { display: block; font-size: var(--t-xs); font-weight: 400; color: var(--muted); }
 .due.closed { color: var(--wait); }
-.top-actions { display: flex; align-items: center; gap: var(--s-2); margin-left: auto; flex: none; }
-.top-actions .btn { min-height: 56px; }
-.basket-toggle { display: none; }
-.staff-login { font-size: var(--t-xs); font-weight: 500; padding-left: var(--s-4); }
+.loan-note { margin: 0; font-size: var(--t-xs); color: var(--muted); line-height: 1.35; }
+.menu > .btn, .member > * { flex: none; }
+.staff-login { order: 99; font-size: var(--t-xs); font-weight: 500; }
+.member { display: flex; align-items: center; gap: var(--s-2); flex: none; }
+/* "회원" 제목과 안내는 세 칸 배치의 로그인 전에만 보인다 */
+.member-title, .member-hint { display: none; }
 .member-status { display: inline-flex; align-items: center; gap: var(--s-2); padding: 0 var(--s-2); color: var(--accent); font-weight: 600; white-space: nowrap; }
 .member-status::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
+.basket-toggle { display: none; }
 
-.layout { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: var(--s-5); margin-top: var(--s-4); min-height: 0; }
-.chat-col { display: flex; flex-direction: column; min-height: 0; }
+/* 가운데 대화 칸: 알림·칸·시작 거리·대화 줄·입력칸이 모두 이 폭 하나 안에 있다 */
+.chat-col {
+  grid-area: chat; display: flex; flex-direction: column; min-height: 0; width: 100%;
+  max-width: var(--chat-w); margin-inline: auto; padding: var(--s-4) var(--s-5) 0;
+}
+.notice, .desk-panel, .empty-title, .empty-more, .thread, .composer { width: 100%; }
 
 .notice { background: var(--wait-bg); border: 1px solid color-mix(in srgb, var(--wait) 35%, transparent); border-radius: var(--r-sm); padding: var(--s-3) var(--s-4); margin-bottom: var(--s-3); }
 
-.empty { text-align: center; padding: 8vh 0 24px; }
-.empty h1 { font-size: 1.5em; font-weight: 600; margin: 0 0 6px; }
-.empty p { margin: 0; color: var(--muted); }
+/* 시작 거리: 제목 → 입력칸 → 예시 질문 → 이달의 추천. 입력칸은 HTML 자리 그대로 두고 순서(order)만 바꾼다 */
+.empty { display: contents; }
+.empty-title { order: 1; flex: none; text-align: center; font-size: 1.5em; font-weight: 600; margin: 0; padding: 6vh 0 var(--s-4); }
+.empty-more { order: 3; flex: 1; min-height: 0; overflow-y: auto; padding: var(--s-4) 0; }
+.thread { order: 4; flex: 1; min-height: 0; overflow-y: auto; padding-bottom: var(--s-3); }
+.composer { order: 5; flex: none; position: relative; padding: var(--s-2) 0 var(--s-3); }
+.chat-col.is-empty .composer { order: 2; }
+.chat-col.is-empty .thread { flex: none; }
+/* 칸이 열린 동안은 빈 대화 제목을 숨긴다(높이 800px에서 희망도서 칸과 입력칸이 함께 들어가게) */
+.chat-col:has(> .desk-panel:not([hidden])) .empty-title { display: none; }
+.examples { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--s-2); }
+.picks { margin-top: var(--s-6); }
+.picks-title { margin: 0 0 var(--s-1); font-size: var(--t-lg); }
+.picks-name { margin: 0; font-weight: 600; }
+.picks-intro { margin: var(--s-1) 0 0; color: var(--muted); }
 
-.thread { flex: 1; overflow-y: auto; padding-bottom: 12px; }
-.thread > * { max-width: 760px; }
 .bubble { border-radius: var(--r-lg); padding: 10px 16px; margin: 12px 0 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .bubble-user { background: var(--accent); color: var(--on-accent); margin-left: auto; width: fit-content; }
 .bubble-librarian { background: var(--card); border: 1px solid var(--line); }
-.reply-status { color: var(--muted); font-style: italic; margin: 6px 0; }
-.reply-error { color: var(--danger); margin: 6px 0; }
 .reply-note { color: var(--muted); font-size: 0.9em; margin: 6px 0; }
 
-.results-title { margin: 14px 0 0; font-weight: 600; }
-.results-note { color: var(--muted); }
+/* 책 카드 줄: 칸이 넓으면 두 장씩 */
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: var(--s-3); margin: var(--s-3) 0; }
+.cards .card { margin: 0; }
 
-/* 두 단계 결과: 위 단과 아래 단 사이를 띄우고 [사서에게 물어보기]는 끝에 둔다 */
+/* 기다림: AI 사서 답은 점 세 개와 진행 문구, 찾기는 카드 뼈대(움직이지 않는다) */
+.reply-status { display: flex; align-items: center; gap: var(--s-3); color: var(--muted); margin: var(--s-2) 0; }
+.dots { display: inline-flex; gap: var(--s-1); }
+.dots span { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); animation: dots 1.2s ease-in-out infinite; }
+.dots span:nth-child(2) { animation-delay: 0.2s; }
+.dots span:nth-child(3) { animation-delay: 0.4s; }
+@keyframes dots {
+  0%, 80%, 100% { opacity: 0.25; }
+  40% { opacity: 1; }
+}
+.skeleton { display: flex; gap: var(--s-4); padding: var(--s-4); background: var(--card); border: 1px solid var(--line); border-radius: var(--r-lg); }
+.skeleton-cover { flex: 0 0 72px; height: 104px; border-radius: var(--r-sm); background: var(--alt); }
+.skeleton-lines { flex: 1; display: flex; flex-direction: column; gap: var(--s-2); padding-top: var(--s-1); }
+.skeleton-lines span { height: 16px; border-radius: var(--r-sm); background: var(--alt); }
+.skeleton-lines span:nth-child(1) { width: 70%; }
+.skeleton-lines span:nth-child(2) { width: 45%; }
+.skeleton-lines span:nth-child(3) { width: 30%; }
+
+/* 오류: 대화 줄 안의 오류 띠 */
+.alert { margin: var(--s-2) 0; padding: var(--s-3) var(--s-4); border-radius: var(--r-sm); }
+.alert-error {
+  color: var(--ink); background: color-mix(in srgb, var(--danger) 8%, var(--card));
+  border: 1px solid color-mix(in srgb, var(--danger) 35%, transparent); border-left: 6px solid var(--danger);
+}
+
+.results-title { margin: 14px 0 0; font-weight: 600; }
+.results-note { color: var(--muted); margin: var(--s-2) 0; }
+/* 빈 결과의 다음 행동 버튼 둘 */
+.results-next { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+
+/* 두 단계 결과: 위 단과 아래 단 사이를 띄우고 [AI 사서에게 묻기]는 끝에 둔다 */
 .two-step-lower { margin-top: 6px; }
 .two-step-ask { margin: 14px 0 6px; }
 
-.composer { position: relative; padding-top: var(--s-2); max-width: 760px; width: 100%; }
+/* 입력칸과 개인정보 안내: 대화 칸 맨 아래에 늘 있다 */
 .field { display: flex; gap: 8px; }
 .field input {
   flex: 1;
@@ -66,6 +133,7 @@
 .field .send { min-height: var(--h-send); padding: 0 var(--s-6); }
 .privacy { margin: 6px 4px 0; color: var(--muted); font-size: var(--t-xs); }
 
+/* 자동완성: 대화 중에는 입력칸 위로, 빈 대화에서는 제목을 덮지 않게 아래로 펼친다 */
 .suggest {
   position: absolute;
   bottom: calc(100% - 8px);
@@ -79,49 +147,39 @@
   border-radius: var(--r-md);
   z-index: 5;
 }
+.chat-col.is-empty .suggest { top: 100%; bottom: auto; }
 .suggest li { padding: var(--s-2) var(--s-3); border-radius: var(--r-sm); cursor: pointer; }
 .suggest li small { color: var(--muted); margin-left: 8px; }
 .suggest li.active, .suggest li:hover { background: var(--accent-soft); }
 .suggest li.all { color: var(--accent); font-weight: 600; border-top: 1px solid var(--line); border-radius: 0 0 var(--r-sm) var(--r-sm); margin-top: 4px; }
 
-.basket[hidden] { display: none; }
-.layout:has(.basket[hidden]) { grid-template-columns: minmax(0, 1fr); }
-.basket { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 14px; align-self: start; position: sticky; top: 16px; }
+/* 담은 책: 칸 높이를 넘으면 목록 안에서 스크롤한다 */
+.basket {
+  grid-area: side; align-self: start; display: flex; flex-direction: column; min-height: 0; max-height: calc(100% - var(--s-4));
+  margin: var(--s-4) var(--s-5) 0 0; padding: 14px; background: var(--card); border: 1px solid var(--line); border-radius: var(--r-lg);
+}
 .basket h2 { margin: 0 0 8px; font-size: 1em; }
-.basket ul { list-style: none; margin: 0; padding: 0; }
+.basket ul { list-style: none; margin: 0; padding: 0; min-height: 0; overflow-y: auto; }
 .basket li { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; padding: 8px 0; border-top: 1px solid var(--line); font-size: 0.9em; }
 .basket li strong { grid-column: 1; }
-.basket li .where, .basket li .state { grid-column: 1; color: var(--muted); font-size: 0.9em; }
-.basket li .remove { grid-column: 2; grid-row: 1 / span 3; align-self: start; border: 0; background: none; color: var(--muted); font-size: 1.2em; }
+.basket li .meta, .basket li .where, .basket li .state { grid-column: 1; color: var(--muted); font-size: 0.9em; }
+.basket li .remove { grid-column: 2; grid-row: 1 / span 4; align-self: start; border: 0; background: none; color: var(--muted); font-size: 1.2em; }
 .basket-empty { color: var(--muted); font-size: 0.9em; margin: 0; }
 .basket li .synced { grid-column: 1; color: var(--muted); font-size: 0.8em; }
-.basket-clear { margin-top: 10px; }
-.basket-clear[hidden] { display: none; }
+.basket-clear { margin-top: 10px; flex: none; }
 /* [담기]는 로그인한 동안에만 보인다. 이미 떠 있는 카드도 바깥 클래스 하나로 바로 바뀐다 */
 .btn-basket { display: none; }
 .app.logged-in .btn-basket { display: inline-block; }
 
-@media (max-width: 900px) {
-  .layout { grid-template-columns: minmax(0, 1fr); }
-  .basket-toggle { display: inline-flex; }
-  .basket { display: none; position: static; }
-  .basket.open { display: block; }
-  .brand-sub { display: none; }
-  .top-actions { flex: 0 1 auto; flex-wrap: wrap; justify-content: flex-end; }
-}
-
-/* 대출·반납·희망도서 입력칸 */
-.desk-panel { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-md); padding: 14px; margin-bottom: 10px; max-width: 760px; }
-.desk-panel[hidden] { display: none; }
-.desk-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
-.desk-tabs { display: flex; gap: 8px; }
-.desk-tabs[hidden] { display: none; }
+/* 회원 로그인·대출·반납·희망도서 칸: 윗줄 왼쪽 제목, 오른쪽 [닫기], 탭은 아래 줄(대출·반납만) */
+.desk-panel { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-md); padding: 14px; margin-bottom: 10px; flex: none; }
+.desk-head { display: flex; justify-content: space-between; align-items: center; gap: var(--s-2); margin-bottom: var(--s-2); }
+.desk-title { margin: 0; font-size: var(--t-lg); }
+.desk-tabs { display: flex; gap: 8px; margin-bottom: var(--s-3); }
 .desk-tab { min-height: var(--h-btn-card); border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: var(--r-btn); padding: 0 var(--s-4); font-weight: 600; transition: background-color var(--t-press); }
 .desk-tab.active { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
-.desk-close { margin-left: auto; min-width: var(--h-btn-card); min-height: var(--h-btn-card); border: 0; background: none; color: var(--muted); font-size: 1.4em; }
 .desk-form { display: grid; gap: 8px; }
 .desk-form label { display: grid; gap: 4px; font-weight: 600; }
-.desk-form label[hidden] { display: none; }
 .desk-form label small { font-weight: 400; color: var(--muted); }
 .desk-form input { border: 1px solid var(--line); border-radius: var(--r-sm); padding: var(--s-3); font-size: 1em; background: var(--card); color: var(--ink); min-height: var(--h-btn-card); }
 .desk-form input:focus { border-color: var(--accent); outline: none; }
@@ -130,20 +188,68 @@
 .desk-result { margin: 8px 0 0; min-height: 1.4em; }
 .desk-result.failed { color: var(--danger); }
 
+/* 넓은 가로 화면: 왼쪽 메뉴 | 가운데 대화 | 오른쪽 회원 칸(로그인 전 전체, 로그인 중이면 위는 회원·아래는 담은 책) */
+@media (min-width: 1440px) and (orientation: landscape) {
+  .app, .app.logged-in {
+    grid-template-columns: 260px minmax(0, 1fr) 300px; grid-template-rows: auto minmax(0, 1fr);
+    grid-template-areas: "menu chat member" "menu chat side";
+  }
+  .app:not(.logged-in) { grid-template-areas: "menu chat member" "menu chat member"; }
+  .top { display: contents; }
+  .menu {
+    grid-area: menu; display: flex; flex-direction: column; align-items: stretch; gap: var(--s-3); min-height: 0;
+    padding: var(--s-5) var(--s-4); border-right: 1px solid var(--line);
+  }
+  .brand { flex-direction: column; align-items: flex-start; gap: var(--s-1); }
+  .org-name { white-space: normal; line-height: 1.25; }
+  .top-info { margin: 0; padding: var(--s-3) 0 0; border-left: 0; border-top: 1px solid var(--line); }
+  .top-info:has(> .due[hidden]):has(> .loan-note[hidden]) { border-top: 0; }
+  .menu .btn { width: 100%; }
+  .menu .btn-quiet { justify-content: flex-start; }
+  .staff-login { margin-top: auto; }
+  .member {
+    grid-area: member; flex-direction: column; align-items: stretch; gap: var(--s-3);
+    padding: var(--s-5) var(--s-4) var(--s-3); background: var(--alt); border-left: 1px solid var(--line);
+  }
+  .member .btn-quiet { justify-content: flex-start; }
+  .app:not(.logged-in) .member-title, .app:not(.logged-in) .member-hint { display: block; }
+  .member-title { margin: 0; font-size: var(--t-lg); }
+  .member-hint { margin: 0; color: var(--muted); font-size: var(--t-sm); }
+  .basket {
+    align-self: stretch; max-height: none; margin: 0; padding: 0 var(--s-4) var(--s-4);
+    background: var(--alt); border: 0; border-left: 1px solid var(--line); border-radius: 0;
+  }
+  .chat-col { padding-top: var(--s-5); }
+}
+
+/* 세로 화면과 좁은 화면: 한 칸. 담은 책은 위 띠 [담은 책]으로 대화 칸 위에 펼친다 */
+@media (max-width: 900px), (orientation: portrait) {
+  .app.logged-in { grid-template-columns: minmax(0, 1fr); grid-template-areas: "top" "chat"; }
+  .top { flex-wrap: wrap; }
+  .top-info { order: 100; width: 100%; margin: 0; padding-left: 0; border-left: 0; }
+  .brand-sub { display: none; }
+  .basket-toggle { display: inline-flex; }
+  .basket { display: none; }
+  .basket.open {
+    display: flex; grid-area: chat; justify-self: end; z-index: 10;
+    width: min(420px, calc(100% - var(--s-6))); max-height: calc(100% - var(--s-5)); margin: var(--s-3) var(--s-4) 0 0;
+  }
+  .start-cards { flex-direction: column; }
+}
+
 /* 비우기 알림 띠: 화면 아래에 고정하고 화면을 막지 않는다 */
 .clear-warning {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
   display: flex; justify-content: center; align-items: center; gap: 14px;
   padding: var(--s-3) var(--s-4); background: var(--wait); color: var(--on-accent); font-weight: 600;
 }
-.clear-warning[hidden] { display: none; }
 .clear-warning .btn { background: var(--card); border-color: var(--card); color: var(--wait); }
 
 /* 시작 화면: 처음 열 때와 시간이 다 돼 비운 뒤에 화면 전체를 덮는다. 누르면 사라진다 */
 .start-screen {
   position: fixed; inset: 0; z-index: 30; border: 0; width: 100%; padding: var(--s-8) var(--s-4);
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s-2);
-  background: var(--bg); color: var(--ink); cursor: pointer; text-align: center;
+  background: var(--bg); color: var(--ink); cursor: pointer; text-align: center; overflow: hidden;
 }
 .start-mark { width: 120px; height: 120px; margin-bottom: var(--s-5); }
 /* 긴 기관 이름은 두 줄까지 보이고 넘으면 말줄임 */
@@ -154,6 +260,14 @@
 .start-title { font-size: 32px; font-weight: 600; color: var(--accent); }
 /* 기관 이름이 없으면 "AI 사서"가 제목 자리에 선다 */
 .start-org[hidden] + .start-title { font-size: var(--t-hero); font-weight: 800; }
+/* 할 수 있는 일 카드 셋: 글자만 있고 따로 누르지 않는다(시작 화면 어디를 눌러도 시작) */
+.start-cards { display: flex; gap: var(--s-4); width: min(100%, 960px); margin-top: var(--s-6); }
+.start-card {
+  flex: 1; display: flex; flex-direction: column; gap: var(--s-1); padding: var(--s-5);
+  background: var(--card); border: 1px solid var(--line); border-radius: var(--r-lg); text-align: left;
+}
+.start-card-title { font-size: var(--t-lg); font-weight: 700; }
+.start-card-text { color: var(--muted); font-size: var(--t-sm); }
 .start-hint {
   margin-top: var(--s-7); padding: var(--s-4) var(--s-7); border-radius: var(--r-btn);
   background: var(--accent); color: var(--on-accent); font-size: var(--t-lg); font-weight: 700;

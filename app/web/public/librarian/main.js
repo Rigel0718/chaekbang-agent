@@ -2,7 +2,7 @@
 import { api, goLogin, requireRole, GENERIC_ERROR } from "../shared/api.js";
 import { createActions } from "./actions.js";
 import { createBasket } from "./basket.js";
-import { createChat } from "./chat.js";
+import { EXAMPLE_QUESTIONS, createChat } from "./chat.js";
 import { createMember } from "./member.js";
 import { CAP_MS, CAP_WARN_MS, IDLE_MS, IDLE_WARN_MS, createIdleTimer } from "./idle.js";
 import { MAX_QUERY, createSuggest } from "./suggest.js";
@@ -25,6 +25,9 @@ const input = $("input");
 const send = $("send");
 const notice = $("notice");
 const due = $("due");
+const loanNote = $("loan-note");
+const startLoan = $("start-loan");
+const startRequest = $("start-request");
 
 function showNotice(text) {
   notice.textContent = text;
@@ -66,15 +69,38 @@ function renderDue(guide) {
   }
 }
 
+// 시작 화면 셋째 카드: 자체 대출 기관은 빌리기·반납, 그 밖(외부 대출, 안내를 못 읽음)은 희망도서 신청
+function setStartCard(internal) {
+  startLoan.hidden = !internal;
+  startRequest.hidden = internal;
+}
+
+// 운영 방식 판단은 이 한 줄이다. [대출·반납], 시작 화면 셋째 카드, 외부 대출 안내를 함께 정한다.
+// 안내를 못 읽으면 [대출·반납]과 외부 대출 안내를 숨기고 셋째 카드는 희망도서 신청이다.
 async function loadGuide() {
   try {
     const guide = await api.guide();
     renderDue(guide);
-    // 자체 대출 기관만 [대출·반납]을 보인다. 안내를 못 읽으면 숨긴다.
-    actions.setLoanAvailable(guide.loan_mode === "internal");
+    const internal = guide.loan_mode === "internal";
+    actions.setLoanAvailable(internal);
+    setStartCard(internal);
+    loanNote.hidden = internal;
   } catch (error) {
     due.hidden = true;
     actions.setLoanAvailable(false);
+    setStartCard(false);
+    loanNote.hidden = true;
+    if (error.kind === "unauthorized") onUnauthorized();
+  }
+}
+
+// 빈 대화의 "이달의 추천": 가장 최근 게시본 하나. 없거나 못 읽으면 문구 없이 줄을 숨긴다(401은 로그인 화면).
+async function loadPicks() {
+  try {
+    const curations = await api.publishedCurations();
+    chat.showPicks(curations.length > 0 ? curations[0] : null);
+  } catch (error) {
+    chat.showPicks(null);
     if (error.kind === "unauthorized") onUnauthorized();
   }
 }
@@ -167,6 +193,7 @@ const idle = createIdleTimer({
 
 const actions = createActions({
   panel: $("desk"),
+  title: $("desk-title"),
   loanButton: $("open-loan"),
   requestButton: $("open-request"),
   tabs: $("desk-tabs"),
@@ -200,12 +227,19 @@ const actions = createActions({
 
 const chat = createChat({
   thread: $("thread"),
+  column: document.querySelector(".chat-col"),
   emptyState: $("empty"),
+  picks: $("picks"),
+  picksBody: $("picks-body"),
   basket, // 카드의 [담기]는 로그인한 동안에만 보인다(CSS), 담기는 서버가 성공한 뒤 반영한다
   setBusy(busy) {
     send.disabled = busy;
     if (busy) idle.pause();
     else idle.resume();
+  },
+  // 대화가 실패하면 보낸 글을 되돌린다. 그사이 새 글을 적었으면 덮지 않는다.
+  restoreInput(text) {
+    if (!input.value.trim()) input.value = text;
   },
   onUnauthorized,
   onRequestBook: () => actions.openRequest(),
@@ -224,6 +258,21 @@ const suggest = createSuggest({
   onSubmit: submit,
   onUnauthorized,
 });
+
+// 빈 대화의 예시 질문: 보조 버튼. 누르면 찾기 없이 AI 사서 대화로 바로 보낸다(답을 받는 중·찾는 중이면 무시).
+const examples = $("examples");
+for (const text of EXAMPLE_QUESTIONS) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "btn";
+  button.textContent = text;
+  button.addEventListener("click", () => {
+    if (chat.busy || chat.searching) return;
+    suggest.close();
+    chat.sendText(text);
+  });
+  examples.append(button);
+}
 
 function submit() {
   const text = input.value.trim();
@@ -261,6 +310,7 @@ function resetAll({ toStart = false } = {}) {
   input.value = "";
   hideNotice();
   loadGuide();
+  loadPicks();
   idle.reset();
   if (toStart) showStart();
 }
@@ -271,6 +321,7 @@ function resetChat() {
   input.value = "";
   hideNotice();
   loadGuide();
+  loadPicks();
   // 로그인하지 않았으면 지금처럼 시계도 처음으로. 로그인 중이면 이용 상한을 건드리지 않는다.
   if (!member.loggedIn) idle.reset();
 }
@@ -301,4 +352,5 @@ $("open-login").addEventListener("click", () => actions.openLogin());
 $("member-logout").addEventListener("click", () => memberLogout());
 
 loadGuide();
+loadPicks();
 start.focus();

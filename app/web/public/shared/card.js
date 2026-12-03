@@ -38,6 +38,15 @@ export function formatSynced(iso) {
   });
 }
 
+// 저자 · 출판사 줄. 출판사만 이름표를 붙인다(저자 값에는 "글", "옮김" 같은 역할이 이미 있다).
+// 출판사가 없으면 저자만, 둘 다 없으면 빈 글자다. 카드와 담은 책 줄이 같이 쓴다.
+export function metaLine(book) {
+  const parts = [];
+  if (book.author) parts.push(book.author);
+  if (book.publisher) parts.push(`출판사 ${book.publisher}`);
+  return parts.join(" · ");
+}
+
 export function statusText(book) {
   if (book.available_count > 0) return `대출 가능 ${book.available_count}권`;
   if (book.on_loan_count > 0) return "모두 대출 중";
@@ -103,7 +112,7 @@ export function createCard(book, kind, options) {
   main.setAttribute("aria-expanded", "false");
   const info = element("div", "info");
   info.append(element("h3", "title", book.title));
-  const meta = [book.author, book.publisher].filter(Boolean).join(" · ");
+  const meta = metaLine(book);
   if (meta) info.append(element("p", "meta", meta));
   const status = element("p", "status", statusText(book));
   if (book.available_count > 0) status.classList.add("available");

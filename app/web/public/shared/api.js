@@ -146,6 +146,8 @@ export const api = {
   // SSE 응답 그대로 돌려준다. 읽는 쪽은 sse.js다.
   openMessages: (body, signal) => request("/librarian/messages", { method: "POST", body, signal }),
   endSession: (id) => request(`/librarian/sessions/${id}`, { method: "DELETE" }),
+  // 게시된 큐레이션(최신 5개). 이용자 화면의 빈 대화 "이달의 추천"이 가장 최근 하나를 쓴다.
+  publishedCurations: () => request("/librarian/curations").then((r) => r.json()),
   // 회원 로그인(휴대폰 번호)과 대출·반납·희망도서 입력칸(actions.js). 번호는 로그인 요청의 본문에만 들어가고,
   // 대출·희망도서는 회원 토큰 헤더로 회원을 정한다(대화 요청에는 회원 값이 없다).
   memberLogin: (phone) =>

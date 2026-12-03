@@ -6,11 +6,12 @@
 import { api, GENERIC_ERROR } from "../shared/api.js";
 import { attachPhoneInput } from "../shared/phone.js";
 
+// title: 칸 윗줄 왼쪽에 늘 보이는 제목(빌리기·반납하기는 탭과 함께 "대출·반납")
 const MODES = {
-  login: { group: "login", submit: "로그인", fields: ["phone"] },
-  borrow: { group: "loan", submit: "빌리기", fields: ["accession"] },
-  return: { group: "loan", submit: "반납하기", fields: ["accession"] },
-  request: { group: "request", submit: "신청하기", fields: ["title", "author", "isbn"] },
+  login: { group: "login", title: "회원 로그인", submit: "로그인", fields: ["phone"] },
+  borrow: { group: "loan", title: "대출·반납", submit: "빌리기", fields: ["accession"] },
+  return: { group: "loan", title: "대출·반납", submit: "반납하기", fields: ["accession"] },
+  request: { group: "request", title: "희망도서 신청", submit: "신청하기", fields: ["title", "author", "isbn"] },
 };
 const REQUIRED = {
   login: ["phone"],
@@ -33,7 +34,7 @@ function dayLabel(iso) {
   return match ? `${Number(match[1])}월 ${Number(match[2])}일` : "";
 }
 
-// ui: { panel, loanButton, requestButton, tabs, tabButtons, closeButton, form, inputs, labels,
+// ui: { panel, title, loanButton, requestButton, tabs, tabButtons, closeButton, form, inputs, labels,
 //       submit, result, member, setBusy(bool), onUnauthorized(), onMemberLost() }
 // inputs: { phone, accession, title, author, isbn } 입력 요소, labels: 같은 이름의 라벨 요소
 // member: { loggedIn, token, login(phone) }(member.js), onMemberLost(): 회원 세션이 끝난 것을 화면에 알림
@@ -54,6 +55,7 @@ export function createActions(ui) {
 
   function render() {
     const current = MODES[mode];
+    ui.title.textContent = current.title;
     ui.tabs.hidden = current.group !== "loan";
     for (const button of ui.tabButtons) {
       button.classList.toggle("active", button.dataset.mode === mode);
