@@ -3,6 +3,7 @@
 import { api, GENERIC_ERROR } from "../shared/api.js";
 import { button, el } from "../shared/dom.js";
 import { attachPhoneInput, formatPhone } from "../shared/phone.js";
+import { emptyLine, skeletonTable } from "./ui.js";
 
 const PAGE = 20;
 const INVALID_INPUT = "입력한 값을 확인해 주세요.";
@@ -42,8 +43,8 @@ export function createMembers(ui) {
     const actions = el("div", {
       className: "cell-actions",
       children: [
-        button("수정", () => row.replaceWith(editRow(member))),
-        button("삭제", () => remove(member), "btn danger"),
+        button("수정", () => row.replaceWith(editRow(member)), "btn btn-quiet"),
+        button("삭제", () => remove(member), "btn btn-quiet danger"),
       ],
     });
     row.append(...cells([member.member_number, member.name, formatPhone(member.phone)]), el("td", { children: [actions] }));
@@ -58,7 +59,7 @@ export function createMembers(ui) {
     const save = button("저장", () => saveRow(member, name, phone, save), "primary");
     const actions = el("div", {
       className: "cell-actions",
-      children: [save, button("취소", () => row.replaceWith(viewRow(member)))],
+      children: [save, button("취소", () => row.replaceWith(viewRow(member)), "btn btn-quiet")],
     });
     row.append(
       el("td", { text: member.member_number }),
@@ -112,7 +113,7 @@ export function createMembers(ui) {
       if (offset === 0) {
         if (!page.items.length) {
           const text = query ? "찾은 회원이 없어요." : "등록한 회원이 없어요.";
-          ui.table.replaceChildren(el("p", { className: "empty-note", text }));
+          ui.table.replaceChildren(emptyLine(text));
           ui.more.hidden = true;
           return;
         }
@@ -124,7 +125,9 @@ export function createMembers(ui) {
       offset += page.items.length;
       ui.more.hidden = offset >= page.total;
     } catch (error) {
-      if (mine === view) fail(error);
+      if (mine !== view) return;
+      if (offset === 0) ui.table.replaceChildren(); // 뼈대를 지우고 오류 띠만
+      fail(error);
     } finally {
       ui.more.disabled = false;
     }
@@ -134,7 +137,7 @@ export function createMembers(ui) {
     view += 1;
     offset = 0;
     body = null;
-    ui.table.replaceChildren();
+    ui.table.replaceChildren(skeletonTable(COLUMNS.length));
     ui.more.hidden = true;
     load();
   }

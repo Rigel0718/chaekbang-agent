@@ -3,6 +3,7 @@
 // 변수 이름 record는 가져오기 기록(HoldingImportRead), row는 그 행(HoldingImportRow)에만 쓴다(테스트가 본다).
 import { api, GENERIC_ERROR } from "../shared/api.js";
 import { button, el, when } from "../shared/dom.js";
+import { alertBox, emptyLine, skeletonItems } from "./ui.js";
 
 const RECORD_LIMIT = 20;
 const PAGE = 20;
@@ -38,17 +39,30 @@ const FLAG_LABELS = {
 };
 const STATUS_LABELS = { preview: "미리 보기", applied: "적용함" };
 const ROW_COLUMNS = ["행", "등록번호", "도서명", "저자", "사유"];
+const NO_FILE = "고른 파일이 없어요";
 
-// ui: { form, file, submit, columns, error, summary, list, onUnauthorized() }
+function fileSize(bytes) {
+  return `${Math.max(1, Math.round(bytes / 1024)).toLocaleString("ko-KR")}KB`;
+}
+
+// ui: { form, file, fileName, submit, columns, error, summary, list, onUnauthorized() }
 export function createImports(ui) {
   let latestId = null; // 가장 최근 기록. [적용]은 이 기록이 미리 보기일 때만 있다.
   let view = 0; // 화면을 비우거나 다른 기록을 열면 늘어난다. 늦게 온 응답을 버린다.
   let openId = null; // 요약을 연 기록. 목록에서 표시한다.
   let busy = false;
 
+  // 고른 파일 이름·크기와 [올리기] 꺼짐. 파일 선택이 바뀌거나 비워질 때 부른다.
+  function syncFile() {
+    const file = ui.file.files[0];
+    ui.fileName.textContent = file ? `${file.name} · ${fileSize(file.size)}` : NO_FILE;
+    ui.form.classList.toggle("has-file", Boolean(file));
+    ui.submit.disabled = busy || !file;
+  }
+
   function setBusy(value) {
     busy = value;
-    ui.submit.disabled = value;
+    ui.submit.disabled = value || !ui.file.files[0];
     ui.file.disabled = value;
     for (const node of ui.summary.querySelectorAll("[data-action]")) node.disabled = value;
     for (const node of ui.columns.querySelectorAll("button")) node.disabled = value;
@@ -112,6 +126,7 @@ export function createImports(ui) {
       if (mine !== view) return;
       // 같은 파일을 다시 올려 기록이 또 생기지 않게 파일 선택을 비운다(열 고르기가 필요한 422는 남긴다)
       ui.form.reset();
+      syncFile();
       clearColumns();
       await loadList();
       await openRecord(record.id);
@@ -164,7 +179,7 @@ export function createImports(ui) {
       if (record.status === "preview" && record.id === latestId) {
         actions.append(button("적용", () => applyRecord(record.id), "primary"));
       }
-      actions.append(button("삭제", () => deleteRecord(record.id), "btn danger"));
+      actions.append(button("삭제", () => deleteRecord(record.id), "btn btn-quiet danger"));
       for (const node of actions.children) node.setAttribute("data-action", "");
       box.append(actions);
     }
@@ -291,13 +306,13 @@ export function createImports(ui) {
       ui.list.replaceChildren(
         ...(page.items.length
           ? page.items.map(recordItem)
-          : [el("li", { className: "empty-note", text: "아직 가져온 파일이 없어요." })]),
+          : [emptyLine("아직 가져온 파일이 없어요.", "li")]),
       );
       markOpen();
     } catch (error) {
       if (error.kind === "unauthorized") return ui.onUnauthorized();
       latestId = null;
-      ui.list.replaceChildren(el("li", { className: "error-line", text: error.detail || GENERIC_ERROR }));
+      ui.list.replaceChildren(alertBox(error.detail || GENERIC_ERROR, { tag: "li" }));
     }
   }
 
@@ -309,6 +324,7 @@ export function createImports(ui) {
   ui.file.addEventListener("change", () => {
     clearColumns();
     ui.error.textContent = "";
+    syncFile();
   });
 
   return {
@@ -316,8 +332,9 @@ export function createImports(ui) {
       clearView();
       clearColumns();
       ui.form.reset();
+      syncFile();
       latestId = null;
-      ui.list.replaceChildren();
+      ui.list.replaceChildren(...skeletonItems());
       loadList();
     },
   };

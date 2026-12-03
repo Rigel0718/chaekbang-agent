@@ -1,6 +1,7 @@
 // 휴관일 탭: 오늘부터 1년의 임시 휴관일 목록, 더하기, 지우기. 변수 이름 closure는 ClosureRead에만 쓴다.
 import { api, GENERIC_ERROR } from "../shared/api.js";
 import { button, el } from "../shared/dom.js";
+import { emptyLine, skeletonTable } from "./ui.js";
 
 const DAYS = 365;
 const INVALID_INPUT = "입력한 값을 확인해 주세요.";
@@ -28,7 +29,7 @@ export function createClosures(ui) {
   }
 
   function closureRow(closure) {
-    const remove = button("삭제", () => removeClosure(closure), "btn danger");
+    const remove = button("삭제", () => removeClosure(closure), "btn btn-quiet danger");
     return el("tr", {
       children: [
         el("td", { text: closure.closed_on }),
@@ -48,7 +49,7 @@ export function createClosures(ui) {
       const list = await api.closures(from, to);
       if (mine !== view) return;
       if (!list.length) {
-        ui.table.replaceChildren(el("p", { className: "empty-note", text: "등록한 휴관일이 없어요." }));
+        ui.table.replaceChildren(emptyLine("등록한 휴관일이 없어요."));
         return;
       }
       const head = el("thead", { children: [el("tr", { children: COLUMNS.map((name) => el("th", { text: name })) })] });
@@ -56,7 +57,9 @@ export function createClosures(ui) {
         el("table", { className: "grid", children: [head, el("tbody", { children: list.map(closureRow) })] }),
       );
     } catch (error) {
-      if (mine === view) fail(error);
+      if (mine !== view) return;
+      if (ui.table.querySelector(".skeleton-table")) ui.table.replaceChildren(); // 뼈대를 지우고 오류 띠만
+      fail(error);
     }
   }
 
@@ -98,7 +101,7 @@ export function createClosures(ui) {
     show() {
       ui.form.reset();
       ui.error.textContent = "";
-      ui.table.replaceChildren();
+      ui.table.replaceChildren(skeletonTable(COLUMNS.length));
       load();
     },
   };

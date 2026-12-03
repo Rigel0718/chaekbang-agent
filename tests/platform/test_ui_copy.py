@@ -327,6 +327,7 @@ def test_tabs_and_login_title() -> None:
     admin = _screen_files()["admin/index.html"]
     tabs = [m.strip() for m in re.findall(r'data-tab="[a-z]+"[^>]*>([^<]*)<', admin)]
     assert tabs == [
+        "오늘",
         "AI 도우미",
         "승인 목록",
         "희망도서",

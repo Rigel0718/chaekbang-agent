@@ -81,16 +81,8 @@ body { overflow: hidden; }
 }
 .cards .card { margin: 0; }
 
-/* 기다림: AI 사서 답은 점 세 개와 진행 문구, 찾기는 카드 뼈대(움직이지 않는다) */
+/* 기다림: AI 사서 답은 점 세 개(.dots, base.css)와 진행 문구, 찾기는 카드 뼈대(움직이지 않는다) */
 .reply-status { display: flex; align-items: center; gap: var(--s-3); color: var(--muted); margin: var(--s-2) 0; }
-.dots { display: inline-flex; gap: var(--s-1); }
-.dots span { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); animation: dots 1.2s ease-in-out infinite; }
-.dots span:nth-child(2) { animation-delay: 0.2s; }
-.dots span:nth-child(3) { animation-delay: 0.4s; }
-@keyframes dots {
-  0%, 80%, 100% { opacity: 0.25; }
-  40% { opacity: 1; }
-}
 .skeleton { display: flex; gap: var(--s-4); padding: var(--s-4); background: var(--card); border: 1px solid var(--line); border-radius: var(--r-lg); }
 .skeleton-cover { flex: 0 0 72px; height: 104px; border-radius: var(--r-sm); background: var(--alt); }
 .skeleton-lines { flex: 1; display: flex; flex-direction: column; gap: var(--s-2); padding-top: var(--s-1); }
@@ -99,12 +91,6 @@ body { overflow: hidden; }
 .skeleton-lines span:nth-child(2) { width: 45%; }
 .skeleton-lines span:nth-child(3) { width: 30%; }
 
-/* 오류: 대화 줄 안의 오류 띠 */
-.alert { margin: var(--s-2) 0; padding: var(--s-3) var(--s-4); border-radius: var(--r-sm); }
-.alert-error {
-  color: var(--ink); background: color-mix(in srgb, var(--danger) 8%, var(--card));
-  border: 1px solid color-mix(in srgb, var(--danger) 35%, transparent); border-left: 6px solid var(--danger);
-}
 
 .results-title { margin: 14px 0 0; font-weight: 600; }
 .results-note { color: var(--muted); margin: var(--s-2) 0; }
