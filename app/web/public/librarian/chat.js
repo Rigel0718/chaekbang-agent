@@ -1,5 +1,6 @@
 // 대화 한 턴의 흐름: 찾은 책 카드(found) → 진행 문구(status) → 답과 추천 카드(answer) → done.
-// 검색 카드 줄은 서버 세션에 남지 않는다. 사서의 문맥에 넣으려면 카드의 [이 책 물어보기]를 쓴다.
+// 검색 카드 줄은 서버 세션에 남지 않는다. 사서의 문맥에 넣는 것은 자동완성에서 고른 책(sendSelected)뿐이다.
+// 카드의 [비슷한 책 찾기]는 LLM 없이 비슷한 책 경로를 불러 대화 줄에 결과 블록을 더한다.
 import { api, GENERIC_ERROR } from "../shared/api.js";
 import { createCard } from "../shared/card.js";
 import { readEvents } from "../shared/sse.js";
@@ -10,6 +11,7 @@ const BOOK_REQUEST_BUTTON = "희망도서 신청";
 const ASK_BUTTON = "AI 사서에게 묻기";
 const TOP_TITLE = "이 책을 찾으시나요?";
 const SEARCH_EMPTY = "찾은 책이 없어요.";
+const SIMILAR_EMPTY = "비슷한 책이 없어요.";
 // 두 단계 결과의 위 단에 보이는 책 수(찾기 결과의 앞쪽). 나머지는 자동완성의 "모두 찾기"로 본다.
 export const TWO_STEP_TOP_COUNT = 2;
 // 찾기·주제 검색·모두 찾기를 기다리는 동안 보이는 카드 뼈대 수(움직이지 않는다)
@@ -24,11 +26,21 @@ export const EXAMPLE_QUESTIONS = [
 // 빈 대화의 "이달의 추천": 가장 최근 게시본 하나의 앞 3권
 const PICKS_COUNT = 3;
 
-// "'질의'와/과 관련된 책": 마지막 글자가 받침 있는 한글이면 `과`, 아니면 `와`
-function relatedTitle(query) {
-  const code = query.charCodeAt(query.length - 1);
+// 마지막 글자가 받침 있는 한글이면 `과`, 아니면 `와`
+function andJosa(text) {
+  const code = text.charCodeAt(text.length - 1);
   const batchim = code >= 0xac00 && code <= 0xd7a3 && (code - 0xac00) % 28 !== 0;
-  return `'${query}'${batchim ? "과" : "와"} 관련된 책`;
+  return batchim ? "과" : "와";
+}
+
+// "'질의'와/과 관련된 책"
+function relatedTitle(query) {
+  return `'${query}'${andJosa(query)} 관련된 책`;
+}
+
+// "『제목』과/와 비슷한 책"
+function similarTitle(title) {
+  return `『${title}』${andJosa(title)} 비슷한 책`;
 }
 
 function element(tag, className, text) {
@@ -81,8 +93,7 @@ export function createChat(ui) {
   const pending = new Set();
 
   const cardOptions = {
-    loadSimilar: (id) => api.similar(id),
-    onAsk: (book) => sendSelected(book.library_book_id, book.title),
+    onSimilar: (book) => showSimilar(book),
     basket: ui.basket,
   };
 
@@ -103,11 +114,45 @@ export function createChat(ui) {
 
   function showFound(reply, status, books) {
     if (books.length === 0) return;
-    const { strip, nodes } = cards(books, "summary");
+    const { strip } = cards(books, "summary");
     reply.insertBefore(strip, status);
-    // 찾은 책이 한 권이면 비슷한 책을 저절로 펼친다
-    if (nodes.length === 1) nodes[0].expand();
+    // 찾은 책이 한 권이면 그 카드 아래에 비슷한 책 결과를 저절로 더한다(카드 안에 펼치지 않는다)
+    if (books.length === 1) reply.insertBefore(similarBlock(books[0], true), status);
     strip.scrollIntoView({ block: "nearest" });
+  }
+
+  // 비슷한 책 결과 블록: 기다리는 동안 뼈대, 오면 카드, 0권이면 한 줄, 실패하면 오류 띠.
+  // LLM과 서버 대화 세션은 쓰지 않는다. 기다리는 요청은 [새 대화]·비우기(reset)가 끊는다.
+  function similarBlock(book, titled) {
+    const block = element("section", "results similar-results");
+    if (titled) block.append(element("p", "results-title", similarTitle(book.title)));
+    const waiting = skeletons();
+    block.append(waiting);
+    const mine = new AbortController();
+    pending.add(mine);
+    api
+      .similar(book.library_book_id, mine.signal)
+      .then((books) => {
+        waiting.remove();
+        block.append(
+          books.length === 0 ? element("p", "results-note", SIMILAR_EMPTY) : cards(books, "similar").strip,
+        );
+        block.scrollIntoView({ block: "nearest" });
+      })
+      .catch((error) => {
+        if (error.name === "AbortError") return;
+        waiting.remove();
+        if (error.kind === "unauthorized") return ui.onUnauthorized();
+        block.append(alertBox(GENERIC_ERROR));
+      })
+      .finally(() => pending.delete(mine));
+    return block;
+  }
+
+  // 카드의 [비슷한 책 찾기]: 대화 줄 끝에 이용자 말풍선과 결과 블록을 더한다
+  function showSimilar(book) {
+    add(element("div", "bubble bubble-user", similarTitle(book.title)));
+    add(similarBlock(book, false));
   }
 
   function showAnswer(reply, status, answer) {

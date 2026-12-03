@@ -43,7 +43,8 @@ body { overflow: hidden; }
 .member-status::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
 .basket-toggle { display: none; }
 
-/* 가운데 대화 칸: 알림·칸·시작 거리·대화 줄·입력칸이 모두 이 폭 하나 안에 있다 */
+/* 가운데 대화 칸: 알림·칸·시작 거리·대화 줄·입력칸이 모두 이 칸 안에 있다.
+   위 띠·세로 배치는 폭 값 하나(--chat-w), 세 칸 배치는 가운데 칸을 채운다(말풍선만 --chat-w까지) */
 .chat-col {
   grid-area: chat; display: flex; flex-direction: column; min-height: 0; width: 100%;
   max-width: var(--chat-w); margin-inline: auto; padding: var(--s-4) var(--s-5) 0;
@@ -68,13 +69,16 @@ body { overflow: hidden; }
 .picks-name { margin: 0; font-weight: 600; }
 .picks-intro { margin: var(--s-1) 0 0; color: var(--muted); }
 
-.bubble { border-radius: var(--r-lg); padding: 10px 16px; margin: 12px 0 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.bubble { max-width: var(--chat-w); border-radius: var(--r-lg); padding: 10px 16px; margin: 12px 0 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .bubble-user { background: var(--accent); color: var(--on-accent); margin-left: auto; width: fit-content; }
 .bubble-librarian { background: var(--card); border: 1px solid var(--line); }
 .reply-note { color: var(--muted); font-size: 0.9em; margin: 6px 0; }
 
-/* 책 카드 줄: 칸이 넓으면 두 장씩 */
-.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: var(--s-3); margin: var(--s-3) 0; }
+/* 책 카드 줄: 칸 폭에 따라 한 줄에 1~3장(한 장은 320px 아래로 줄지 않고, 3분의 1보다 좁아지지 않는다) */
+.cards {
+  display: grid; gap: var(--s-3); margin: var(--s-3) 0;
+  grid-template-columns: repeat(auto-fill, minmax(max(320px, calc((100% - 2 * var(--s-3)) / 3)), 1fr));
+}
 .cards .card { margin: 0; }
 
 /* 기다림: AI 사서 답은 점 세 개와 진행 문구, 찾기는 카드 뼈대(움직이지 않는다) */
@@ -219,7 +223,7 @@ body { overflow: hidden; }
     align-self: stretch; max-height: none; margin: 0; padding: 0 var(--s-4) var(--s-4);
     background: var(--alt); border: 0; border-left: 1px solid var(--line); border-radius: 0;
   }
-  .chat-col { padding-top: var(--s-5); }
+  .chat-col { max-width: none; padding-top: var(--s-5); }
 }
 
 /* 세로 화면과 좁은 화면: 한 칸. 담은 책은 위 띠 [담은 책]으로 대화 칸 위에 펼친다 */

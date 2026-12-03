@@ -1566,7 +1566,8 @@ def test_chat_column_one_width():
         for value in re.findall(r"max-width:\s*([^;]+)", body):
             widths.append((selector, value.strip()))
     chat = [(s, v) for s, v in widths if v == "var(--chat-w)"]
-    assert [s for s, _ in chat] == [".chat-col"], chat
+    # 대화 칸 하나와 말풍선(읽기 좋은 폭)만 이 값을 쓴다
+    assert sorted(s for s, _ in chat) == [".bubble", ".chat-col"], chat
     chat_rule = next(body for s, body in _css_rules(LIBRARIAN_CSS) if s == ".chat-col")
     assert re.search(r"margin-inline:\s*auto", chat_rule)
     # 알림·칸·시작 거리·대화 줄·입력칸에는 따로 고정 최대 폭이 없다
@@ -1575,6 +1576,26 @@ def test_chat_column_one_width():
         if region.search(selector):
             assert value in {"100%", "none"}, (selector, value)
     assert "760px" not in css
+
+
+def test_wide_screen_chat_fills_middle():
+    """[web-ui] 가운데 대화 칸 / 세 칸 배치의 넓은 대화 칸: 최대 폭을 풀고 말풍선은 --chat-w."""
+    css = _css(LIBRARIAN_CSS)
+    wide = _media_blocks(css, "(min-width: 1440px) and (orientation: landscape)")[0]
+    assert re.search(r"\.chat-col\s*\{[^}]*max-width:\s*none", wide)
+    outside = css.replace(wide, "")
+    assert re.search(r"\.bubble\s*\{[^}]*max-width:\s*var\(--chat-w\)", outside)
+
+
+def test_card_rows_up_to_three():
+    """[web-ui] 책 카드 줄 / 한 줄 최대 3장: 카드 칸 최소 폭은 320px과 줄 폭의 3분의 1 중 큰 값."""
+    rules = [body for selector, body in _css_rules(LIBRARIAN_CSS) if selector == ".cards"]
+    assert len(rules) == 1
+    columns = re.search(r"grid-template-columns:\s*([^;]+)", rules[0]).group(1)
+    compact = re.sub(r"\s+", "", columns)
+    expected = "repeat(auto-fill,minmax(max(320px,calc((100%-2*var(--s-3))/3)),1fr))"
+    assert compact == expected, columns
+    assert re.search(r"\bgap:\s*var\(--s-3\)", rules[0])
 
 
 def test_wide_screen_rule():
@@ -1827,3 +1848,54 @@ def test_motion_only_on_dots():
     for selector, body in _css_rules(LIBRARIAN_CSS):
         if "skeleton" in selector:
             assert not re.search(r"\b(animation|transition)\b", body), selector
+
+
+# 카드의 비슷한 책 찾기
+
+
+def test_card_similar_button():
+    """[web-ui] 카드의 비슷한 책 찾기 / 버튼 이름과 부르는 곳: 비슷한 책 경로만 부른다."""
+    card = _code(CARD_JS)
+    assert '"비슷한 책 찾기"' in card
+    assert "이 책 물어보기" not in card
+    assert "options.onSimilar(book)" in card
+    chat = _code(CHAT_JS)
+    assert "이 책 물어보기" not in chat
+    options = chat[chat.index("const cardOptions = {") :].split("};")[0]
+    assert "onSimilar:" in options
+    assert "onAsk" not in options and "loadSimilar" not in options
+    block = chat[chat.index("function similarBlock(") :].split("\n  }\n")[0]
+    assert re.search(r"\bapi\s*\.similar\(", block)
+    assert "sendText" not in block and "sendSelected" not in block and "openMessages" not in block
+
+
+def test_card_has_no_inline_similar():
+    """[web-ui] 카드의 비슷한 책 찾기 / 카드 안 펼치기 없음: 펼치는 자리·본문 누르기가 없다."""
+    card = _code(CARD_JS)
+    gone_names = ('element("div", "similar")', "aria-expanded", "card.expand", "loadSimilar")
+    for gone in (*gone_names, 'role", "button'):
+        assert gone not in card, gone
+    create = card[card.index("export function createCard(") :]
+    assert "main.addEventListener" not in create
+    assert 'kind !== "similar"' not in create
+    base = _css(BASE_CSS)
+    assert not re.search(r"\.similar(-note)?\b", base)
+    assert not re.search(r"\.card-main:hover", base)
+    chat = _code(CHAT_JS)
+    assert ".expand()" not in chat
+
+
+def test_similar_block_added_to_thread():
+    """[web-ui] 카드의 비슷한 책 찾기 / 대화 줄에 더함: add를 거치고 뼈대·빈 결과·오류 띠."""
+    chat = _code(CHAT_JS)
+    block = chat[chat.index("function similarBlock(") :].split("\n  }\n")[0]
+    assert "skeletons()" in block
+    assert "SIMILAR_EMPTY" in block and "alertBox(" in block
+    assert re.search(r'const SIMILAR_EMPTY = "비슷한 책이 없어요\.";', chat)
+    show = chat[chat.index("function showSimilar(") :].split("\n  }\n")[0]
+    assert "add(" in show and "bubble-user" in show
+    # 기다리는 요청은 [새 대화]·비우기가 끊는다
+    assert "pending.add(" in block and "pending.delete(" in block
+    # 찾은 책이 한 권이면 그 카드 아래에 저절로 더한다
+    found = chat[chat.index("function showFound(") :].split("\n  }\n")[0]
+    assert "books.length === 1" in found and "similarBlock(" in found

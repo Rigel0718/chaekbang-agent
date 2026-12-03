@@ -86,6 +86,21 @@
   - 빈 결과의 [AI 사서에게 묻기]·두 단계의 [AI 사서에게 묻기]는 이 횟수에 넣지 않는다. 누르게 되면 다시 묻는다
 - [x] 3.4 사용자 확인 결과를 design에 "확인 결과와 미룬 일"로 적는다. 고칠 것은 tasks에 더해 알리고, 이 change 밖의 일은 `docs/ui-ux.md` 9절로 보낸다
 
+## 4. 확인 뒤 추가 수정 (Opus)
+
+사용자 요청(2026-12-04): 카드 버튼 이름과 비슷한 책 보이는 방식, 세 칸 배치의 넓은 대화 칸, 한 줄 카드 1~3장. 스펙 delta를 먼저 고쳤다("가운데 대화 칸" 고침, "책 카드 줄"·"카드의 비슷한 책 찾기" 새로 만듦).
+
+- [x] 4.1 `tests/platform/test_web_ui.py`에 소스 검사를 먼저 더하고 고친다. 확인: 새 시나리오마다 테스트가 있고 docstring에 `[web-ui] 요구사항 / 시나리오`가 있다
+  - 가운데 대화 칸: "한 폭 값"(대화 칸과 말풍선이 `--chat-w`를 가리킴), "세 칸 배치의 넓은 대화 칸"
+  - 책 카드 줄: "한 줄 최대 3장"
+  - 카드의 비슷한 책 찾기: "버튼 이름과 부르는 곳", "카드 안 펼치기 없음", "대화 줄에 더함"
+- [x] 4.2 `shared/card.js`: 버튼을 [비슷한 책 찾기](`options.onSimilar(book)`)로 바꾸고, 카드 안 펼치기(`.similar` 자리, 카드 본문 누르기, `card.expand`, `loadSimilar`)를 없앤다. `shared/base.css`에서 쓰지 않게 된 `.similar`·`.similar-note`·카드 본문 누르기 모양을 지운다
+- [x] 4.3 `librarian/chat.js`: 비슷한 책 결과 블록(뼈대 → 카드 / "비슷한 책이 없어요." / 오류 띠)을 새로 만든다. 버튼은 이용자 말풍선 "『제목』과(와) 비슷한 책" + 블록을 대화 줄 끝에, 찾은 책이 한 권이면 그 카드 아래에 제목 붙은 블록. 요청은 `pending`에 넣어 [새 대화]·비우기가 끊는다. LLM·서버 세션 없음
+- [x] 4.4 `librarian/librarian.css`: 세 칸 배치에서 `.chat-col { max-width: none }`, 말풍선 `max-width: var(--chat-w)`, 카드 줄 `minmax(max(320px, (100% - 2칸 간격) / 3), 1fr)`
+- [x] 4.5 `uv run pytest`와 `uv run ruff check . && uv run ruff format .` 통과
+- [x] 4.6 문서: design 결정 15·16 새로 쓰고 "확인 결과와 미룬 일"에 이 수정을 적는다. `app/web/README.md`(대화 칸 폭, 카드 줄, 비슷한 책 찾기), `docs/ui-ux.md` 9절("[비슷한 책] 버튼"은 B에서 함), `check-samples/polish-librarian-layout.md`에 B17~ 확인 항목
+- [x] 4.7 헤드리스 스크린샷 다시 찍기(네 크기, 서버 켜기 전에 알림, LLM 없음). 확인: 가로 넘침 0, 1920은 카드 3장, 비슷한 책이 대화 줄에 더해짐
+
 ## Workflow follow-up
 
 - 사용자 확인 뒤 `/opsx:archive`. `docs/roadmap.md`에 적을 것
