@@ -8,7 +8,7 @@
 
 파일(`loan_signals.json`, 저장소 밖)에는 ISBN 순위와 대출 수, 상태만 둔다. 서명·저자·표지·키워드·
 이용자 그룹은 남기지 않는다. 호출 하나를 받을 때마다 파일에 쓴다. 정보나루가 한도 초과·인증 실패·
-장애를 돌려주면 그 자리에서 멈추고 남은 호출 수를 출력한다(서버 IP 미등록 시 하루 500건). 다시
+장애를 돌려주면 그 자리에서 멈추고 남은 호출 수를 출력한다(서버 IP 미등록 시 하루 1,000건). 다시
 실행하면 받지 않은 것만 부른다. 모두 받았으면 부르지 않는다(한 번만 받기).
 
 `--overlap`은 받은 파일과 개발 DB의 실험 기관으로 소장 겹침을 센다(외부 호출 없음).
@@ -181,7 +181,7 @@ def dry_run(isbns: Sequence[str], path: Path = LOANS_FILE) -> int:
     for api, count in left.items():
         print(f"{api}: 남은 호출 {count}회")
     total = sum(left.values())
-    print(f"합계 {total}회. 정보나루는 서버 IP 미등록 시 하루 500건({total / 500:.1%}).")
+    print(f"합계 {total}회. 정보나루는 서버 IP 미등록 시 하루 1,000건({total / 1000:.1%}).")
     return EXIT_OK
 
 

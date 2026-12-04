@@ -57,7 +57,7 @@ cp deploy/.env.example deploy/.env && chmod 600 deploy/.env
 - `DATABASE_URL`과 임베딩 서버 주소는 compose가 정하므로 적지 않는다.
 - `deploy/.env`는 저장소에 넣지 않고 VM 밖으로 복사하지 않는다.
 - `POSTGRES_PASSWORD`는 DB가 처음 만들어질 때만 적용된다. 나중에 바꾸려면 DB 안에서 `ALTER USER`를 함께 해야 한다.
-- 정보나루를 하루 500건 넘게 부르려면 정보나루에 VM의 IP를 등록한다.
+- 정보나루를 하루 1,000건 넘게 부르려면 정보나루에 VM의 IP를 등록한다.
 
 ## 5. 띄우기
 
