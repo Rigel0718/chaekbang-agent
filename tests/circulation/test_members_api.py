@@ -1,5 +1,7 @@
 """[circulation/members] 회원 REST API와 기관 데이터 분리."""
 
+from datetime import timedelta
+
 from httpx import AsyncClient
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -344,3 +346,334 @@ async def test_many_members_without_phone(session: AsyncSession, library_a: Tena
         {"id": library_a.id},
     )
     assert count == 3
+
+
+# --- 회원번호 자동 매기기 ---
+
+
+async def _auto(client: AsyncClient, phone: str, **extra) -> str:
+    res = await client.post("/members", json={"name": "새회원", "phone": phone, **extra})
+    assert res.status_code == 201, res.text
+    return res.json()["member_number"]
+
+
+async def test_create_without_number(
+    admin_client: AsyncClient, session: AsyncSession, library_a: Tenant
+) -> None:
+    """[circulation/members] 회원 등록과 최소 정보 / 회원번호 없이 등록"""
+    await add_member(session, library_a.id, "M0041")
+    phones = iter(f"0101111000{i}" for i in range(4))
+    assert await _auto(admin_client, next(phones)) == "M0042"
+    assert await _auto(admin_client, next(phones), member_number=None) == "M0043"
+    assert await _auto(admin_client, next(phones), member_number="") == "M0044"
+    assert await _auto(admin_client, next(phones), member_number="   ") == "M0045"
+
+
+async def _next_after(
+    client: AsyncClient, session: AsyncSession, library_id: int, numbers: list[str]
+) -> str:
+    for i, number in enumerate(numbers):
+        await add_member(session, library_id, number, phone=f"0102222{i:04d}")
+    return await _auto(client, "01099998888")
+
+
+async def test_auto_number_keeps_width(
+    admin_client: AsyncClient, session: AsyncSession, library_a: Tenant
+) -> None:
+    """[circulation/members] 회원번호 자동 매기기 / 자릿수를 따름"""
+    assert await _next_after(admin_client, session, library_a.id, ["M0009"]) == "M0010"
+
+
+async def test_auto_number_by_value(
+    admin_client: AsyncClient, session: AsyncSession, library_a: Tenant
+) -> None:
+    """[circulation/members] 회원번호 자동 매기기 / 글자 순서가 아니라 숫자 크기"""
+    assert await _next_after(admin_client, session, library_a.id, ["M9", "M10"]) == "M11"
+
+
+async def test_auto_number_overflow(
+    admin_client: AsyncClient, session: AsyncSession, library_a: Tenant
+) -> None:
+    """[circulation/members] 회원번호 자동 매기기 / 자릿수가 넘침"""
+    assert await _next_after(admin_client, session, library_a.id, ["M9999"]) == "M10000"
+
+
+async def test_auto_number_mixed(
+    admin_client: AsyncClient, session: AsyncSession, library_a: Tenant
+) -> None:
+    """[circulation/members] 회원번호 자동 매기기 / 섞인 형식"""
+    numbers = ["M0041", "2023-007", "홍길동"]
+    assert await _next_after(admin_client, session, library_a.id, numbers) == "M0042"
+
+
+async def test_auto_number_first(
+    admin_client: AsyncClient, admin_client_b: AsyncClient, session: AsyncSession, library_b: Tenant
+) -> None:
+    """[circulation/members] 회원번호 자동 매기기 / 숫자로 끝나는 번호가 없음"""
+    assert await _auto(admin_client, "01033330000") == "M0001"  # 회원이 없는 기관
+    assert await _next_after(admin_client_b, session, library_b.id, ["홍길동"]) == "M0001"
+
+
+async def test_auto_number_ignores_other_library(
+    admin_client_b: AsyncClient, session: AsyncSession, library_a: Tenant, library_b: Tenant
+) -> None:
+    """[circulation/members] 회원번호 자동 매기기 / 다른 기관의 번호"""
+    await add_member(session, library_a.id, "M0500")
+    assert await _next_after(admin_client_b, session, library_b.id, ["M0003"]) == "M0004"
+
+
+async def test_auto_number_concurrent(engine) -> None:
+    """[circulation/members] 회원번호 자동 매기기 / 동시 등록(다른 연결 둘)"""
+    import asyncio
+
+    from sqlalchemy.ext.asyncio import AsyncSession as Session
+
+    from app.library.schemas.circulation import MemberCreate
+    from app.library.services import members as svc
+    from tests.helpers import add_library
+
+    async with Session(engine, expire_on_commit=False) as setup:
+        library = await add_library(setup, name="동시 등록 도서관")
+        await add_member(setup, library["id"], "M0041")
+        await setup.commit()
+    try:
+
+        async def create(phone: str) -> str:
+            async with Session(engine, expire_on_commit=False) as s:
+                data = MemberCreate(name="동시", phone=phone)
+                return (await svc.create_member(s, library["id"], data)).member_number
+
+        numbers = await asyncio.gather(create("01044440001"), create("01044440002"))
+        assert sorted(numbers) == ["M0042", "M0043"]
+    finally:
+        async with Session(engine) as cleanup:
+            params = {"id": library["id"]}
+            await cleanup.execute(text("DELETE FROM members WHERE library_id = :id"), params)
+            await cleanup.execute(text("DELETE FROM libraries WHERE id = :id"), params)
+            await cleanup.commit()
+
+
+async def test_auto_number_too_long(
+    admin_client: AsyncClient, session: AsyncSession, library_a: Tenant
+) -> None:
+    """[circulation/members] 회원번호 자동 매기기: 다음 번호가 50자를 넘으면 409(직접 넣게)"""
+    await add_member(session, library_a.id, "M" + "9" * 49)
+    res = await admin_client.post("/members", json={"name": "새회원", "phone": "01077770000"})
+    assert res.status_code == 409
+    assert res.json()["detail"] == "회원번호를 직접 넣어 주세요."
+
+
+# --- 회원 목록의 대출 현황과 정렬 ---
+
+
+async def _loans_for(
+    session: AsyncSession,
+    library_id: int,
+    member,
+    *,
+    overdue: int = 0,
+    current: int = 0,
+    returned: int = 0,
+    prefix: str = "L",
+) -> None:
+    """회원에게 연체·연체 아님·반납 대출을 만든다. 등록번호는 prefix로 겹치지 않게."""
+    today = clock.today()
+    book = await add_library_book(session, library_id, isbn=None, title=f"{prefix} 책")
+    plans = (
+        [dict(loaned_on=today - timedelta(days=20), due_on=today - timedelta(days=3))] * overdue
+        + [dict(loaned_on=today, due_on=today + timedelta(days=14))] * current
+        + [dict(loaned_on=today - timedelta(days=30), returned_on=today)] * returned
+    )
+    for i, plan in enumerate(plans):
+        holding = await add_holding(session, library_id, book["id"], f"{prefix}-{i}")
+        await add_loan(session, holding, member, **plan)
+
+
+def _row(page: dict, number: str) -> dict:
+    return next(m for m in page["items"] if m["member_number"] == number)
+
+
+async def test_list_loan_counts(
+    admin_client: AsyncClient, session: AsyncSession, library_a: Tenant
+) -> None:
+    """[circulation/members] 회원 목록의 대출 현황과 정렬 / 대출 중과 연체 권수"""
+    member = await add_member(session, library_a.id, "M0001")
+    await _loans_for(session, library_a.id, member, overdue=1, current=1, returned=1)
+    row = _row((await admin_client.get("/members")).json(), "M0001")
+    assert (row["active_loans"], row["overdue_loans"]) == (2, 1)
+
+
+async def test_list_member_without_loans(
+    admin_client: AsyncClient, session: AsyncSession, library_a: Tenant
+) -> None:
+    """[circulation/members] 회원 목록의 대출 현황과 정렬 / 대출이 없는 회원"""
+    await add_member(session, library_a.id, "M0001")
+    row = _row((await admin_client.get("/members")).json(), "M0001")
+    assert (row["active_loans"], row["overdue_loans"]) == (0, 0)
+
+
+async def test_list_sort_recent(
+    admin_client: AsyncClient, session: AsyncSession, library_a: Tenant
+) -> None:
+    """[circulation/members] 회원 목록의 대출 현황과 정렬 / 최근 등록 순"""
+    for number in ("M0002", "M0001", "M0003"):  # 등록 순서가 회원번호 순과 다르다
+        await add_member(session, library_a.id, number)
+
+    async def numbers(**params) -> list[str]:
+        items = (await admin_client.get("/members", params=params)).json()["items"]
+        return [m["member_number"] for m in items]
+
+    assert await numbers(sort="recent") == ["M0003", "M0001", "M0002"]
+    assert await numbers() == ["M0001", "M0002", "M0003"]  # 기본은 회원번호 순
+    assert await numbers(sort="number") == ["M0001", "M0002", "M0003"]
+
+
+async def test_list_sort_overdue(
+    admin_client: AsyncClient, session: AsyncSession, library_a: Tenant
+) -> None:
+    """[circulation/members] 회원 목록의 대출 현황과 정렬 / 연체 먼저"""
+    m1 = await add_member(session, library_a.id, "M0001")
+    m2 = await add_member(session, library_a.id, "M0002")
+    m3 = await add_member(session, library_a.id, "M0003")
+    await _loans_for(session, library_a.id, m1, current=3, prefix="A")
+    await _loans_for(session, library_a.id, m2, overdue=1, prefix="B")
+    await _loans_for(session, library_a.id, m3, overdue=2, prefix="C")
+    items = (await admin_client.get("/members", params={"sort": "overdue"})).json()["items"]
+    assert [m["member_number"] for m in items] == ["M0003", "M0002", "M0001"]
+    # 찾기·페이지와 함께 쓴다
+    page = (
+        await admin_client.get("/members", params={"sort": "overdue", "q": "M000", "limit": 1})
+    ).json()
+    assert [m["member_number"] for m in page["items"]] == ["M0003"] and page["total"] == 3
+
+
+async def test_list_sort_invalid(admin_client: AsyncClient) -> None:
+    """[circulation/members] 회원 목록의 대출 현황과 정렬 / 정렬 값 오류"""
+    assert (await admin_client.get("/members", params={"sort": "name"})).status_code == 422
+
+
+async def test_list_counts_ignore_other_library(
+    admin_client: AsyncClient, session: AsyncSession, library_a: Tenant, library_b: Tenant
+) -> None:
+    """[circulation/members] 회원 목록의 대출 현황과 정렬 / 다른 기관의 대출은 세지 않음"""
+    await add_member(session, library_a.id, "M0001")
+    other = await add_member(session, library_b.id, "M0001")
+    await _loans_for(session, library_b.id, other, overdue=1, current=1)
+    row = _row((await admin_client.get("/members")).json(), "M0001")
+    assert (row["active_loans"], row["overdue_loans"]) == (0, 0)
+
+
+# --- 회원 한 명의 지금 이용 ---
+
+
+async def _request(session: AsyncSession, library_id: int, member, title: str, **extra):
+    key = title.replace(" ", "")
+    return await insert(
+        session,
+        "book_requests",
+        library_id=library_id,
+        member_id=member["id"],
+        title=title,
+        title_key=key,
+        **extra,
+    )
+
+
+async def _activity(client: AsyncClient, member) -> dict:
+    res = await client.get(f"/members/{member['id']}/activity")
+    assert res.status_code == 200, res.text
+    return res.json()
+
+
+async def test_activity_loans_and_overdue_days(
+    admin_client: AsyncClient, session: AsyncSession, library_a: Tenant
+) -> None:
+    """[circulation/members] 회원 한 명의 지금 이용 / 대출 중인 책과 연체 일수"""
+    member = await add_member(session, library_a.id, "M0001")
+    today = clock.today()
+    book = await add_library_book(session, library_a.id, isbn=None, title="채식주의자")
+    late = await add_holding(session, library_a.id, book["id"], "A-1")
+    fresh = await add_holding(session, library_a.id, book["id"], "A-2")
+    await add_loan(session, fresh, member, due_on=today + timedelta(days=5))
+    late_dates = {"loaned_on": today - timedelta(days=17), "due_on": today - timedelta(days=3)}
+    await add_loan(session, late, member, **late_dates)
+    loans = (await _activity(admin_client, member))["loans"]
+    assert [(r["accession_number"], r["overdue_days"]) for r in loans] == [("A-1", 3), ("A-2", 0)]
+    assert loans[0]["title"] == "채식주의자"
+    assert loans[0]["due_on"] == (today - timedelta(days=3)).isoformat()
+
+
+async def test_activity_hides_returned(
+    admin_client: AsyncClient, session: AsyncSession, library_a: Tenant
+) -> None:
+    """[circulation/members] 회원 한 명의 지금 이용 / 반납한 기록은 나오지 않음"""
+    member = await add_member(session, library_a.id, "M0001")
+    await _loans_for(session, library_a.id, member, current=1, returned=2)
+    loans = (await _activity(admin_client, member))["loans"]
+    assert [r["accession_number"] for r in loans] == ["L-0"]
+
+
+async def test_activity_open_requests_only(
+    admin_client: AsyncClient, session: AsyncSession, library_a: Tenant
+) -> None:
+    """[circulation/members] 회원 한 명의 지금 이용 / 처리 전 희망도서만"""
+    member = await add_member(session, library_a.id, "M0001")
+    await _request(session, library_a.id, member, "작별하지 않는다", author="한강")
+    await _request(session, library_a.id, member, "소년이 온다", status="closed")
+    requests = (await _activity(admin_client, member))["book_requests"]
+    assert [(r["title"], r["author"]) for r in requests] == [("작별하지 않는다", "한강")]
+
+
+async def test_activity_fields(
+    admin_client: AsyncClient, session: AsyncSession, library_a: Tenant
+) -> None:
+    """[circulation/members] 회원 한 명의 지금 이용 / 응답 필드"""
+    member = await add_member(session, library_a.id, "M0001", "김이용", phone="01012345678")
+    await _loans_for(session, library_a.id, member, current=1)
+    await _request(session, library_a.id, member, "작별하지 않는다", isbn="9788954682152")
+    body = await _activity(admin_client, member)
+    assert set(body) == {"loans", "book_requests"}
+    assert set(body["loans"][0]) == {"title", "accession_number", "due_on", "overdue_days"}
+    assert set(body["book_requests"][0]) == {"title", "author", "created_at"}
+    text_body = str(body)
+    for value in ("M0001", "김이용", "01012345678"):
+        assert value not in text_body
+
+
+async def test_activity_empty(
+    admin_client: AsyncClient, session: AsyncSession, library_a: Tenant
+) -> None:
+    """[circulation/members] 회원 한 명의 지금 이용 / 이용이 없는 회원"""
+    member = await add_member(session, library_a.id, "M0001")
+    assert await _activity(admin_client, member) == {"loans": [], "book_requests": []}
+
+
+async def test_activity_external_library(
+    admin_client_b: AsyncClient, session: AsyncSession, library_b: Tenant
+) -> None:
+    """[circulation/members] 회원 한 명의 지금 이용 / 외부 대출 기관"""
+    member = await add_member(session, library_b.id, "M0001")
+    await _request(session, library_b.id, member, "작별하지 않는다")
+    body = await _activity(admin_client_b, member)
+    assert body["loans"] == []
+    assert [r["title"] for r in body["book_requests"]] == ["작별하지 않는다"]
+
+
+async def test_activity_other_library(
+    admin_client: AsyncClient, session: AsyncSession, library_b: Tenant
+) -> None:
+    """[circulation/members] 회원 한 명의 지금 이용 / 다른 기관 회원"""
+    other = await add_member(session, library_b.id, "M0001")
+    await _loans_for(session, library_b.id, other, current=1)
+    await _request(session, library_b.id, other, "작별하지 않는다")
+    res = await admin_client.get(f"/members/{other['id']}/activity")
+    assert res.status_code == 404
+    assert "작별" not in res.text and "L-0" not in res.text
+
+
+async def test_activity_kiosk(
+    kiosk_client: AsyncClient, session: AsyncSession, library_a: Tenant
+) -> None:
+    """[circulation/members] 회원 한 명의 지금 이용 / 키오스크"""
+    member = await add_member(session, library_a.id, "M0001")
+    assert (await kiosk_client.get(f"/members/{member['id']}/activity")).status_code == 403

@@ -188,6 +188,10 @@ export const api = {
   logout: () => request("/auth/logout", { method: "POST" }),
   // 관리자 화면. 기관 정보는 운영 방식을 읽는 데 쓴다.
   library: () => request("/library").then((r) => r.json()),
+  // 대출 기간 바꾸기: 본문은 default_loan_days 하나다(이름·운영 방식은 보내지 않는다).
+  updateLibrary: (body) => request("/library", { method: "PATCH", body }).then((r) => r.json()),
+  // [오늘]의 연체 수: total만 읽는다(줄에는 회원번호가 있어 읽지 않는다).
+  overdueLoanCount: () => request("/loans?status=overdue&limit=1").then((r) => r.json()),
   adminOpenMessages: (body, signal) => request("/admin-agent/messages", { method: "POST", body, signal }),
   adminEndSession: (id) => request(`/admin-agent/sessions/${id}`, { method: "DELETE" }),
   // 승인 목록: kind는 curations | templates | purchases. 한 종류의 경로는 APPROVAL_BASES 한 곳에 있다.
@@ -230,7 +234,10 @@ export const api = {
   libraryBooksByIsbn: (isbn) => request(`/library-books?${listQuery({ isbn })}`).then((r) => r.json()),
   createLibraryBook: (body) => request("/library-books", { method: "POST", body }).then((r) => r.json()),
   // 회원(관리자). 찾기 글자는 주소에 실리지만 서버 접속 기록에는 남지 않는다.
-  members: (q, offset, limit) => request(`/members?${listQuery({ q, offset, limit })}`).then((r) => r.json()),
+  members: (q, offset, limit, sort) =>
+    request(`/members?${listQuery({ q, offset, limit, sort })}`).then((r) => r.json()),
+  // 회원 한 명의 지금 이용: 대출 중인 책과 처리 전 희망도서뿐(반납한 기록은 서버가 주지 않는다)
+  memberActivity: (id) => request(`/members/${id}/activity`).then((r) => r.json()),
   createMember: (body) => request("/members", { method: "POST", body }).then((r) => r.json()),
   updateMember: (id, body) => request(`/members/${id}`, { method: "PATCH", body }).then((r) => r.json()),
   deleteMember: (id) => request(`/members/${id}`, { method: "DELETE" }),

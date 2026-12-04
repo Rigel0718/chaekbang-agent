@@ -159,10 +159,11 @@
           <input id="member-q" type="text" maxlength="100" placeholder="이름·회원번호" aria-label="이름, 회원번호" autocomplete="off">
           <button type="submit" class="primary">찾기</button>
         </form>
+        <select id="member-sort" class="sort-select" aria-label="정렬"></select>
         <button type="button" id="member-open" class="btn">회원 등록</button>
       </div>
       <form id="member-form" class="entry-form" autocomplete="off" novalidate hidden>
-        <label>회원번호 <input id="member-number" type="text" autocomplete="off"></label>
+        <label>회원번호 <input id="member-number" type="text" maxlength="50" placeholder="비우면 다음 번호" autocomplete="off"></label>
         <label>이름 <input id="member-name" type="text" autocomplete="off"></label>
         <label>휴대폰 번호 <input id="member-phone" type="tel" autocomplete="off"></label>
         <div class="entry-wide detail-actions">
@@ -172,6 +173,7 @@
         <p id="member-form-error" class="entry-wide alert alert-error" role="alert"></p>
       </form>
       <p id="member-error" class="alert alert-error" role="alert"></p>
+      <p id="member-notice" class="notice-line" role="status"></p>
       <div id="member-table" class="table-wrap"></div>
       <button type="button" id="member-more" class="btn" hidden>더 보기</button>
     </section>
@@ -182,6 +184,7 @@
         <div class="entry-form">
           <label>대표 연락처 <input id="guide-phone" type="tel" maxlength="30" pattern="[0-9+\(\)\- ]+" placeholder="예: 02-123-4567" autocomplete="off"></label>
           <label>빌릴 수 있는 권수 <input id="guide-loan-limit" type="number" min="1" step="1" inputmode="numeric" autocomplete="off"></label>
+          <label>대출 기간(일) <input id="guide-loan-days" type="number" min="1" step="1" inputmode="numeric" autocomplete="off"></label>
           <p class="entry-wide muted">기관 대표 번호만 넣어 주세요. 이용자 화면과 AI 사서의 답에 그대로 나와요.</p>
           <label>공휴일
             <select id="guide-holidays">

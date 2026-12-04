@@ -1,6 +1,8 @@
 // [도서관 안내] 위 칸: 도서관 안내 고치기. 들어올 때마다 GET /library/guide로 양식 전체를 채우고,
 // [저장]은 양식 전체를 PUT /library/guide로 보낸다. 서버가 전체를 바꾸므로(보내지 않은 운영 시간·항목은 지움)
 // 부분 본문을 만들 길을 두지 않는다. 읽은 값의 변수 이름 guide·day·span·entry는 응답(GuideRead)에만 쓴다.
+// 기본 정보의 대출 기간은 기관 정보(GET /library)의 default_loan_days다. 안내를 저장한 뒤 바뀌었을 때만
+// PATCH /library에 그 값 하나를 보낸다(이름·운영 방식은 읽지도 보내지도 않는다).
 import { api, GENERIC_ERROR } from "../shared/api.js";
 import { button, el } from "../shared/dom.js";
 
@@ -22,6 +24,9 @@ const SAVED = "저장했어요.";
 const ORDER_ERROR = "여는 시각이 닫는 시각보다 앞이어야 해요.";
 const OVERLAP_ERROR = "같은 요일의 운영 시간이 겹쳐요.";
 const ENTRY_ERROR = "이용 안내의 제목과 내용을 채워 주세요.";
+const LOAN_DAYS_ERROR = "대출 기간은 1 이상의 날수로 넣어 주세요.";
+const GUIDE_ONLY_SAVED = "안내는 저장했어요.";
+const LOAN_DAYS_FAILED = "대출 기간은 저장하지 못했어요. 잠시 뒤 다시 해 주세요.";
 
 // 응답의 HH:MM:SS를 시각 칸의 HH:MM으로
 function clock(value) {
@@ -34,11 +39,12 @@ function timeInput(value, label) {
   return input;
 }
 
-// ui: { form, contact, loanLimit, holidays, due, hours, entries, addEntry, error, submit, saved, onUnauthorized() }
+// ui: { form, contact, loanLimit, loanDays, holidays, due, hours, entries, addEntry, error, submit, saved, onUnauthorized() }
 export function createGuide(ui) {
   let view = 0; // 들어올 때마다 늘어난다. 늦게 온 응답을 버린다.
   let dayRows = []; // { weekday, label, list, add, parts: [{ row, opens, closes }] }
   let entryRows = []; // { row, kind, title, body }
+  let savedLoanDays = null; // 서버에 있는 대출 기간(읽은 값, 저장하면 새 값)
 
   function fail(error) {
     if (error.kind === "unauthorized") return ui.onUnauthorized();
@@ -159,17 +165,37 @@ export function createGuide(ui) {
       ui.error.textContent = problem;
       return;
     }
+    const loanDays = Number(ui.loanDays.value);
+    if (!(Number.isInteger(loanDays) && loanDays >= 1)) {
+      ui.error.textContent = LOAN_DAYS_ERROR;
+      return;
+    }
     ui.error.textContent = "";
     ui.submit.disabled = true;
+    // 안내 먼저. 실패하면 대출 기간은 보내지 않는다.
     try {
       const saved = await api.updateGuide(body);
       fill(saved);
-      ui.saved.textContent = SAVED;
     } catch (error) {
-      fail(error);
-    } finally {
       ui.submit.disabled = false;
+      fail(error);
+      return;
     }
+    if (loanDays !== savedLoanDays) {
+      try {
+        await api.updateLibrary({ default_loan_days: loanDays });
+        savedLoanDays = loanDays;
+      } catch (error) {
+        ui.submit.disabled = false;
+        if (error.kind === "unauthorized") return ui.onUnauthorized();
+        // 안내만 저장됐다. 대출 기간 칸 값은 그대로 둔다.
+        ui.saved.textContent = GUIDE_ONLY_SAVED;
+        ui.error.textContent = LOAN_DAYS_FAILED;
+        return;
+      }
+    }
+    ui.submit.disabled = false;
+    ui.saved.textContent = SAVED;
   }
 
   // 읽어 채우기 전에는 [저장]·[항목 추가]를 끈다(빈 양식이 안내를 지우지 않게)
@@ -182,12 +208,15 @@ export function createGuide(ui) {
     ui.saved.textContent = "";
     dayRows = [];
     entryRows = [];
+    ui.loanDays.value = "";
     ui.entries.replaceChildren();
     ui.hours.replaceChildren(el("span", { className: "skeleton-line" }), el("span", { className: "skeleton-line" }));
     try {
-      const guide = await api.guide();
+      const [guide, library] = await Promise.all([api.guide(), api.library()]);
       if (mine !== view) return;
       fill(guide);
+      savedLoanDays = library.default_loan_days;
+      ui.loanDays.value = String(savedLoanDays);
       ui.submit.disabled = false;
     } catch (error) {
       if (mine !== view) return;

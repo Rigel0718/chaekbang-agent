@@ -29,10 +29,20 @@ Phone = Annotated[str | None, BeforeValidator(normalize_phone)]
 RequiredPhone = Annotated[str, BeforeValidator(normalize_phone)]
 
 
-class MemberCreate(BaseModel):
-    """회원 정보는 회원번호, 이름, 전화번호(모두 필수)만 받는다. library_id가 있어도 쓰지 않는다."""
+def _blank_to_none(value: object) -> object:
+    """빈 회원번호(공백만 포함)는 없음으로 본다. 없으면 서버가 다음 번호를 매긴다."""
+    if isinstance(value, str) and not value.strip():
+        return None
+    return value
 
-    member_number: NonEmpty
+
+class MemberCreate(BaseModel):
+    """회원 정보는 회원번호, 이름, 전화번호만 받는다. library_id가 있어도 쓰지 않는다.
+
+    이름·전화번호는 필수다. 회원번호를 빼거나 비우면 서버가 그 기관의 다음 번호를 매긴다.
+    """
+
+    member_number: Annotated[NonEmpty | None, BeforeValidator(_blank_to_none)] = None
     name: NonEmpty
     phone: RequiredPhone
 
@@ -52,6 +62,37 @@ class MemberRead(ReadModel):
     name: str
     phone: str | None
     created_at: datetime
+
+
+class MemberListRead(MemberRead):
+    """회원 목록의 줄. 반납 안 된 대출 수와 그중 연체 수를 더한다(이 기관 대출만)."""
+
+    active_loans: int
+    overdue_loans: int
+
+
+class MemberActivityLoan(BaseModel):
+    """회원 한 명의 대출 중인 책. 회원 값·대출일·대출 id는 넣지 않는다."""
+
+    title: str
+    accession_number: str
+    due_on: date
+    overdue_days: int  # 오늘 − 반납 예정일, 연체가 아니면 0
+
+
+class MemberActivityRequest(BaseModel):
+    """회원 한 명의 처리 전 희망도서. 회원 값·ISBN·상태는 넣지 않는다."""
+
+    title: str
+    author: str | None
+    created_at: datetime
+
+
+class MemberActivity(BaseModel):
+    """회원 한 명의 지금 이용. 반납한 대출과 닫힌 신청은 넣지 않는다(이용 기록이라 민감하다)."""
+
+    loans: list[MemberActivityLoan]
+    book_requests: list[MemberActivityRequest]
 
 
 class LoanCreate(BaseModel):

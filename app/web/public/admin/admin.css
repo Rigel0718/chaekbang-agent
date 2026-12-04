@@ -130,6 +130,19 @@ table.grid input { min-width: 140px; }
 .grid input, .grid select { min-height: var(--h-btn); padding: 0 8px; font-size: var(--t-body); }
 .cell-actions { display: flex; gap: 8px; justify-content: flex-end; }
 .loan-state { margin-right: 8px; }
+/* 회원: 정렬 고르기, 등록 줄, 연체 배지, 줄을 눌러 펼치는 지금 이용 */
+.toolbar select { min-height: var(--h-btn); font: inherit; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--card); color: var(--ink); }
+.notice-line { margin: 12px 0 0; color: var(--ok); }
+.notice-line:empty { display: none; }
+.status-badge.is-late { color: var(--danger); background: color-mix(in srgb, var(--danger) 8%, var(--card)); }
+.member-line { cursor: pointer; }
+.member-line:hover td, .member-line.is-open td { background: var(--alt); }
+table.grid .activity-row td { height: auto; padding: var(--s-3) var(--s-4); white-space: normal; background: var(--alt); }
+.activity { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); gap: var(--s-4); }
+.activity-part { min-width: 0; }
+.activity h3 { margin: 0 0 var(--s-2); font-size: var(--t-body); }
+.activity-list, .activity .list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-1); }
+.activity-line { overflow-wrap: anywhere; word-break: keep-all; }
 
 /* [오늘]: 왼쪽 할 일 줄, 오른쪽 오늘 운영과 [AI 도우미] 안내 */
 .today-date { font-size: var(--t-lg); margin: var(--s-2) 0 var(--s-4); }

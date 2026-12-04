@@ -85,6 +85,7 @@ const guideForm = createGuide({
   form: $("guide-form"),
   contact: $("guide-phone"),
   loanLimit: $("guide-loan-limit"),
+  loanDays: $("guide-loan-days"),
   holidays: $("guide-holidays"),
   due: $("guide-due"),
   hours: $("guide-hours"),
@@ -214,6 +215,9 @@ const tabs = {
     submit: $("member-submit"),
     close: $("member-close"),
     formError: $("member-form-error"),
+    notice: $("member-notice"),
+    sort: $("member-sort"),
+    mode: () => libraryMode,
     onUnauthorized,
   }),
   // [도서관 안내]: 위 칸 안내 양식, 아래 칸 임시 휴관일. 두 칸은 따로 저장한다.
