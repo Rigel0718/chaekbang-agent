@@ -208,7 +208,6 @@ const actions = createActions({
     isbn: $("in-isbn"),
   },
   labels: {
-    phone: $("label-phone"),
     accession: $("label-accession"),
     title: $("label-title"),
     author: $("label-author"),
@@ -216,6 +215,14 @@ const actions = createActions({
   },
   submit: $("desk-submit"),
   result: $("desk-result"),
+  // 회원 로그인 창(번호 칸은 inputs.phone)
+  login: {
+    dialog: $("login-dialog"),
+    form: $("login-form"),
+    closeButton: $("login-close"),
+    submit: $("login-submit"),
+    result: $("login-result"),
+  },
   member,
   setBusy(busy) {
     if (busy) idle.pause();

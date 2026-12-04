@@ -3,7 +3,6 @@
    - 1440px 이상 가로: 왼쪽 메뉴 + 가운데 대화 칸 + 오른쪽 회원 칸·담은 책
    - 세로이거나 폭 900px 이하: 위 띠 + 한 칸, 담은 책은 위 띠 [담은 책]으로 연다
    화면은 창 높이에 맞추고 페이지는 스크롤하지 않는다. 스크롤은 대화 줄·시작 거리·담은 책 목록에만 있다. */
-:root { --chat-w: 800px; }
 
 body { overflow: hidden; }
 
@@ -44,7 +43,7 @@ body { overflow: hidden; }
 .basket-toggle { display: none; }
 
 /* 가운데 대화 칸: 알림·칸·시작 거리·대화 줄·입력칸이 모두 이 칸 안에 있다.
-   위 띠·세로 배치는 폭 값 하나(--chat-w), 세 칸 배치는 가운데 칸을 채운다(말풍선만 --chat-w까지) */
+   위 띠·세로 배치는 폭 값 하나(--chat-w), 세 칸 배치는 가운데 칸을 채운다(말풍선·입력칸 줄만 --chat-w까지, 값은 base.css) */
 .chat-col {
   grid-area: chat; display: flex; flex-direction: column; min-height: 0; width: 100%;
   max-width: var(--chat-w); margin-inline: auto; padding: var(--s-4) var(--s-5) 0;
@@ -58,7 +57,7 @@ body { overflow: hidden; }
 .empty-title { order: 1; flex: none; text-align: center; font-size: 1.5em; font-weight: 600; margin: 0; padding: 6vh 0 var(--s-4); }
 .empty-more { order: 3; flex: 1; min-height: 0; overflow-y: auto; padding: var(--s-4) 0; }
 .thread { order: 4; flex: 1; min-height: 0; overflow-y: auto; padding-bottom: var(--s-3); }
-.composer { order: 5; flex: none; position: relative; padding: var(--s-2) 0 var(--s-3); }
+.composer { order: 5; flex: none; position: relative; padding: var(--s-2) 0 var(--s-3); padding-inline: var(--s-5); max-width: var(--chat-w); margin-inline: auto; }
 .chat-col.is-empty .composer { order: 2; }
 .chat-col.is-empty .thread { flex: none; }
 /* 칸이 열린 동안은 빈 대화 제목을 숨긴다(높이 800px에서 희망도서 칸과 입력칸이 함께 들어가게) */
@@ -102,13 +101,15 @@ body { overflow: hidden; }
 .two-step-ask { margin: 14px 0 6px; }
 
 /* 입력칸과 개인정보 안내: 대화 칸 맨 아래에 늘 있다 */
-.field { display: flex; gap: 8px; }
+/* 보내기는 입력칸 오른쪽 끝 안의 종이비행기 아이콘(읽기 이름 "보내기"). 글이 아이콘 밑으로 가지 않게 오른쪽 여백을 둔다 */
+.field { display: flex; position: relative; }
 .field input {
   flex: 1;
   min-width: 0;
   font: inherit;
   min-height: var(--h-send);
   padding: 0 var(--s-5);
+  padding-right: calc(var(--h-btn) + var(--s-4));
   border: 2px solid var(--line);
   border-radius: var(--r-btn);
   background: var(--card);
@@ -120,7 +121,13 @@ body { overflow: hidden; }
   padding: 0 var(--s-5); font-weight: 600; transition: background-color var(--t-press), transform var(--t-press);
 }
 .send:active:not(:disabled) { transform: translateY(1px); }
-.field .send { min-height: var(--h-send); padding: 0 var(--s-6); }
+.field .send-icon {
+  position: absolute; top: 50%; right: var(--s-2); transform: translateY(-50%);
+  width: var(--h-btn); height: var(--h-btn); display: grid; place-items: center; padding: 0;
+  border: 0; border-radius: var(--r-btn); background: var(--accent); color: var(--on-accent);
+  transition: background-color var(--t-press);
+}
+.field .send-icon svg { width: 26px; height: 26px; }
 .privacy { margin: 6px 4px 0; color: var(--muted); font-size: var(--t-xs); }
 
 /* 자동완성: 대화 중에는 입력칸 위로, 빈 대화에서는 제목을 덮지 않게 아래로 펼친다 */
@@ -177,6 +184,8 @@ body { overflow: hidden; }
 .desk-form .send:disabled { opacity: 0.6; }
 .desk-result { margin: 8px 0 0; min-height: 1.4em; }
 .desk-result.failed { color: var(--danger); }
+/* 회원 로그인 창: 번호 칸 하나와 [로그인]. 키오스크라 버튼을 창 폭으로 크게 */
+.login-dialog .desk-form .send { justify-self: stretch; }
 
 /* 넓은 가로 화면: 왼쪽 메뉴 | 가운데 대화 | 오른쪽 회원 칸(로그인 전 전체, 로그인 중이면 위는 회원·아래는 담은 책) */
 @media (min-width: 1440px) and (orientation: landscape) {

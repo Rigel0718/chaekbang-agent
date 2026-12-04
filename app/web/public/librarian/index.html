@@ -52,9 +52,6 @@
             <button type="button" class="desk-tab" data-mode="return">반납하기</button>
           </div>
           <form id="desk-form" class="desk-form" autocomplete="off">
-            <label id="label-phone">휴대폰 번호 <small>숫자만 적어도 돼요</small>
-              <input id="in-phone" type="tel" inputmode="numeric" maxlength="13" autocomplete="off" autocapitalize="off" spellcheck="false">
-            </label>
             <label id="label-accession">등록번호 <small>책 뒤 바코드 아래 번호</small>
               <input id="in-accession" type="text" maxlength="50" autocomplete="off" autocapitalize="off" spellcheck="false">
             </label>
@@ -85,9 +82,9 @@
         <div id="thread" class="thread" aria-live="polite"></div>
         <form id="composer" class="composer" autocomplete="off">
           <ul id="suggest" class="suggest" role="listbox" hidden></ul>
-          <div class="field">
+          <div id="composer-field" class="field">
             <input id="input" type="text" maxlength="500" placeholder="책 제목, 저자, 또는 궁금한 것" aria-label="질문 입력" autocomplete="off">
-            <button type="submit" id="send" class="send">보내기</button>
+            <button type="submit" id="send" class="send-icon" aria-label="보내기"><svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22 11 13 2 9z"/></svg></button>
           </div>
           <p class="privacy">이름, 전화번호 같은 개인정보는 적지 마세요.</p>
         </form>
@@ -101,6 +98,20 @@
       </aside>
     </main>
   </div>
+  <!-- 회원 로그인: 화면 가운데 작은 창(change polish-ui-dialogs). 대출·반납·희망도서 칸과 따로다 -->
+  <dialog id="login-dialog" class="dialog login-dialog" aria-labelledby="login-title">
+    <div class="dialog-head">
+      <h2 id="login-title">회원 로그인</h2>
+      <button type="button" id="login-close" class="btn btn-quiet">닫기</button>
+    </div>
+    <form id="login-form" class="desk-form" autocomplete="off">
+      <label>휴대폰 번호 <small>숫자만 적어도 돼요</small>
+        <input id="in-phone" type="tel" inputmode="numeric" maxlength="13" autocomplete="off" autocapitalize="off" spellcheck="false">
+      </label>
+      <button type="submit" id="login-submit" class="send">로그인</button>
+    </form>
+    <p id="login-result" class="desk-result" role="status"></p>
+  </dialog>
   <button type="button" id="start-screen" class="start-screen">
     <img class="mark start-mark" src="../shared/logo.svg" alt="">
     <span id="start-org" class="start-org" hidden></span>

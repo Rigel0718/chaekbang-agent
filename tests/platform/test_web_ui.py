@@ -438,12 +438,18 @@ def test_loan_button_shown_only_for_internal_library():
 
 
 def test_desk_inputs_disable_autocomplete():
-    """[web-ui] 입력칸 자동 완성: 대출·희망도서 입력칸과 그 폼은 모두 autocomplete="off"다."""
+    """[web-ui] 대출·희망도서 입력칸 비우기 / 입력칸 자동 완성: 입력칸과 폼은 autocomplete="off"다.
+
+    대출·희망도서 칸과 로그인 창 모두 본다.
+    """
     html = INDEX.read_text(encoding="utf-8")
     section = html[html.index('id="desk"') : html.index("</section>", html.index('id="desk"'))]
     inputs = re.findall(r"<input\b[^>]*>", section)
-    assert len(inputs) == 5
+    assert len(inputs) == 4  # 휴대폰 번호 칸은 로그인 창으로 갔다(polish-ui-dialogs)
     for tag in [*inputs, re.search(r"<form\b[^>]*>", section).group(0)]:
+        assert 'autocomplete="off"' in tag, tag
+    login = _block_of(html, "login-dialog")
+    for tag in [*re.findall(r"<input\b[^>]*>", login), re.search(r"<form\b[^>]*>", login).group(0)]:
         assert 'autocomplete="off"' in tag, tag
 
 
@@ -644,19 +650,24 @@ ADMIN_MODE_SHOWS = {
     "internal": (
         '$("tab-overdue").hidden = false;',
         '$("group-templates").hidden = false;',
-        '$("tab-collection").hidden = false;',
     ),
-    "external": ('$("tab-imports").hidden = false;',),
 }
+# [책 목록]은 운영 방식을 읽으면 두 방식 모두 보인다(polish-ui-dialogs)
+COLLECTION_SHOW = '$("tab-collection").hidden = false;'
 
 
 def test_admin_mode_tabs_start_hidden():
-    """[web-ui] 관리자 화면의 탭과 운영 방식 / 처음 그린 화면: 첫 탭은 [오늘]이고, 연체 탭·틀 묶음·
-    장서 가져오기·장서 탭은 숨김으로 시작하며 오늘·회원·도서관 안내 탭은 숨기지 않는다."""
+    """[web-ui] 관리자 화면의 탭과 운영 방식 / 처음 그린 화면: 첫 탭은 [오늘]이다.
+
+    [책 가져오기] 탭이 없다.
+
+    연체 탭·틀 묶음·[책 목록] 탭은 숨김으로 시작하고 오늘·회원·도서관 안내 탭은 숨기지 않는다.
+    """
     html = ADMIN_INDEX.read_text(encoding="utf-8")
     tabs = re.findall(r'<button\b[^>]*\bclass="tab"[^>]*\bdata-tab="(\w+)"', html)
-    assert len(tabs) == 9 and tabs[0] == "today", tabs
-    for element_id in ("tab-overdue", "group-templates", "tab-imports", "tab-collection"):
+    assert len(tabs) == 8 and tabs[0] == "today", tabs
+    assert "imports" not in tabs and 'id="tab-imports"' not in html
+    for element_id in ("tab-overdue", "group-templates", "tab-collection"):
         tag = re.search(rf"<\w+\b[^>]*\bid=\"{element_id}\"[^>]*>", html)
         assert tag and re.search(r"\bhidden\b", tag.group(0)), element_id
     for element_id in ("tab-today", "tab-members", "tab-guide"):
@@ -665,17 +676,22 @@ def test_admin_mode_tabs_start_hidden():
 
 
 def test_admin_mode_tabs_shown_in_one_place():
-    """[web-ui] 보이는 조건(관리자): 운영 방식은 한 곳에서 읽고, 연체 탭·틀 묶음은 internal,
-    장서 가져오기 탭은 external일 때만 보인다."""
+    """[web-ui] 관리자 화면의 탭과 운영 방식 / 보이는 조건: 운영 방식은 한 곳에서 읽는다.
+
+    연체 탭·틀 묶음은 internal일 때만, [책 목록] 탭은 internal·external 모두에서 보인다.
+    """
     code = _admin_code("main.js")
     assert len(re.findall(r"loan_mode", code)) == 1
     for mode, shows in ADMIN_MODE_SHOWS.items():
-        condition = f'mode === "{mode}"'
+        condition = f'if (mode === "{mode}")'
         assert code.count(condition) == 1, condition
         block = code[code.index(condition) :].split("}")[0]
         for show in shows:
             assert block.count(show) == 1, (mode, show)
             assert code.count(show) == 1, show
+    assert code.count(COLLECTION_SHOW) == 1
+    both = code[: code.index(COLLECTION_SHOW)].rsplit("if (", 1)[1]
+    assert 'mode === "internal"' in both and 'mode === "external"' in both, both
 
 
 def test_admin_hidden_tab_hash_opens_today():
@@ -684,13 +700,15 @@ def test_admin_hidden_tab_hash_opens_today():
     code = _admin_code("main.js")
     block = code[code.index("function tabName()") :].split("\n}")[0]
     assert 'if (name === "overdue" && !overdueEnabled) return DEFAULT_TAB;' in block
-    assert 'if (name === "imports" && !importsEnabled) return DEFAULT_TAB;' in block
+    assert "imports" not in block and "importsEnabled" not in code
     assert 'if (name === "collection" && !collectionEnabled) return DEFAULT_TAB;' in block
     assert 'const DEFAULT_TAB = "today";' in code
     assert "if (!(name in tabs)) return DEFAULT_TAB;" in block
     # 예전 [휴관일] 주소(#closures)는 없는 탭이라 [오늘]로 간다
     tabs = code[code.index("const tabs = {") :].split("\n};")[0]
     assert "guide:" in tabs and not re.search(r"(?m)^  closures:", tabs)
+    # 예전 [책 가져오기] 주소(#imports)도 없는 탭이라 [오늘]로 간다(polish-ui-dialogs)
+    assert not re.search(r"(?m)^  imports:", tabs)
 
 
 def test_admin_chat_request_body_keys():
@@ -1147,11 +1165,11 @@ def test_member_create_without_number():
 
 
 def test_member_sort_values():
-    """[web-ui] 회원 화면 / 정렬 값: 보내는 정렬 값은 서버의 정렬 값이고 연체 먼저는 자체 대출
+    """[web-ui] 회원 화면 / 정렬 값: 보내는 정렬 값은 서버의 정렬 값이고 연체 순은 자체 대출
     기관만 고를 수 있다."""
     code = _admin_code("members.js")
     sorts = dict(re.findall(r'\["(\w+)", "([^"]+)"\]', code[code.index("const SORTS") :]))
-    assert sorts == {"number": "회원번호 순", "recent": "최근 등록 순", "overdue": "연체 먼저"}
+    assert sorts == {"number": "회원번호 순", "recent": "최근 등록 순", "overdue": "연체 순"}
     assert set(sorts) == {str(value) for value in MemberSort}
     assert 'SORTS.filter(([value]) => value !== "overdue" || internal)' in code
     assert "api.members(query, offset, PAGE, ui.sort.value)" in code
@@ -1164,6 +1182,67 @@ def test_member_sort_values():
     assert "mode: () => libraryMode," in members and 'sort: $("member-sort"),' in members
     html = ADMIN_INDEX.read_text(encoding="utf-8")
     assert "<select" in _tag(html, "member-sort")
+
+
+def test_member_toolbar_order():
+    """[web-ui] 회원 화면 / 칸 머리 순서와 정렬 이름: 찾기 칸, [찾기], [회원 등록], 정렬 고르기."""
+    html = ADMIN_INDEX.read_text(encoding="utf-8")
+    panel = _block_of(html, "panel-members")
+    marks = ('id="member-q"', ">찾기<", 'id="member-open"', 'id="member-sort"')
+    order = [panel.index(mark) for mark in marks]
+    assert order == sorted(order), order
+    assert "연체 먼저" not in _admin_code("members.js")
+
+
+def test_member_rows_have_no_buttons():
+    """[web-ui] 회원 화면 / 줄에는 버튼이 없음: [수정]·[삭제]는 회원 정보 창에만 있다.
+
+    줄을 누르거나 Enter면 회원 정보 창을 그 줄에서 연다(닫으면 초점이 줄로 돌아간다).
+    """
+    code = _admin_code("members.js")
+    row = _function(code, "viewRow")
+    assert "button(" not in row and "cell-actions" not in row
+    assert row.count("openInfo(member, row)") == 2
+    assert "|| row);" in _function(code, "openInfo")  # 다시 그린 줄이 없으면 연 줄
+    assert "activity-row" not in code and "editRow" not in code
+    info = _function(code, "drawInfo")
+    assert 'button("수정"' in info and 'button("삭제"' in info
+    assert "ui.infoBody" in info
+    # 회원 정보 창도 공통 도우미로 연다
+    assert code.count("createDialog({") == 2
+    main = _admin_code("main.js")
+    members = main[main.index("members: createMembers({") :].split("}),")[0]
+    assert 'infoDialog: $("member-info-dialog"),' in members
+
+
+def test_member_info_edit_and_delete():
+    """[web-ui] 회원 화면 / 겹친 번호: 회원 정보 창의 수정·삭제 실패는 창 안에 보인다.
+
+    저장에 성공하면 창의 값과 목록을 다시 읽고, 삭제에 성공하면 창을 닫고 목록을 다시 읽는다.
+    """
+    code = _admin_code("members.js")
+    save = _function(code, "saveRow")
+    assert "ui.infoError" in save and "ui.error" not in save
+    assert save.index("api.updateMember(") < save.index("reload()")
+    assert "drawInfo(" in save[save.index("api.updateMember(") :]
+    remove = _function(code, "remove")
+    assert "ui.infoError" in remove
+    after = remove[remove.index("api.deleteMember(") :]
+    assert after.index("info.close()") < after.index("reload()")
+
+
+def test_member_info_returns_focus_to_redrawn_row():
+    """[web-ui] 작은 창의 공통 동작 / 초점과 Esc: 회원 정보 창을 닫으면 그 회원 줄로 초점.
+
+    저장하면 표를 다시 그려 연 줄이 바뀌므로, 줄 요소 대신 그 회원 줄을 찾는 함수를 넘긴다.
+    """
+    dialog = _code(DIALOG_JS)
+    close = _function(dialog, "close")
+    assert 'typeof opener === "function"' in close
+    code = _admin_code("members.js")
+    assert "data-member-id" in _function(code, "viewRow")
+    opened = _function(code, "openInfo")
+    assert "info.open(() =>" in opened and "data-member-id" in opened
 
 
 def test_member_activity_reads_schema_fields():
@@ -1184,6 +1263,21 @@ def test_member_activity_reads_schema_fields():
 # 휴대폰 번호의 하이픈
 
 PHONE_JS = PUBLIC / "shared" / "phone.js"
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node가 없으면 건너뜀")
+@pytest.mark.parametrize(
+    "path", sorted(PUBLIC.glob("*/*.js")), ids=lambda p: f"{p.parent.name}/{p.name}"
+)
+def test_scripts_parse(path: Path):
+    """화면 스크립트는 문법 오류 없이 모듈로 읽힌다(소스 검사가 못 잡는 같은 이름 두 번 선언 등)."""
+    done = subprocess.run(
+        ["node", "--input-type=module", "--check"],
+        input=path.read_text(encoding="utf-8"),
+        capture_output=True,
+        text=True,
+    )
+    assert done.returncode == 0, done.stderr
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node가 없으면 건너뜀")
@@ -1462,22 +1556,25 @@ def test_guide_panel_has_form_then_closures():
 # 도서 분류
 
 
-def test_classify_buttons_in_two_tabs():
-    """[web-ui] 도서 분류 / 버튼이 있는 곳: [책 가져오기]와 [책 목록] 칸에 각각 [도서 분류]가 있고
-    다른 탭에는 없다."""
+def test_classify_button_in_collection():
+    """[web-ui] 도서 분류 / 버튼이 있는 곳: [도서 분류]는 [책 목록] 칸에 하나만 있다.
+
+    다른 탭과 창에는 없다.
+    """
     html = ADMIN_INDEX.read_text(encoding="utf-8")
-    assert len(re.findall(r">\s*도서 분류\s*</button>", html)) == 2
-    for panel in ("panel-imports", "panel-collection"):
-        block = _block_of(html, panel)
-        assert len(re.findall(r">\s*도서 분류\s*</button>", block)) == 1, panel
-        assert (
-            "서지 정보를 채운 뒤 눌러 주세요. 어린이 도서 같은 이용 대상을 다시 나누고, "
-            "직접 정한 것은 바뀌지 않아요." in _text_of(block)
-        ), panel
+    assert len(re.findall(r">\s*도서 분류\s*</button>", html)) == 1
+    block = _block_of(html, "panel-collection")
+    head = block.split("<dialog")[0]  # 창 밖, 칸 머리
+    assert len(re.findall(r">\s*도서 분류\s*</button>", head)) == 1
+    assert (
+        "서지 정보를 채운 뒤 눌러 주세요. 어린이 도서 같은 이용 대상을 다시 나누고, "
+        "직접 정한 것은 바뀌지 않아요." in _text_of(head)
+    )
+    assert "classify-imports" not in html
     main = _admin_code("main.js")
-    loop = main[main.index('for (const where of ["imports", "collection"])') :].split("\n}")[0]
-    assert "attachClassify({" in loop and main.count("attachClassify({") == 1
-    assert "button: $(`classify-${where}`)," in loop
+    assert main.count("attachClassify({") == 1
+    call = main[main.index("attachClassify({") :].split("});")[0]
+    assert 'button: $("classify-collection"),' in call
 
 
 def test_classify_calls_refresh_and_reads_updated():
@@ -1876,33 +1973,41 @@ def test_empty_state_toggled_in_two_places():
 
 
 def test_chat_column_one_width():
-    """[web-ui] 가운데 대화 칸 / 한 폭 값: 다섯 영역의 최대 폭은 --chat-w(800px) 하나다."""
-    css = _css(LIBRARIAN_CSS)
-    assert len(re.findall(r"--chat-w:\s*800px", css)) == 1
+    """[web-ui] 가운데 대화 칸 / 한 폭 값: 대화 칸·말풍선·입력칸 줄만 --chat-w(720px) 하나.
+
+    폭 값은 공통 CSS에 하나뿐이고(polish-ui-dialogs) 다른 영역에는 고정 최대 폭이 없다.
+    """
+    assert len(re.findall(r"--chat-w:\s*720px", _css(BASE_CSS))) == 1
+    for path in SCREEN_CSS:
+        assert "--chat-w:" not in _css(path), path.name
     widths = []
     for selector, body in _css_rules(LIBRARIAN_CSS):
         for value in re.findall(r"max-width:\s*([^;]+)", body):
             widths.append((selector, value.strip()))
     chat = [(s, v) for s, v in widths if v == "var(--chat-w)"]
-    # 대화 칸 하나와 말풍선(읽기 좋은 폭)만 이 값을 쓴다
-    assert sorted(s for s, _ in chat) == [".bubble", ".chat-col"], chat
+    assert sorted(s for s, _ in chat) == [".bubble", ".chat-col", ".composer"], chat
     chat_rule = next(body for s, body in _css_rules(LIBRARIAN_CSS) if s == ".chat-col")
     assert re.search(r"margin-inline:\s*auto", chat_rule)
-    # 알림·칸·시작 거리·대화 줄·입력칸에는 따로 고정 최대 폭이 없다
-    region = re.compile(r"\.(notice|desk-panel|empty|thread|composer)\b")
+    # 알림·칸·시작 거리·대화 줄에는 따로 고정 최대 폭이 없다
+    region = re.compile(r"\.(notice|desk-panel|empty|thread)\b")
     for selector, value in widths:
         if region.search(selector):
             assert value in {"100%", "none"}, (selector, value)
-    assert "760px" not in css
+    assert "760px" not in _css(LIBRARIAN_CSS) and "800px" not in _css(LIBRARIAN_CSS)
 
 
 def test_wide_screen_chat_fills_middle():
-    """[web-ui] 가운데 대화 칸 / 세 칸 배치의 넓은 대화 칸: 최대 폭을 풀고 말풍선은 --chat-w."""
+    """[web-ui] 가운데 대화 칸 / 세 칸 배치의 넓은 대화 칸: 최대 폭을 푼다.
+
+    말풍선과 입력칸 줄은 어느 배치에서나 --chat-w다.
+    """
     css = _css(LIBRARIAN_CSS)
     wide = _media_blocks(css, "(min-width: 1440px) and (orientation: landscape)")[0]
     assert re.search(r"\.chat-col\s*\{[^}]*max-width:\s*none", wide)
+    assert "composer" not in wide or "--chat-w" in wide
     outside = css.replace(wide, "")
     assert re.search(r"\.bubble\s*\{[^}]*max-width:\s*var\(--chat-w\)", outside)
+    assert re.search(r"\.composer\s*\{[^}]*max-width:\s*var\(--chat-w\)", outside)
 
 
 def test_card_rows_up_to_three():
@@ -1971,8 +2076,8 @@ def test_member_column_hint():
     assert "member-hint" not in _code(LIBRARIAN_MAIN)
 
 
+# 회원 로그인은 칸의 모드가 아니라 따로 뜨는 작은 창이다(polish-ui-dialogs)
 DESK_TITLES = {
-    "login": "회원 로그인",
     "borrow": "대출·반납",
     "return": "대출·반납",
     "request": "희망도서 신청",
@@ -1980,11 +2085,12 @@ DESK_TITLES = {
 
 
 def test_desk_titles():
-    """[web-ui] 입력칸 칸의 제목과 닫기 / 칸 제목: 모드마다 제목이 있다."""
+    """[web-ui] 입력칸 칸의 제목과 닫기 / 칸 제목: 모드마다 제목이 있고 로그인 모드는 없다."""
     code = _code(ACTIONS_JS)
     block = code[code.index("const MODES = {") :].split("};")[0]
     titles = dict(re.findall(r'(\w+):\s*\{[^}]*\btitle:\s*"([^"]+)"', block))
     assert titles == DESK_TITLES
+    assert not re.search(r"(?m)^\s*login:", block)
     render = code[code.index("function render()") :].split("\n  }\n")[0]
     assert "ui.title.textContent = current.title;" in render
     assert 'title: $("desk-title")' in _code(LIBRARIAN_MAIN)
@@ -2001,6 +2107,11 @@ def test_desk_close_button():
     assert "×" not in desk
     assert 'aria-labelledby="desk-title"' in _tag(html, "desk")
     assert re.search(r'<h2\b[^>]*\bid="desk-title"', desk)
+    # 로그인 창 머리의 [닫기]도 같다
+    login_close = _tag(html, "login-close")
+    assert _button_kind(_classes(login_close)) == "quiet"
+    assert _text_of(_block_of(html, "login-close")) == "닫기"
+    assert "×" not in _block_of(html, "login-dialog")
 
 
 def test_reply_waiting_dots():
@@ -2263,7 +2374,10 @@ def test_today_rows_and_buttons():
     }
     assert "location.hash = tab;" in code
     tabs = set(re.findall(r'tab: "(\w+)"', code)) | set(re.findall(r'go\("(\w+)"\)', code))
-    assert tabs == {"approvals", "requests", "overdue", "imports", "chat", "guide"}
+    # 마지막 가져오기 줄은 [책 목록]으로 간다. imports 주소로 가는 버튼은 없다(polish-ui-dialogs)
+    assert tabs == {"approvals", "requests", "overdue", "collection", "chat", "guide"}
+    rows = _function(code, "importsRow")
+    assert rows.count('tab: "collection"') == 2 and rows.count('label: "도서 목록"') == 2
     assert _reads(code, "record") <= set(HoldingImportRead.model_fields)
     # 연체 409(양식 없음)는 경고 띠와 [AI 도우미]
     note = _function(code, "templateNote")
@@ -2301,8 +2415,10 @@ def test_today_mode_passed_in():
     assert "loan_mode" not in _code(TODAY_JS)
     main = _admin_code("main.js")
     assert "mode: () => libraryMode," in main
-    for mode in ("internal", "external"):
-        assert main.count(f'libraryMode = "{mode}";') == 1, mode
+    # 두 방식일 때만 그 값을 넘긴다(못 읽으면 null)
+    assert main.count("libraryMode = mode;") == 1
+    both = main[: main.index("libraryMode = mode;")].rsplit("if (", 1)[1]
+    assert 'mode === "internal"' in both and 'mode === "external"' in both
     third = _function(_code(TODAY_JS), "thirdRow")
     assert 'mode === "internal"' in third and 'mode === "external"' in third
 
@@ -2428,8 +2544,8 @@ def test_admin_on_loan_badge():
     code = _admin_code("collection.js")
     status = _function(code, "statusCell")
     assert 'className: "status loan-state", text: "대출 중"' in status
-    # 버튼을 먼저 만들고 배지 다음에 둔다
-    assert status.index('"대출 중"') > status.index('button("반납"')
+    # 배지 다음에 [반납]을 둔다
+    assert "children: [badge, back]" in status
     assert re.search(r"(?m)^\.status\s*\{", _css(BASE_CSS))
     rule = re.search(r"table\.grid td\s*\{([^}]*)\}", _css(ADMIN_CSS))
     assert rule and "height: 48px" in rule.group(1)
@@ -2457,7 +2573,7 @@ def test_admin_file_picker_sync():
     assert "ui.fileName.textContent" in sync and "ui.submit.disabled = busy || !file;" in sync
     assert 'ui.form.classList.toggle("has-file", Boolean(file));' in sync
     resets = code.count("ui.form.reset();")
-    assert resets == 2 and code.count("ui.form.reset();\n      syncFile();") == resets
+    assert resets == 2 and len(re.findall(r"ui\.form\.reset\(\);\s*syncFile\(\);", code)) == resets
     change = code[code.index('ui.file.addEventListener("change"') :].split("});")[0]
     assert "syncFile();" in change
     assert "ui.submit.disabled = value || !ui.file.files[0];" in _function(code, "setBusy")
@@ -2557,3 +2673,293 @@ def test_admin_status_badges():
         assert "background: var(--" in body and "color: var(--" in body, tone
     base = re.search(r"\.status-badge\s*\{([^}]*)\}", css)
     assert base and "background:" in base.group(1)
+
+
+# 작은 창(polish-ui-dialogs)
+
+DIALOG_JS = SHARED / "dialog.js"
+
+
+def test_dialog_close_paths():
+    """[web-ui] 작은 창의 공통 동작 / 닫는 길: Esc와 [닫기]가 같은 닫기 함수다.
+
+    바깥 누르기로 닫지 않고, 닫을 때 입력을 지운 뒤 연 버튼에 초점을 돌린다.
+    """
+    code = _code(DIALOG_JS)
+    assert "showModal()" in code
+    # [닫기]와 Esc(cancel)가 같은 close를 부른다
+    assert re.search(r'closeButton\.addEventListener\("click",\s*close\)', code)
+    cancel = re.search(r'addEventListener\("cancel",\s*\(event\)\s*=>\s*\{(.*?)\}\);', code, re.S)
+    assert cancel and "event.preventDefault()" in cancel.group(1) and "close()" in cancel.group(1)
+    # 바깥(::backdrop) 누르기로 닫는 코드가 없다: 창 요소 자체의 누르기를 듣지 않는다
+    assert not re.search(r'dialog\.addEventListener\("(click|pointerdown|mousedown)"', code)
+    close = _function(code, "close")
+    assert close.index("onClose()") < close.index("dialog.close()") < close.index(".focus()")
+    # 열 때 연 버튼을 기억한다
+    assert "opener" in _function(code, "open")
+
+
+def test_dialog_keeps_tab_inside():
+    """[web-ui] 작은 창의 공통 동작 / 초점과 Esc: Tab은 창 밖으로 나가지 않는다.
+
+    `showModal`만으로는 마지막 칸 다음 Tab이 브라우저 주소 칸으로 나가므로 양 끝에서 돌린다.
+    키오스크 로그인 실패 뒤에는 꺼졌던 [로그인]에서 빠진 초점을 번호 칸으로 돌린다.
+    """
+    code = _code(DIALOG_JS)
+    keys = re.search(r'dialog\.addEventListener\("keydown",.*?\n  \}\);', code, re.S)
+    assert keys, code
+    body = keys.group(0)
+    assert 'event.key !== "Tab"' in body and body.count("event.preventDefault()") == 2
+    assert "last.focus()" in body and "first.focus()" in body
+    login = _function(_code(PUBLIC / "librarian" / "actions.js"), "sendLogin")
+    failed = login[login.index("showLoginResult(errorText(error), true);") :].split("}")[0]
+    assert "ui.inputs.phone.focus()" in failed
+
+
+def test_dialog_look_in_base_css():
+    """[web-ui] 작은 창의 공통 동작 / 좁은 화면: 창은 화면 폭 안에 든다.
+
+    길면 창 안만 스크롤하고 그림자가 없다.
+    """
+    css = _css(BASE_CSS)
+    block = _css_block(css, ".dialog {")
+    assert "100vw" in block and "100dvh" in block and "overflow-y: auto" in block
+    assert "box-shadow" not in block
+    assert "100vw" in _css_block(css, ".dialog-wide {")
+    assert "var(--scrim)" in _css_block(css, ".dialog::backdrop {")
+
+
+ADMIN_DIALOGS = {
+    # 창 id: (제목, 창 안에 있어야 하는 요소 id)
+    "register-dialog": (
+        "도서 등록",
+        ("register-form", "register-isbn", "register-accession", "register-error"),
+    ),
+    "import-dialog": (
+        "파일로 넣기",
+        (
+            "import-form",
+            "import-file",
+            "import-columns",
+            "import-error",
+            "import-summary",
+            "list-imports",
+        ),
+    ),
+    "member-dialog": (
+        "회원 등록",
+        ("member-form", "member-number", "member-phone", "member-form-error"),
+    ),
+    "member-info-dialog": (
+        "회원 정보",
+        ("member-info-body", "member-info-activity", "member-info-error"),
+    ),
+}
+
+
+def _dialog_head_ok(block: str, title: str) -> None:
+    head = block.split("</h2>")[0]
+    assert re.search(rf"<h2\b[^>]*>\s*{title}\s*$", head), head
+    close = re.search(r"<button\b[^>]*>\s*닫기\s*</button>", block)
+    assert close and {"btn", "btn-quiet"} <= _classes(close.group(0)), block[:300]
+    assert "×" not in block
+
+
+@pytest.mark.parametrize("dialog_id", list(ADMIN_DIALOGS))
+def test_admin_dialog_elements(dialog_id: str):
+    """[web-ui] 작은 창의 공통 동작 / 창 요소(관리자): 네 창은 창 요소 안에 있다.
+
+    [도서 등록]·파일로 넣기·[회원 등록]·회원 정보다.
+
+    창마다 제목과 "닫기" 글자의 조용한 버튼이 있다.
+    """
+    html = ADMIN_INDEX.read_text(encoding="utf-8")
+    tag = _tag(html, dialog_id)
+    assert tag.startswith("<dialog") and "dialog" in _classes(tag)
+    title, inner = ADMIN_DIALOGS[dialog_id]
+    block = _block_of(html, dialog_id)
+    _dialog_head_ok(block, title)
+    for element_id in inner:
+        assert f'id="{element_id}"' in block, (dialog_id, element_id)
+
+
+def test_admin_dialog_places():
+    """[web-ui] 장서 가져오기 화면 / 창의 자리: 가져오기는 [책 목록] 칸 안의 넓은 창이다.
+
+    따로 된 가져오기 칸이 없다.
+
+    [책 등록]과 파일로 넣기 창은 [책 목록] 칸에, [회원 등록] 창은 [회원] 칸에 있다.
+    """
+    html = ADMIN_INDEX.read_text(encoding="utf-8")
+    assert 'id="panel-imports"' not in html and 'data-panel="imports"' not in html
+    assert "dialog-wide" in _classes(_tag(html, "import-dialog"))
+    collection = _block_of(html, "panel-collection")
+    assert 'id="register-dialog"' in collection and 'id="import-dialog"' in collection
+    members = _block_of(html, "panel-members")
+    assert 'id="member-dialog"' in members and 'id="member-info-dialog"' in members
+    # 끼어드는 칸은 더 숨김으로 다루지 않는다(창이 연다)
+    assert not re.search(r"\bhidden\b", _tag(html, "register-form"))
+    assert not re.search(r"\bhidden\b", _tag(html, "member-form"))
+
+
+@pytest.mark.parametrize("name", ["collection.js", "members.js"])
+def test_admin_dialogs_use_shared_helper(name: str):
+    """[web-ui] 작은 창의 공통 동작 / 닫는 길(관리자): 창은 공통 도우미로 열고 닫는다."""
+    code = _admin_code(name)
+    assert 'from "../shared/dialog.js"' in code and "createDialog({" in code
+    assert "showModal" not in code  # 여는 길은 도우미 하나
+    assert ".form.hidden" not in code  # 끼어드는 칸을 숨기고 보이지 않는다
+
+
+def test_collection_mode_decides_dialog_and_row_actions():
+    """[web-ui] 장서 화면의 책 등록 / 운영 방식에 따른 창.
+
+    장서 화면의 상태 바꾸기 / 운영 방식에 따른 줄 행동도 본다. 넘겨받은 운영 방식이 internal이면
+    한 권 넣기 창과 [반납], external이면 파일로 넣기 창이다. 상태 고르기는 두 방식 모두다.
+    """
+    code = _admin_code("collection.js")
+    assert "loan_mode" not in code
+    assert 'const internal = ui.mode() === "internal";' in code
+    opening = code[code.index("ui.open.addEventListener") :].split("});")[0]
+    assert "internal" in opening and "registerDialog.open(" in opening
+    assert "importer.open(" in opening
+    status = _function(code, "statusCell")
+    # 상태 고르기는 두 방식 같게(polish-ui-dialogs 확인 뒤), [반납]만 자체 대출 기관
+    before_loan = status.split('el("select"')[0].split("if (holding.status === ON_LOAN)")[0]
+    assert "return" not in before_loan
+    loan = status[status.index("if (holding.status === ON_LOAN)") : status.index('el("select"')]
+    assert "if (!internal)" in loan or "internal ?" in loan, loan
+    assert loan.index("internal") < loan.index('button("반납"')
+    assert "statusText" not in code
+    main = _admin_code("main.js")
+    block = main[
+        main.index("collection: createCollection({") : main.index("members: createMembers({")
+    ]
+    assert "mode: () => libraryMode," in block and "imports: createImports({" in block
+    # 고르는 칸은 없다
+    html = ADMIN_INDEX.read_text(encoding="utf-8")
+    assert "한 권 직접 넣기" not in _text_of(_block_of(html, "panel-collection"))
+
+
+def test_kiosk_login_dialog_element():
+    """[web-ui] 작은 창의 공통 동작 / 창 요소(이용자): 회원 로그인은 창 요소 안에 있다.
+
+    제목 "회원 로그인", 휴대폰 번호 칸, [로그인], 결과 줄, 조용한 [닫기]가 있고 대출·반납 칸 밖이다.
+    """
+    html = INDEX.read_text(encoding="utf-8")
+    tag = _tag(html, "login-dialog")
+    assert tag.startswith("<dialog") and "dialog" in _classes(tag)
+    block = _block_of(html, "login-dialog")
+    _dialog_head_ok(block, "회원 로그인")
+    for element_id in ("login-form", "in-phone", "login-submit", "login-result"):
+        assert f'id="{element_id}"' in block, element_id
+    assert ">로그인</button>" in block.replace("\n", "").replace(" ", "")
+    assert 'id="in-phone"' not in _block_of(html, "desk") and 'id="label-phone"' not in html
+
+
+def test_kiosk_login_dialog_flow():
+    """[web-ui] 이용자 화면의 회원 로그인 / 로그인 창: 로그인은 공통 창 도우미로 열고 닫는다.
+
+    성공하면 번호를 지우고 창을 닫은 뒤 기다리는 동작을 잇는다. 닫으면 기다리는 동작을 버린다.
+    화면을 비우는 reset은 로그인 창도 닫는다.
+    """
+    code = _code(ACTIONS_JS)
+    assert 'from "../shared/dialog.js"' in code and "createDialog({" in code
+    assert "showModal" not in code
+    ask = _function(code, "askLogin")
+    assert "loginDialog.open(" in ask and "ui.panel.hidden = false" not in ask
+    login = _function(code, "sendLogin")
+    order = [
+        login.index("await ui.member.login("),
+        login.index('ui.inputs.phone.value = ""'),
+        login.index("const next = pending;"),
+        login.index("loginDialog.close();"),
+        login.index("open(next.reopen)"),
+    ]
+    assert order == sorted(order), login
+    closing = _function(code, "resetLogin")
+    assert "pending = null;" in closing and 'ui.inputs.phone.value = ""' in closing
+    reset = code[code.index("reset: ") :].split("\n")[0]
+    assert "resetEverything" in reset
+    everything = _function(code, "resetEverything")
+    assert "close();" in everything and "loginDialog.close();" in everything
+    # 화면을 비우는 길(resetAll)이 actions.reset을 부른다
+    reset_all = _code(LIBRARIAN_MAIN)
+    reset_all = reset_all[reset_all.index("function resetAll(") :].split("\n}\n")[0]
+    assert "actions.reset();" in reset_all
+
+
+# 채팅 입력칸의 보내기 아이콘, 직원 로그인 카드(polish-ui-dialogs)
+
+CHAT_SENDS = {
+    # 화면: (HTML, 입력칸 묶음 id, 입력칸 id, 보내기 버튼 id)
+    "librarian": (INDEX, "composer-field", "input", "send"),
+    "admin": (ADMIN_INDEX, "chat-field", "chat-input", "chat-send"),
+}
+
+
+@pytest.mark.parametrize("screen", list(CHAT_SENDS))
+def test_chat_send_icon(screen: str):
+    """[web-ui] 채팅 입력칸의 보내기 아이콘 / 버튼 이름과 글자: 입력칸 묶음 안의 아이콘 버튼이다.
+
+    보이는 글자가 없고 읽기 프로그램용 이름이 "보내기"이며 아이콘은 문서 안의 그림이다.
+    """
+    html_path, field_id, input_id, send_id = CHAT_SENDS[screen]
+    html = html_path.read_text(encoding="utf-8")
+    field = _block_of(html, field_id)
+    assert f'id="{input_id}"' in field and f'id="{send_id}"' in field
+    send = _tag(html, send_id)
+    assert 'aria-label="보내기"' in send and 'type="submit"' in send
+    block = _block_of(html, send_id)
+    assert _text_of(block) == ""
+    svg = re.search(r"<svg\b[^>]*>", block)
+    assert svg and 'aria-hidden="true"' in svg.group(0)
+    assert "currentColor" in block and "http" not in block.replace("http://www.w3.org/2000/svg", "")
+
+
+def test_chat_send_label_not_rewritten():
+    """[web-ui] 채팅 입력칸의 보내기 아이콘 / 버튼 이름과 글자: 버튼 글자를 바꾸지 않는다."""
+    librarian = _code(LIBRARIAN_MAIN)
+    admin = _admin_code("chat.js")
+    assert not re.search(r"\bsend\.(textContent|innerText)", librarian)
+    assert not re.search(r"ui\.send\.(textContent|innerText)", admin)
+
+
+def test_chat_row_inset():
+    """[web-ui] 채팅 입력칸의 보내기 아이콘 / 입력칸 줄의 폭: 최대 --chat-w, 가운데, 양옆 여백.
+
+    입력칸은 아이콘 자리만큼 오른쪽 안쪽 여백을 둔다. 두 화면의 말풍선도 --chat-w를 넘지 않는다.
+    """
+    for path, row, field in (
+        (LIBRARIAN_CSS, ".composer", ".field"),
+        (ADMIN_CSS, ".chat-form", ".chat-field"),
+    ):
+        rules = dict(_css_rules(path))
+        assert re.search(r"padding-inline:\s*var\(--s-\d\)", rules[row]), (path.name, row)
+        assert re.search(r"max-width:\s*var\(--chat-w\)", rules[row]), (path.name, row)
+        assert re.search(r"margin-inline:\s*auto", rules[row]), (path.name, row)
+        assert re.search(r"max-width:\s*var\(--chat-w\)", rules[".bubble"]), path.name
+        assert "position: relative" in rules[field], (path.name, field)
+        assert re.search(r"padding-right:", rules[f"{field} input"]), (path.name, field)
+        icon = rules[f"{field} .send-icon"]
+        assert "position: absolute" in icon, (path.name, icon)
+
+
+def test_staff_login_card():
+    """[web-ui] 직원 로그인 카드 / 카드 구조: 양식과 안내가 카드 하나 안에 있고 가운데에 놓인다.
+
+    CSS에 색 직접 값과 그림자가 없다.
+    """
+    html = LOGIN_INDEX.read_text(encoding="utf-8")
+    card = _block_of(html, "login-card")
+    assert "login-card" in _classes(_tag(html, "login-card"))
+    for element_id in ("login-form", "login-id", "login-password", "login-submit", "login-error"):
+        assert f'id="{element_id}"' in card, element_id
+    assert "비밀번호를 저장하지 마세요" in _text_of(card)
+    css = _css(PUBLIC / "login" / "login.css")
+    rules = dict(_css_rules(PUBLIC / "login" / "login.css"))
+    body = rules["body"]
+    assert "100dvh" in body and re.search(r"place-items:\s*center|align-items:\s*center", body)
+    box = rules[".login-card"]
+    assert "var(--line)" in box and "var(--r-lg)" in box and "var(--card)" in box
+    assert "box-shadow" not in css and not COLOR_LITERAL.search(css)

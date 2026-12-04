@@ -1,7 +1,8 @@
-// 회원 탭: 목록과 찾기·정렬, 등록(회원번호는 비우면 서버가 매김), 이름·휴대폰 번호 고치기, 삭제,
-// 줄을 누르면 회원 한 명의 지금 이용(대출 중인 책, 처리 전 희망도서). 회원 값은 화면 메모리에만 두고
+// 회원 탭: 목록과 찾기·정렬, 등록(회원번호는 비우면 서버가 매김). 줄을 누르면 회원 정보 창:
+// 기본 정보, 지금 이용(대출 중인 책, 처리 전 희망도서), [수정]·[삭제]. 회원 값은 화면 메모리에만 두고
 // 탭에 들어올 때마다 비우고 서버에서 다시 읽는다. 운영 방식은 main.js가 넘긴다.
 import { api, GENERIC_ERROR } from "../shared/api.js";
+import { createDialog } from "../shared/dialog.js";
 import { button, el } from "../shared/dom.js";
 import { attachPhoneInput, formatPhone } from "../shared/phone.js";
 import { alertBox, emptyLine, skeletonItems, skeletonTable } from "./ui.js";
@@ -13,11 +14,11 @@ const NEED_PHONE = "휴대폰 번호를 넣어 주세요.";
 const REGISTERED = (number) => `회원번호 ${number}로 등록했어요.`;
 const NO_LOANS = "대출 중인 책이 없어요.";
 const NO_REQUESTS = "처리 전 희망도서가 없어요.";
-// 서버 정렬 값(MemberSort)과 이름. 연체 먼저는 자체 대출 기관만 고른다.
+// 서버 정렬 값(MemberSort)과 이름. 연체 순은 자체 대출 기관만 고른다.
 const SORTS = [
   ["number", "회원번호 순"],
   ["recent", "최근 등록 순"],
-  ["overdue", "연체 먼저"],
+  ["overdue", "연체 순"],
 ];
 
 function message(error) {
@@ -50,14 +51,14 @@ function lateBadge(text) {
 export function createMembers(ui) {
   const internal = ui.mode() === "internal";
   const COLUMNS = internal
-    ? ["회원번호", "이름", "휴대폰 번호", "대출 중", "등록일", ""]
-    : ["회원번호", "이름", "휴대폰 번호", "등록일", ""];
+    ? ["회원번호", "이름", "휴대폰 번호", "대출 중", "등록일"]
+    : ["회원번호", "이름", "휴대폰 번호", "등록일"];
   let query = "";
   let offset = 0;
   let view = 0; // 목록을 새로 읽으면 늘어난다. 늦게 온 응답을 버린다.
   let body = null;
-  let opened = null; // 펼친 회원 한 명: { id, detail }
-  let activityView = 0; // 펼칠 때마다 늘어난다. 늦게 온 지금 이용 응답을 버린다.
+  let current = null; // 회원 정보 창의 회원
+  let activityView = 0; // 창을 열고 닫을 때마다 늘어난다. 늦게 온 지금 이용 응답을 버린다.
 
   ui.sort.replaceChildren(
     ...SORTS.filter(([value]) => value !== "overdue" || internal).map(([value, label]) =>
@@ -80,22 +81,13 @@ export function createMembers(ui) {
     return cell;
   }
 
-  function closeActivity() {
-    if (!opened) return;
-    opened.detail.remove();
-    opened.row.classList.remove("is-open");
-    opened.row.setAttribute("aria-expanded", "false");
-    opened = null;
-    activityView += 1;
-  }
-
   function section(title, items, empty) {
     const list = el("ul", { className: "activity-list" });
     list.append(...(items.length ? items : [emptyLine(empty, "li")]));
     return el("div", { className: "activity-part", children: [el("h3", { text: title }), list] });
   }
 
-  function drawActivity(activity, box) {
+  function drawActivity(activity) {
     const parts = [];
     if (internal) {
       const loans = activity.loans.map((loan) => {
@@ -113,108 +105,137 @@ export function createMembers(ui) {
       return el("li", { className: "activity-line", text: `${request.title}${by} · 신청 ${monthDay(request.created_at)}` });
     });
     parts.push(section(`처리 전 희망도서 ${activity.book_requests.length}건`, requests, NO_REQUESTS));
-    box.replaceChildren(...parts);
+    ui.infoActivity.replaceChildren(...parts);
   }
 
-  async function openActivity(member, row) {
-    const opening = !opened || opened.id !== member.id;
-    closeActivity();
-    if (!opening) return;
-    const box = el("div", { className: "activity", children: [el("ul", { className: "list", children: skeletonItems() })] });
-    const detail = el("tr", { className: "activity-row", children: [el("td", { attrs: { colspan: String(COLUMNS.length) }, children: [box] })] });
-    row.after(detail);
-    row.classList.add("is-open");
-    row.setAttribute("aria-expanded", "true");
-    opened = { id: member.id, row, detail };
+  async function loadActivity(member) {
     const mine = activityView;
+    ui.infoActivity.replaceChildren(el("ul", { className: "list", children: skeletonItems() }));
     try {
       const activity = await api.memberActivity(member.id);
       if (mine !== activityView) return;
-      drawActivity(activity, box);
+      drawActivity(activity);
     } catch (error) {
       if (mine !== activityView) return;
       if (error.kind === "unauthorized") return ui.onUnauthorized();
-      box.replaceChildren(alertBox(message(error)));
+      ui.infoActivity.replaceChildren(alertBox(message(error)));
     }
   }
 
-  function startEdit(member, row) {
-    if (opened && opened.id === member.id) closeActivity();
-    row.replaceWith(editRow(member));
+  function fact(label, value) {
+    return el("div", { className: "fact", children: [el("dt", { text: label }), el("dd", { text: value || "-" })] });
   }
 
-  function viewRow(member) {
-    const row = el("tr", { className: "member-line", attrs: { tabindex: "0", "aria-expanded": "false" } });
-    const actions = el("div", {
-      className: "cell-actions",
+  // 회원 정보 창 위쪽: 보기(기본 정보와 [수정]·[삭제]) 또는 고치기(입력칸 둘과 [저장]·[취소])
+  function drawInfo(member, editing = false) {
+    ui.infoError.textContent = "";
+    if (editing) {
+      const name = textInput(member.name, "이름");
+      const phone = textInput(formatPhone(member.phone), "휴대폰 번호", "tel");
+      attachPhoneInput(phone);
+      const save = button("저장", () => saveRow(member, name, phone, save), "primary");
+      ui.infoBody.replaceChildren(
+        el("div", {
+          className: "entry-form",
+          children: [
+            el("label", { children: ["이름 ", name] }),
+            el("label", { children: ["휴대폰 번호 ", phone] }),
+            el("div", {
+              className: "entry-wide detail-actions",
+              children: [button("취소", () => drawInfo(member), "btn btn-quiet"), save],
+            }),
+          ],
+        }),
+      );
+      name.focus();
+      return;
+    }
+    const facts = el("dl", {
+      className: "facts",
       children: [
-        button("수정", () => startEdit(member, row), "btn btn-quiet"),
+        fact("회원번호", member.member_number),
+        fact("이름", member.name),
+        fact("휴대폰 번호", formatPhone(member.phone)),
+        fact("등록일", registeredOn(member.created_at)),
+      ],
+    });
+    const actions = el("div", {
+      className: "detail-actions",
+      children: [
+        button("수정", () => drawInfo(member, true), "btn btn-quiet"),
         button("삭제", () => remove(member), "btn btn-quiet danger"),
       ],
     });
+    ui.infoBody.replaceChildren(facts, actions);
+  }
+
+  function clearInfo() {
+    current = null;
+    activityView += 1;
+    ui.infoBody.replaceChildren();
+    ui.infoActivity.replaceChildren();
+    ui.infoError.textContent = "";
+  }
+
+  function openInfo(member, row) {
+    current = member;
+    drawInfo(member);
+    loadActivity(member);
+    // 저장하면 표를 다시 그리므로, 닫을 때 그 회원의 지금 줄을 찾아 초점을 준다
+    const id = String(member.id);
+    info.open(() => ui.table.querySelector(`tr[data-member-id="${CSS.escape(id)}"]`) || row);
+  }
+
+  function viewRow(member) {
+    const row = el("tr", { className: "member-line", attrs: { tabindex: "0", "aria-haspopup": "dialog", "data-member-id": String(member.id) } });
     row.append(...cells([member.member_number, member.name, formatPhone(member.phone)]));
     if (internal) row.append(loanCell(member));
-    row.append(el("td", { text: registeredOn(member.created_at) }), el("td", { children: [actions] }));
-    // 행동 버튼 밖을 누르거나, 줄에 초점을 두고 Enter를 누르면 펼치고 접는다
-    row.addEventListener("click", (event) => {
-      if (event.target.closest("button")) return;
-      openActivity(member, row);
-    });
+    row.append(el("td", { text: registeredOn(member.created_at) }));
+    // 줄을 누르거나, 줄에 초점을 두고 Enter를 누르면 회원 정보 창을 연다
+    row.addEventListener("click", () => openInfo(member, row));
     row.addEventListener("keydown", (event) => {
       if (event.key !== "Enter" || event.target !== row) return;
       event.preventDefault();
-      openActivity(member, row);
+      openInfo(member, row);
     });
-    return row;
-  }
-
-  function editRow(member) {
-    const name = textInput(member.name, "이름");
-    const phone = textInput(formatPhone(member.phone), "휴대폰 번호", "tel");
-    attachPhoneInput(phone);
-    const row = el("tr", {});
-    const save = button("저장", () => saveRow(member, name, phone, save), "primary");
-    const actions = el("div", {
-      className: "cell-actions",
-      children: [save, button("취소", () => row.replaceWith(viewRow(member)), "btn btn-quiet")],
-    });
-    row.append(el("td", { text: member.member_number }), el("td", { children: [name] }), el("td", { children: [phone] }));
-    if (internal) row.append(loanCell(member));
-    row.append(el("td", { text: registeredOn(member.created_at) }), el("td", { children: [actions] }));
     return row;
   }
 
   async function saveRow(member, name, phone, save) {
-    ui.error.textContent = "";
+    ui.infoError.textContent = "";
     if (!name.value.trim()) {
-      ui.error.textContent = "이름을 넣어 주세요.";
+      ui.infoError.textContent = "이름을 넣어 주세요.";
       return;
     }
     // 번호는 지울 수 없다. 번호가 없던 기존 회원만 비운 채 이름을 고친다(번호를 보내지 않는다).
     if (member.phone && !phone.value.trim()) {
-      ui.error.textContent = NEED_PHONE;
+      ui.infoError.textContent = NEED_PHONE;
       return;
     }
     const payload = { name: name.value.trim() };
     if (phone.value.trim()) payload.phone = phone.value.trim();
     save.disabled = true;
     try {
-      await api.updateMember(member.id, payload);
+      const updated = await api.updateMember(member.id, payload);
       reload();
+      if (current !== member) return; // 그사이 창을 닫았다
+      current = { ...member, ...updated };
+      drawInfo(current);
     } catch (error) {
       save.disabled = false;
-      fail(error);
+      fail(error, ui.infoError);
     }
   }
 
   async function remove(member) {
     if (!confirm(DELETE_CONFIRM)) return;
-    ui.error.textContent = "";
+    ui.infoError.textContent = "";
     try {
       await api.deleteMember(member.id);
+      info.close();
       reload();
     } catch (error) {
-      fail(error);
+      fail(error, ui.infoError);
     }
   }
 
@@ -251,18 +272,16 @@ export function createMembers(ui) {
     view += 1;
     offset = 0;
     body = null;
-    opened = null;
-    activityView += 1;
     ui.table.replaceChildren(skeletonTable(COLUMNS.length));
     ui.more.hidden = true;
     load();
   }
 
-  function resetForm(hidden) {
+  // [회원 등록] 창의 입력 비우기. 창을 닫을 때마다 부른다(닫으면 입력을 버린다)
+  function resetForm() {
     ui.form.reset();
     ui.formError.textContent = "";
     ui.submit.disabled = false;
-    ui.form.hidden = hidden;
   }
 
   // 등록 성공 줄: 다음 다시 읽기(찾기·정렬·탭 들어오기) 때 지운다
@@ -284,7 +303,7 @@ export function createMembers(ui) {
       const payload = { name, phone };
       if (memberNumber) payload.member_number = memberNumber;
       const created = await api.createMember(payload);
-      resetForm(true);
+      entry.close();
       // 새 회원이 첫 줄에 오게 찾기를 비우고 최근 등록 순으로 다시 읽는다
       query = "";
       ui.q.value = "";
@@ -312,11 +331,14 @@ export function createMembers(ui) {
   });
   attachPhoneInput(ui.phone);
   ui.more.addEventListener("click", load);
+  // 회원 정보 창. 닫으면 고치던 값을 버리고 연 줄로 초점을 돌린다
+  const info = createDialog({ dialog: ui.infoDialog, closeButton: ui.infoClose, onClose: clearInfo });
+  // [회원 등록] 창. 실패 문구는 창 안에 보이고 창은 열린 채다
+  const entry = createDialog({ dialog: ui.dialog, closeButton: ui.close, onClose: resetForm });
   ui.open.addEventListener("click", () => {
-    resetForm(false);
-    ui.number.focus();
+    resetForm();
+    entry.open(ui.open);
   });
-  ui.close.addEventListener("click", () => resetForm(true));
   ui.form.addEventListener("submit", (event) => {
     event.preventDefault();
     create();
@@ -329,7 +351,9 @@ export function createMembers(ui) {
       ui.sort.value = "number";
       ui.error.textContent = "";
       ui.notice.textContent = "";
-      resetForm(true);
+      entry.close();
+      info.close();
+      resetForm();
       ui.table.replaceChildren();
       reload();
     },

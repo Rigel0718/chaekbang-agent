@@ -29,7 +29,7 @@
 h2 { font-size: 1.05em; margin: 18px 0 8px; }
 
 .thread { display: flex; flex-direction: column; gap: 10px; min-height: 240px; }
-.bubble { padding: 10px 14px; border-radius: var(--r-md); max-width: 760px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.bubble { padding: 10px 14px; border-radius: var(--r-md); max-width: var(--chat-w); white-space: pre-wrap; overflow-wrap: anywhere; }
 .bubble-user { align-self: flex-end; background: var(--accent-soft); }
 .bubble-admin { align-self: flex-start; background: var(--card); border: 1px solid var(--line); }
 .reply-status { display: flex; align-items: center; gap: var(--s-2); color: var(--muted); font-size: 0.9em; margin: 0; }
@@ -47,7 +47,16 @@ h2 { font-size: 1.05em; margin: 18px 0 8px; }
 .bar { display: block; height: 100%; background: var(--accent); border-radius: 3px; }
 .draft-actions { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
 
-.chat-form { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+.chat-form { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; align-items: center; padding-inline: var(--s-5); width: 100%; max-width: var(--chat-w); margin-inline: auto; }
+/* 보내기는 입력칸 오른쪽 끝 안의 종이비행기 아이콘(읽기 이름 "보내기"). [새 대화]는 입력칸 밖 */
+.chat-field { flex: 1 1 260px; position: relative; display: flex; min-width: 0; }
+.chat-field .send-icon {
+  position: absolute; top: 50%; right: 6px; transform: translateY(-50%);
+  width: 36px; height: 36px; display: grid; place-items: center; padding: 0;
+  border: 0; border-radius: var(--r-btn); background: var(--accent); color: var(--on-accent);
+  transition: background-color var(--t-press);
+}
+.chat-field .send-icon svg { width: 18px; height: 18px; }
 /* 빈 대화: 제목 → 입력칸 → 개인정보 안내 → 예시 질문. 입력칸은 HTML 자리 그대로 두고 순서(order)만 바꾼다 */
 .panel[data-panel="chat"] { display: flex; flex-direction: column; }
 .chat-empty { display: contents; }
@@ -56,7 +65,7 @@ h2 { font-size: 1.05em; margin: 18px 0 8px; }
 .chat-empty-note { order: 3; text-align: center; margin: var(--s-2) 0 0; }
 .examples { order: 4; display: flex; flex-wrap: wrap; justify-content: center; gap: var(--s-2); margin-top: var(--s-4); }
 .panel.is-empty .thread { order: 5; min-height: 0; }
-.chat-form input { flex: 1 1 260px; min-height: var(--h-btn); font: inherit; line-height: 1.25; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--r-sm); }
+.chat-field input { flex: 1; min-width: 0; min-height: 48px; font: inherit; line-height: 1.25; padding: 8px 12px; padding-right: 52px; border: 1px solid var(--line); border-radius: var(--r-sm); }
 
 .list { list-style: none; margin: 0; padding: 0; }
 .row { border: 1px solid var(--line); border-radius: var(--r-md); background: var(--card); margin: 8px 0; }
@@ -122,6 +131,11 @@ table.items th, table.items td { border-bottom: 1px solid var(--line); padding: 
 .entry-form[hidden], .entry-form [hidden] { display: none; }
 .entry-form p { margin: 0; }
 .entry-wide { grid-column: 1 / -1; }
+/* 작은 창 안([책 등록]·[회원 등록]·파일로 넣기): 창이 테두리를 가지므로 입력칸 묶음은 테두리 없이 두 줄 */
+.dialog .entry-form { margin: 0; padding: 0; border: 0; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+.dialog .detail-actions { justify-content: flex-end; }
+.dialog-sub { font-size: 1em; margin: var(--s-5) 0 var(--s-2); }
+.dialog .table-wrap { max-width: 100%; }
 .table-wrap { overflow-x: auto; margin-top: 12px; }
 table.grid { width: 100%; border-collapse: collapse; font-size: 0.9em; background: var(--card); }
 table.grid th, table.grid td { border-bottom: 1px solid var(--line); height: 48px; padding: 0 8px; text-align: left; vertical-align: middle; white-space: nowrap; }
@@ -136,8 +150,14 @@ table.grid input { min-width: 140px; }
 .notice-line:empty { display: none; }
 .status-badge.is-late { color: var(--danger); background: color-mix(in srgb, var(--danger) 8%, var(--card)); }
 .member-line { cursor: pointer; }
-.member-line:hover td, .member-line.is-open td { background: var(--alt); }
-table.grid .activity-row td { height: auto; padding: var(--s-3) var(--s-4); white-space: normal; background: var(--alt); }
+.member-line:hover td, .member-line:focus-visible td { background: var(--alt); }
+/* 회원 정보 창: 기본 정보(이름표·값 두 칸), 그 아래 대출 중·희망도서 */
+.member-info { display: grid; gap: var(--s-3); }
+.facts { display: grid; gap: var(--s-2); margin: 0; }
+.fact { display: grid; grid-template-columns: 7em 1fr; gap: var(--s-3); align-items: baseline; }
+.fact dt { color: var(--muted); }
+.fact dd { margin: 0; overflow-wrap: anywhere; }
+#member-info-activity { margin-top: var(--s-4); padding-top: var(--s-4); border-top: 1px solid var(--line); }
 .activity { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); gap: var(--s-4); }
 .activity-part { min-width: 0; }
 .activity h3 { margin: 0 0 var(--s-2); font-size: var(--t-body); }
