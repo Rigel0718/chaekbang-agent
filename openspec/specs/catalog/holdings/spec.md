@@ -99,7 +99,7 @@
 
 ### Requirement: 사본 상태
 사본 상태는 `available`, `on_loan`, `lost`, `damaged`, `withdrawn`(제적) 중 하나만 MUST 허용한다.
-- `on_loan`은 대출과 반납, 장서 가져오기로만 바뀐다. 사본 수정 API로 `on_loan`을 지정하거나 `on_loan`에서 다른 상태로 바꾸면 409를 돌려준다.
+- `on_loan`은 대출과 반납으로만 바뀐다. 파일 등록은 새 사본을 `available`로만 만들고 있는 사본의 상태를 바꾸지 않는다. 사본 수정 API로 `on_loan`을 지정하거나 `on_loan`에서 다른 상태로 바꾸면 409를 돌려준다.
 - 관리자는 `available`, `lost`, `damaged`, `withdrawn` 사이에서 상태를 바꿀 수 있다.
 - 제적 사본은 빌릴 수 없고 소장 권수에 들어가지 않는다.
 
@@ -122,6 +122,10 @@
 #### Scenario: 제적 처리
 - **WHEN** 관리자가 `available` 사본을 `PATCH /holdings/{id}`로 `withdrawn`으로 바꾸면
 - **THEN** 상태가 `withdrawn`이 된다
+
+#### Scenario: 파일 등록은 대출 중을 만들지 않음
+- **WHEN** 대출 상태 칸이 `대출중`인 행이 든 파일을 적용하면
+- **THEN** 그 행의 새 사본은 `available`이고 대출 기록은 생기지 않는다
 
 ### Requirement: 사본 조회
 직원은 자기 기관의 사본을 단건과 목록으로 SHALL 조회할 수 있다.
