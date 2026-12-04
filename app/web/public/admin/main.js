@@ -2,8 +2,10 @@
 import { api, goLogin, requireRole } from "../shared/api.js";
 import { createApprovals } from "./approvals.js";
 import { createChat } from "./chat.js";
+import { attachClassify } from "./classify.js";
 import { createClosures } from "./closures.js";
 import { createCollection } from "./collection.js";
+import { createGuide } from "./guide.js";
 import { createImports } from "./imports.js";
 import { createMembers } from "./members.js";
 import { createOverdue } from "./overdue.js";
@@ -24,7 +26,7 @@ function onUnauthorized() {
 }
 
 // 연체 안내와 장서는 자체 대출 기관만, 장서 가져오기는 외부 대출 기관만 쓴다. 운영 방식은 여기서 한 번 읽는다.
-// 기관 정보를 못 읽으면 모두 숨긴 채 둔다(서버 409가 방어선). 회원·휴관일은 두 방식 모두 보인다.
+// 기관 정보를 못 읽으면 모두 숨긴 채 둔다(서버 409가 방어선). 회원·도서관 안내는 두 방식 모두 보인다.
 let overdueEnabled = false;
 let collectionEnabled = false;
 let importsEnabled = false;
@@ -79,11 +81,45 @@ function openDraft(kind, id) {
 
 await loadLibrary();
 
+const guideForm = createGuide({
+  form: $("guide-form"),
+  contact: $("guide-phone"),
+  loanLimit: $("guide-loan-limit"),
+  holidays: $("guide-holidays"),
+  due: $("guide-due"),
+  hours: $("guide-hours"),
+  entries: $("guide-entries"),
+  addEntry: $("guide-entry-add"),
+  error: $("guide-error"),
+  submit: $("guide-submit"),
+  saved: $("guide-saved"),
+  onUnauthorized,
+});
+const closures = createClosures({
+  form: $("closure-form"),
+  date: $("closure-date"),
+  reason: $("closure-reason"),
+  submit: $("closure-submit"),
+  error: $("closure-error"),
+  table: $("closure-table"),
+  onUnauthorized,
+});
+// [도서 분류]: 운영 방식에 따라 둘 중 하나만 보인다
+for (const where of ["imports", "collection"]) {
+  attachClassify({
+    button: $(`classify-${where}`),
+    result: $(`classify-${where}-result`),
+    error: $(`classify-${where}-error`),
+    onUnauthorized,
+  });
+}
+
 const tabs = {
   today: createToday({
     date: $("today-date"),
     list: $("today-list"),
     hours: $("today-hours"),
+    edit: $("today-guide"),
     chat: $("today-chat"),
     mode: () => libraryMode,
     enabledKinds,
@@ -180,15 +216,13 @@ const tabs = {
     formError: $("member-form-error"),
     onUnauthorized,
   }),
-  closures: createClosures({
-    form: $("closure-form"),
-    date: $("closure-date"),
-    reason: $("closure-reason"),
-    submit: $("closure-submit"),
-    error: $("closure-error"),
-    table: $("closure-table"),
-    onUnauthorized,
-  }),
+  // [도서관 안내]: 위 칸 안내 양식, 아래 칸 임시 휴관일. 두 칸은 따로 저장한다.
+  guide: {
+    show() {
+      guideForm.show();
+      closures.show();
+    },
+  },
 };
 
 let current = null;

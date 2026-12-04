@@ -238,6 +238,10 @@ export const api = {
   closures: (from, to) => request(`/library/closures?${listQuery({ from, to })}`).then((r) => r.json()),
   addClosure: (body) => request("/library/closures", { method: "POST", body }).then((r) => r.json()),
   deleteClosure: (id) => request(`/library/closures/${id}`, { method: "DELETE" }),
+  // 도서관 안내 바꾸기: 서버가 전체를 바꾼다(보내지 않은 운영 시간·항목은 지운다). 늘 양식 전체를 보낸다.
+  updateGuide: (body) => request("/library/guide", { method: "PUT", body }).then((r) => r.json()),
+  // 도서 분류: 지금은 어린이 도서 구분 하나다. 응답은 { updated }.
+  refreshChildren: () => request("/children/refresh", { method: "POST" }).then((r) => r.json()),
 };
 
 // 열 때 이 화면의 토큰으로 역할을 확인한다. 토큰이 없거나 401이거나 역할이 다르면 이 화면의 토큰만 지우고
