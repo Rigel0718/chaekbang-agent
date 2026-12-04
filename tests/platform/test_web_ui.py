@@ -13,6 +13,7 @@ from httpx import AsyncClient
 
 from app.core.config import get_settings
 from app.core.schemas import Page
+from app.features.children.schemas import RefreshResult
 from app.library.api.catalog import MAX_QUERY_LENGTH
 from app.library.importing import rows as import_rows
 from app.library.importing.columns import LABELS
@@ -28,11 +29,18 @@ from app.library.schemas.catalog import (
 )
 from app.library.schemas.circulation import MemberCreate, MemberRead, MemberUpdate
 from app.library.schemas.guide import (
+    MAX_ENTRIES,
+    MAX_SPANS_PER_DAY,
     ClosureCreate,
     ClosureRead,
+    DayHours,
     DaySchedule,
+    EntryIn,
+    EntryRead,
     GuideRead,
+    GuideUpdate,
     Span,
+    SpanIn,
     Today,
 )
 from app.library.schemas.holding_imports import HoldingImportRead, HoldingImportRow
@@ -160,7 +168,7 @@ ALLOWED_CALLS = {
     "/librarian/sessions/{id}": {"DELETE"},
     "/librarian/curations": {"GET"},
     "/library": {"GET"},
-    "/library/guide": {"GET"},
+    "/library/guide": {"GET", "PUT"},
     "/library/closures": {"GET", "POST"},
     "/library/closures/{id}": {"DELETE"},
     "/holdings": {"GET", "POST"},
@@ -194,6 +202,7 @@ ALLOWED_CALLS = {
     "/holding-imports/{id}": {"GET", "DELETE"},
     "/holding-imports/{id}/rows": {"GET"},
     "/holding-imports/{id}/apply": {"POST"},
+    "/children/refresh": {"POST"},
 }
 
 
@@ -633,14 +642,14 @@ ADMIN_MODE_SHOWS = {
 
 def test_admin_mode_tabs_start_hidden():
     """[web-ui] 관리자 화면의 탭과 운영 방식 / 처음 그린 화면: 첫 탭은 [오늘]이고, 연체 탭·틀 묶음·
-    장서 가져오기·장서 탭은 숨김으로 시작하며 오늘·회원·휴관일 탭은 숨기지 않는다."""
+    장서 가져오기·장서 탭은 숨김으로 시작하며 오늘·회원·도서관 안내 탭은 숨기지 않는다."""
     html = ADMIN_INDEX.read_text(encoding="utf-8")
     tabs = re.findall(r'<button\b[^>]*\bclass="tab"[^>]*\bdata-tab="(\w+)"', html)
     assert len(tabs) == 9 and tabs[0] == "today", tabs
     for element_id in ("tab-overdue", "group-templates", "tab-imports", "tab-collection"):
         tag = re.search(rf"<\w+\b[^>]*\bid=\"{element_id}\"[^>]*>", html)
         assert tag and re.search(r"\bhidden\b", tag.group(0)), element_id
-    for element_id in ("tab-today", "tab-members", "tab-closures"):
+    for element_id in ("tab-today", "tab-members", "tab-guide"):
         tag = re.search(rf"<\w+\b[^>]*\bid=\"{element_id}\"[^>]*>", html)
         assert tag and not re.search(r"\bhidden\b", tag.group(0)), element_id
 
@@ -669,6 +678,9 @@ def test_admin_hidden_tab_hash_opens_today():
     assert 'if (name === "collection" && !collectionEnabled) return DEFAULT_TAB;' in block
     assert 'const DEFAULT_TAB = "today";' in code
     assert "if (!(name in tabs)) return DEFAULT_TAB;" in block
+    # 예전 [휴관일] 주소(#closures)는 없는 탭이라 [오늘]로 간다
+    tabs = code[code.index("const tabs = {") :].split("\n};")[0]
+    assert "guide:" in tabs and not re.search(r"(?m)^  closures:", tabs)
 
 
 def test_admin_chat_request_body_keys():
@@ -772,7 +784,9 @@ def test_admin_approval_actions_guarded():
     assert code.index("if (!reason)") < code.index("api.reject(kind, row.id, reason)")
     assert "REJECT_LIMIT = 200" in code
     api_text = API_JS.read_text(encoding="utf-8")
-    assert api_text.count('method: "PUT"') == 1  # 고치기 없음: PUT은 담은 책 담기뿐
+    # 승인 목록의 고치기 없음: PUT은 담은 책 담기와 도서관 안내 바꾸기뿐
+    putting = {name for name, src in _api_entries().items() if 'method: "PUT"' in src}
+    assert api_text.count('method: "PUT"') == 2 and putting == {"addBasket", "updateGuide"}
     # PATCH는 희망도서 닫기, 사본 상태, 회원 고치기뿐(승인 목록의 초안은 고치지 않는다)
     patching = {name for name, src in _api_entries().items() if 'method: "PATCH"' in src}
     assert patching == {"closeBookRequest", "updateHolding", "updateMember"}
@@ -1195,6 +1209,180 @@ def test_closure_reason_length_matches_schema():
     html = ADMIN_INDEX.read_text(encoding="utf-8")
     tag = re.search(r"<input\b[^>]*\bid=\"closure-reason\"[^>]*>", html).group(0)
     assert f'maxlength="{limit}"' in tag
+
+
+# 도서관 안내 고치기·저장(add-admin-guide-ui)
+
+GUIDE_JS = ADMIN / "guide.js"
+CLASSIFY_JS = ADMIN / "classify.js"
+
+
+def _max_length(field) -> int:
+    """스키마 필드의 최대 길이. `X | None`의 Annotated 안쪽도 찾는다."""
+    found = [m.max_length for m in field.metadata if hasattr(m, "max_length")]
+    for arg in get_args(field.annotation):
+        for item in get_args(arg)[1:]:
+            found += [
+                m.max_length for m in getattr(item, "metadata", []) if hasattr(m, "max_length")
+            ]
+    assert len(found) == 1, field
+    return found[0]
+
+
+def _js_int(code: str, name: str) -> int:
+    match = re.search(rf"const {name} = (\d+);", code)
+    assert match, name
+    return int(match.group(1))
+
+
+def test_guide_reads_schema_fields():
+    """[web-ui] 도서관 안내 고치기 / 읽는 필드: 양식을 채울 때 읽는 필드가 모두 GuideRead에 있다."""
+    code = _code(GUIDE_JS)
+    assert "api.guide()" in code
+    fill = _function(code, "fill")
+    assert _reads(fill, "guide") == {
+        "contact_phone",
+        "loan_limit",
+        "closed_on_public_holidays",
+        "due_on_closed_day",
+        "weekly_hours",
+        "entries",
+    }
+    assert _reads(code, "guide") <= set(GuideRead.model_fields)
+    assert _reads(code, "day") <= set(DayHours.model_fields) and _reads(code, "day")
+    assert _reads(code, "span") <= set(Span.model_fields) and _reads(code, "span")
+    assert _reads(code, "entry") <= set(EntryRead.model_fields) and _reads(code, "entry")
+    # 시각은 HH:MM으로 채운다
+    assert "value.slice(0, 5)" in code
+    assert '"쉬는 날"' in code or "OFF_DAY" in code
+
+
+def test_guide_limits_match_schema():
+    """[web-ui] 도서관 안내 고치기 / 칸 상한: 연락처·제목·내용 길이와 하루 구간·항목 수가
+    서버 스키마의 상한과 같다."""
+    code = _code(GUIDE_JS)
+    assert _js_int(code, "TITLE_MAX") == _max_length(EntryIn.model_fields["title"]) == 50
+    assert _js_int(code, "BODY_MAX") == _max_length(EntryIn.model_fields["body"]) == 500
+    assert _js_int(code, "MAX_SPANS_PER_DAY") == MAX_SPANS_PER_DAY == 4
+    assert _js_int(code, "MAX_ENTRIES") == MAX_ENTRIES == 50
+    assert "maxlength: String(TITLE_MAX)" in code and "maxlength: String(BODY_MAX)" in code
+    assert ".parts.length >= MAX_SPANS_PER_DAY" in code
+    assert ".length >= MAX_ENTRIES" in code
+    html = ADMIN_INDEX.read_text(encoding="utf-8")
+    phone = _tag(html, "guide-phone")
+    assert f'maxlength="{_max_length(GuideUpdate.model_fields["contact_phone"])}"' in phone
+    assert 'maxlength="30"' in phone and "pattern=" in phone
+    # 연락처 안내 문구
+    block = _text_of(_block_of(html, "guide-form"))
+    assert "기관 대표 번호만 넣어 주세요. 이용자 화면과 AI 사서의 답에 그대로 나와요." in block
+
+
+def test_guide_body_keys():
+    """[web-ui] 도서관 안내 저장 / 보내는 필드: 키가 모두 GuideUpdate의 필드이고 hours와 entries를
+    늘 보낸다."""
+    code = _code(GUIDE_JS)
+    body = _function(code, "formBody")
+    top = set(re.findall(r"(?m)^      (\w+):", body))
+    assert top == set(GuideUpdate.model_fields), top ^ set(GuideUpdate.model_fields)
+    inner = [
+        {part.split(":")[0].strip() for part in obj.split(",") if part.strip()}
+        for obj in re.findall(r"\(\{([^{}]*)\}\)", body)
+    ]
+    assert set(SpanIn.model_fields) in inner and set(EntryIn.model_fields) in inner
+    # 비운 연락처·권수는 값 없음
+    assert body.count(": null") >= 2 or body.count("null,") >= 2
+    # 부분 본문을 만들지 않는다: 보내는 곳은 한 곳이고 만든 본문을 그대로 보낸다
+    assert code.count("api.updateGuide(") == 1
+    assert "api.updateGuide(body)" in _function(code, "save")
+    assert "delete body" not in code
+    assert "updateGuide" in _api_entries()
+
+
+def test_guide_checks_before_send():
+    """[web-ui] 도서관 안내 저장 / 화면이 막는 입력: 세 확인이 보내기 전에 있고 걸리면
+    보내지 않는다."""
+    code = _code(GUIDE_JS)
+    messages = {
+        "ORDER_ERROR": "여는 시각이 닫는 시각보다 앞이어야 해요.",
+        "OVERLAP_ERROR": "같은 요일의 운영 시간이 겹쳐요.",
+        "ENTRY_ERROR": "이용 안내의 제목과 내용을 채워 주세요.",
+    }
+    check = _function(code, "check")
+    for name, text in messages.items():
+        assert f'const {name} = "{text}";' in code, name
+        assert name in check, name
+    save = _function(code, "save")
+    assert save.index("check(body)") < save.index("api.updateGuide(body)")
+    assert "return;" in save[save.index("check(body)") : save.index("api.updateGuide(body)")]
+    # 저장 중 끄기, 성공 문구와 다시 채우기, 실패 문구
+    assert save.index("ui.submit.disabled = true;") < save.index("api.updateGuide(body)")
+    assert 'const SAVED = "저장했어요.";' in code
+    after = save[save.index("api.updateGuide(body)") :]
+    assert after.index("fill(") < after.index("SAVED")
+    assert "error.detail || GENERIC_ERROR" in code
+
+
+def test_guide_save_waits_for_load():
+    """[web-ui] 도서관 안내 저장 / 보내는 필드: 안내를 읽어 채우기 전에는 [저장]이 꺼져 있다
+    (빈 양식이 안내를 지우지 않게)."""
+    code = _code(GUIDE_JS)
+    load = _function(code, "load")
+    assert load.index("ui.submit.disabled = true;") < load.index("api.guide()")
+    assert load.index("fill(") < load.index("ui.submit.disabled = false;")
+    html = ADMIN_INDEX.read_text(encoding="utf-8")
+    assert re.search(r"\bdisabled\b", _tag(html, "guide-submit"))
+
+
+def test_guide_panel_has_form_then_closures():
+    """[web-ui] 휴관일 화면 / 안내 양식과 따로: [도서관 안내] 탭의 위 칸은 안내 양식, 아래 칸은
+    임시 휴관일이고 휴관일 칸은 안내 양식 밖의 다른 폼이다."""
+    html = ADMIN_INDEX.read_text(encoding="utf-8")
+    panel = _block_of(html, "panel-guide")
+    assert 'data-panel="guide"' in panel
+    form = _block_of(html, "guide-form")
+    assert panel.index(form) < panel.index('id="closure-form"')
+    assert 'id="closure-form"' not in form
+    main = _admin_code("main.js")
+    tabs = main[main.index("const tabs = {") :].split("\n};")[0]
+    guide = tabs[tabs.index("guide:") :]
+    assert "guideForm.show();" in guide and "closures.show();" in guide
+
+
+# 도서 분류
+
+
+def test_classify_buttons_in_two_tabs():
+    """[web-ui] 도서 분류 / 버튼이 있는 곳: [책 가져오기]와 [책 목록] 칸에 각각 [도서 분류]가 있고
+    다른 탭에는 없다."""
+    html = ADMIN_INDEX.read_text(encoding="utf-8")
+    assert len(re.findall(r">\s*도서 분류\s*</button>", html)) == 2
+    for panel in ("panel-imports", "panel-collection"):
+        block = _block_of(html, panel)
+        assert len(re.findall(r">\s*도서 분류\s*</button>", block)) == 1, panel
+        assert (
+            "서지 정보를 채운 뒤 눌러 주세요. 어린이 도서 같은 이용 대상을 다시 나누고, "
+            "직접 정한 것은 바뀌지 않아요." in _text_of(block)
+        ), panel
+    main = _admin_code("main.js")
+    loop = main[main.index('for (const where of ["imports", "collection"])') :].split("\n}")[0]
+    assert "attachClassify({" in loop and main.count("attachClassify({") == 1
+    assert "button: $(`classify-${where}`)," in loop
+
+
+def test_classify_calls_refresh_and_reads_updated():
+    """[web-ui] 도서 분류 / 부르는 경로와 읽는 값: POST /children/refresh를 부르고 updated만
+    읽는다."""
+    entry = _api_entries()["refreshChildren"]
+    assert _entry_calls(entry) == {("/children/refresh", "POST")}
+    code = _code(CLASSIFY_JS)
+    assert "api.refreshChildren()" in code
+    assert _reads(code, "refreshed") == {"updated"} <= set(RefreshResult.model_fields)
+    assert "의 분류가 바뀌었어요." in code and '"바뀐 책이 없어요."' in code
+    assert "confirm(" not in code
+    # 누르는 동안 끄고, 실패는 서버 문구 또는 일반 실패 문구
+    assert code.index("ui.button.disabled = true;") < code.index("api.refreshChildren()")
+    assert "ui.button.disabled = false;" in code
+    assert "error.detail || GENERIC_ERROR" in code
 
 
 # 화면의 시각 체계(polish-ui-look)
@@ -1953,7 +2141,7 @@ def test_today_rows_and_buttons():
     assert calls == {"approvalPending", "bookRequests", "overdueToday", "importList", "guide"}
     assert "location.hash = tab;" in code
     tabs = set(re.findall(r'tab: "(\w+)"', code)) | set(re.findall(r'go\("(\w+)"\)', code))
-    assert tabs == {"approvals", "requests", "overdue", "imports", "chat"}
+    assert tabs == {"approvals", "requests", "overdue", "imports", "chat", "guide"}
     assert _reads(code, "record") <= set(HoldingImportRead.model_fields)
     # 연체 409(양식 없음)는 경고 띠와 [AI 도우미]
     overdue = _function(code, "overdueRow")
@@ -1992,6 +2180,20 @@ def test_today_guide_fields():
     assert _reads(code, "day") <= set(DaySchedule.model_fields)
     assert _reads(code, "span") <= set(Span.model_fields)
     assert '"운영 시간을 등록하지 않았어요."' in code
+
+
+def test_today_edit_goes_to_guide():
+    """[web-ui] 관리자 화면의 [오늘] 운영 / 안내 수정으로 가기: 운영 칸의 [수정]이 [도서관 안내]
+    탭으로 간다."""
+    html = ADMIN_INDEX.read_text(encoding="utf-8")
+    tag = _tag(html, "today-guide")
+    assert _text_of(_block_of(html, "today-guide")) == "수정"
+    assert "btn" in _classes(tag)
+    card = html[html.index("<h3>오늘 운영</h3>") - 200 : html.index('id="today-hours"')]
+    assert 'id="today-guide"' in card
+    code = _code(TODAY_JS)
+    assert 'ui.edit.addEventListener("click", () => go("guide"));' in code
+    assert 'edit: $("today-guide"),' in _admin_code("main.js")
 
 
 def _admin_examples() -> dict[str, list[str]]:

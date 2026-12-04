@@ -36,7 +36,7 @@ function clock(value) {
   return value.slice(0, 5);
 }
 
-// ui: { date, list, hours, chat, mode(), enabledKinds(), onPendingCount(n), onUnauthorized() }
+// ui: { date, list, hours, edit, chat, mode(), enabledKinds(), onPendingCount(n), onUnauthorized() }
 export function createToday(ui) {
   let view = 0; // 들어올 때마다 늘어난다. 늦게 온 응답을 버린다.
 
@@ -182,6 +182,7 @@ export function createToday(ui) {
   }
 
   ui.chat.addEventListener("click", () => go("chat"));
+  ui.edit.addEventListener("click", () => go("guide"));
 
   return { show: load };
 }

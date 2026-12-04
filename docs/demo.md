@@ -39,7 +39,7 @@ ISBNS=$(docker compose -f deploy/docker-compose.yml exec -T app python -c "from 
 docker compose -f deploy/docker-compose.yml exec app python scripts/enrich_books.py --limit 300
 ```
 
-5. **어린이 구분 갱신**: `https://<도메인>/docs`에서 `demo-admin` 토큰으로 `POST /children/refresh`.
+5. **도서 분류**: `demo-admin`으로 관리자 화면에 로그인해 [책 가져오기] 칸 머리의 [도서 분류]를 누른다(어린이 도서 구분을 채운 서지에 맞춘다). "N권의 분류가 바뀌었어요."가 보이면 된다.
 
 6. **시드** (`.env`의 `SEED_ADMIN_PASSWORD`, `SEED_KIOSK_PASSWORD`가 채워져 있어야 한다. 바꿨으면 `up -d app`으로 다시 만든다)
 
@@ -59,7 +59,7 @@ docker compose -f deploy/docker-compose.yml exec app python scripts/embed_books.
 
 ## 영상 순서
 
-화면 크기는 도서관 PC 정도(예: 1280×800)로 둔다. 키오스크 토큰은 브라우저마다 하나라서, 데모 기관과 햇살의 이용자 화면은 크롬 프로필을 둘로 나눠 미리 로그인해 둔다. 관리자 화면은 같은 프로필의 새 탭에서 열 수 있다. 영상에 비밀번호 입력 장면과 `/docs`의 토큰이 보이지 않게 한다.
+화면 크기는 도서관 PC 정도(예: 1280×800)로 둔다. 키오스크 토큰은 브라우저마다 하나라서, 데모 기관과 햇살의 이용자 화면은 크롬 프로필을 둘로 나눠 미리 로그인해 둔다. 관리자 화면은 같은 프로필의 새 탭에서 열 수 있다. 영상에 비밀번호 입력 장면이 보이지 않게 한다.
 
 | # | 기관·화면 | 하는 것 | 보여야 할 것 |
 | --- | --- | --- | --- |

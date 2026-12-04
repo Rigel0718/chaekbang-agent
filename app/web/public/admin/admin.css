@@ -157,9 +157,37 @@ table.grid input { min-width: 140px; }
 .day.is-today { border: 2px solid var(--accent); font-weight: 700; }
 .day.is-closed { color: var(--wait); background: var(--wait-bg); }
 
+/* [오늘] 운영 칸의 머리: 제목과 [수정] */
+.card-head { display: flex; justify-content: space-between; align-items: center; gap: var(--s-2); margin-bottom: var(--s-3); }
+.today .card-head h3 { margin: 0; }
+
+/* [도서 분류]: [책 가져오기]·[책 목록] 칸 머리. 버튼, 설명, 결과 줄 */
+.classify { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); padding: var(--s-3) var(--s-4); margin-bottom: var(--s-4); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--card); }
+.classify p { margin: 0; }
+.classify .muted { flex: 1 1 320px; min-width: 0; font-size: var(--t-sm); }
+.classify-result:empty { display: none; }
+.classify-result, .classify .alert { flex-basis: 100%; }
+
+/* [도서관 안내]: 기본 정보, 요일 줄(구간 0~4개와 [시간 추가]), 이용 안내 항목 줄, [저장] */
+.guide-form .entry-form { margin-top: 0; }
+.guide-form input, .guide-form select, .guide-form textarea { min-height: var(--h-btn); font: inherit; line-height: 1.25; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--card); color: var(--ink); min-width: 0; }
+.guide-days, .guide-entries { display: grid; gap: var(--s-2); }
+.guide-entries:not(:empty) { margin-bottom: var(--s-3); }
+.guide-day { display: flex; align-items: flex-start; flex-wrap: wrap; gap: var(--s-2) var(--s-3); padding: var(--s-2) var(--s-4); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--card); }
+.guide-day-name { flex: 0 0 4em; font-weight: 600; line-height: var(--h-btn); }
+.guide-spans { flex: 1 1 280px; display: grid; gap: var(--s-2); min-width: 0; }
+.guide-span { display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; }
+.guide-span input { width: 8.5em; }
+.guide-off { margin: 0; line-height: var(--h-btn); }
+.guide-entry { display: grid; grid-template-columns: 10em minmax(0, 1fr) auto; gap: var(--s-2); padding: var(--s-3) var(--s-4); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--card); }
+.guide-entry textarea { grid-column: 1 / -1; resize: vertical; }
+.guide-actions { align-items: center; margin-top: var(--s-4); }
+
 @media (max-width: 720px) {
   .admin-main { padding: 12px; }
   .today { grid-template-columns: 1fr; }
+  .guide-entry { grid-template-columns: minmax(0, 1fr) auto; }
+  .guide-entry select { grid-column: 1 / -1; }
   table.items thead { display: none; }
   table.items tr { display: block; border: 1px solid var(--line); border-radius: var(--r-sm); margin: 6px 0; padding: 4px 8px; }
   table.items td { display: flex; gap: 8px; border: 0; padding: 2px 0; }

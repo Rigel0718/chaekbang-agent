@@ -579,5 +579,6 @@ async def test_refresh_twice(
 
 
 async def test_refresh_rejects_kiosk(kiosk_client: AsyncClient) -> None:
-    """[features/children] 어린이 구분 갱신 / 키오스크 계정 거부"""
+    """[features/children] 어린이 구분 갱신 / 키오스크 계정 거부.
+    [web-ui] 도서 분류 / 키오스크 계정: 키오스크 계정이 부르면 403이다."""
     assert (await kiosk_client.post("/children/refresh")).status_code == 403

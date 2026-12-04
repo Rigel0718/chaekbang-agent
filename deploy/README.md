@@ -88,7 +88,7 @@ docker compose -f deploy/docker-compose.yml exec app python scripts/create_libra
 - `--loan-mode`: `external`(기존 대출 프로그램에서 대출) / `internal`(이 서비스에서 대출). 기본 대출 기간은 14일이고 `--loan-days`로 바꾼다.
 - 계정은 `<접두어>-admin`(관리자), `<접두어>-kiosk`(도서관 PC)다. 비밀번호는 계정마다 두 번 입력한다.
 - 출력의 `id`를 적어 둔다(7번에서 쓴다).
-- 운영 시간은 처음 값(화–토 10:00–18:00, 공휴일 휴관)이다. 고치거나 대표 연락처를 넣으려면 `https://<도메인>/docs`에서 `POST /auth/login`으로 관리자 토큰을 받아 **Authorize**에 넣고 `PUT /library/guide`를 부른다(전체를 바꾼다).
+- 운영 시간은 처음 값(화–토 10:00–18:00, 공휴일 휴관)이다. 고치거나 대표 연락처·이용 안내를 넣으려면 `<접두어>-admin`으로 관리자 화면에 로그인해 [도서관 안내] 탭에서 고치고 [저장]한다(양식 전체가 저장된다).
 - 도서관 PC의 크롬에서는 "비밀번호 저장 제안"을 꺼 둔다.
 
 ## 7. 장서 넣기
@@ -110,7 +110,7 @@ docker compose -f deploy/docker-compose.yml exec app python scripts/enrich_books
 
 - `--limit`은 이번에 처리할 ISBN 수다(기본 100). 중간에 멈추면 다시 실행하면 이어서 한다. 못 찾은 책까지 다시 조회하려면 `--retry-failed`.
 
-3. **어린이 구분 갱신**: `/docs`에서 그 기관 관리자 토큰으로 `POST /children/refresh`를 부른다.
+3. **도서 분류**: 그 기관 관리자로 로그인해 [책 가져오기] 칸 머리의 [도서 분류]를 누른다(채운 서지로 어린이 도서 구분을 다시 맞춘다. 직접 정한 구분은 바뀌지 않는다).
 4. **임베딩**: 벡터가 없는 책만 만든다. CPU에서 한 권에 약 1.5초다. 새 책을 넣거나 등록할 때마다 채움 뒤에 다시 돌린다.
 
 ```bash

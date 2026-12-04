@@ -351,7 +351,7 @@ def test_tabs_and_login_title() -> None:
         "책 가져오기",
         "책 목록",
         "회원",
-        "휴관일",
+        "도서관 안내",
     ]
     login = _screen_files()["login/index.html"]
     assert "<title>직원 로그인</title>" in login and "<h1>직원 로그인</h1>" in login
@@ -362,6 +362,8 @@ def test_changed_buttons() -> None:
     buttons = _buttons()
     assert not buttons & {"더하기", "반려하기", "고치기", "사서에게 물어보기"}
     assert {"등록", "보내기", "수정", "처리 완료", "AI 사서에게 묻기"} <= buttons
+    # add-admin-guide-ui: 도서관 안내와 도서 분류의 버튼
+    assert {"저장", "시간 추가", "항목 추가", "도서 분류", "삭제"} <= buttons
 
 
 def test_librarian_buttons_kept() -> None:

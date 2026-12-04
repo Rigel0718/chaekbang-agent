@@ -23,7 +23,7 @@
     <button type="button" class="tab" data-tab="imports" id="tab-imports" hidden>책 가져오기</button>
     <button type="button" class="tab" data-tab="collection" id="tab-collection" hidden>책 목록</button>
     <button type="button" class="tab" data-tab="members" id="tab-members">회원</button>
-    <button type="button" class="tab" data-tab="closures" id="tab-closures">휴관일</button>
+    <button type="button" class="tab" data-tab="guide" id="tab-guide">도서관 안내</button>
   </nav>
 
   <main class="admin-main">
@@ -36,7 +36,10 @@
         </section>
         <div class="today-side">
           <section class="today-card">
-            <h3>오늘 운영</h3>
+            <div class="card-head">
+              <h3>오늘 운영</h3>
+              <button type="button" id="today-guide" class="btn btn-quiet">수정</button>
+            </div>
             <div id="today-hours"></div>
           </section>
           <section class="today-card">
@@ -86,6 +89,12 @@
     </section>
 
     <section id="panel-imports" class="panel" data-panel="imports" hidden>
+      <div class="classify">
+        <button type="button" id="classify-imports" class="btn">도서 분류</button>
+        <p class="muted">서지 정보를 채운 뒤 눌러 주세요. 어린이 도서 같은 이용 대상을 다시 나누고, 직접 정한 것은 바뀌지 않아요.</p>
+        <p id="classify-imports-result" class="classify-result" role="status"></p>
+        <p id="classify-imports-error" class="alert alert-error" role="alert"></p>
+      </div>
       <h2>책 목록 파일 올리기</h2>
       <form id="import-form" class="pick">
         <input id="import-file" class="visually-hidden" type="file" accept=".xlsx,.xls,.csv,.txt" aria-label="책 목록 파일(xlsx, CSV)">
@@ -104,6 +113,12 @@
     </section>
 
     <section id="panel-collection" class="panel" data-panel="collection" hidden>
+      <div class="classify">
+        <button type="button" id="classify-collection" class="btn">도서 분류</button>
+        <p class="muted">서지 정보를 채운 뒤 눌러 주세요. 어린이 도서 같은 이용 대상을 다시 나누고, 직접 정한 것은 바뀌지 않아요.</p>
+        <p id="classify-collection-result" class="classify-result" role="status"></p>
+        <p id="classify-collection-error" class="alert alert-error" role="alert"></p>
+      </div>
       <div class="toolbar">
         <form id="collection-form" class="search-form" autocomplete="off">
           <input id="collection-q" type="text" maxlength="100" placeholder="도서명·저자·등록번호" aria-label="도서명, 저자, 등록번호" autocomplete="off">
@@ -161,7 +176,37 @@
       <button type="button" id="member-more" class="btn" hidden>더 보기</button>
     </section>
 
-    <section id="panel-closures" class="panel" data-panel="closures" hidden>
+    <section id="panel-guide" class="panel" data-panel="guide" hidden>
+      <form id="guide-form" class="guide-form" autocomplete="off">
+        <h2>기본 정보</h2>
+        <div class="entry-form">
+          <label>대표 연락처 <input id="guide-phone" type="tel" maxlength="30" pattern="[0-9+\(\)\- ]+" placeholder="예: 02-123-4567" autocomplete="off"></label>
+          <label>빌릴 수 있는 권수 <input id="guide-loan-limit" type="number" min="1" step="1" inputmode="numeric" autocomplete="off"></label>
+          <p class="entry-wide muted">기관 대표 번호만 넣어 주세요. 이용자 화면과 AI 사서의 답에 그대로 나와요.</p>
+          <label>공휴일
+            <select id="guide-holidays">
+              <option value="true">쉬어요</option>
+              <option value="false">열어요</option>
+            </select>
+          </label>
+          <label>반납일이 휴관일일 때
+            <select id="guide-due">
+              <option value="next_open_day">다음 개관일로</option>
+              <option value="keep">그대로</option>
+            </select>
+          </label>
+        </div>
+        <h2>운영 시간</h2>
+        <div id="guide-hours" class="guide-days"></div>
+        <h2>이용 안내</h2>
+        <div id="guide-entries" class="guide-entries"></div>
+        <button type="button" id="guide-entry-add" class="btn" disabled>항목 추가</button>
+        <p id="guide-error" class="alert alert-error" role="alert"></p>
+        <div class="detail-actions guide-actions">
+          <button type="submit" id="guide-submit" class="primary" disabled>저장</button>
+          <span id="guide-saved" class="muted" role="status"></span>
+        </div>
+      </form>
       <h2>임시 휴관일</h2>
       <form id="closure-form" class="search-form" autocomplete="off">
         <input id="closure-date" type="date" aria-label="휴관 날짜" required autocomplete="off">
