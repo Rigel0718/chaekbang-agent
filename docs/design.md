@@ -192,13 +192,12 @@ v1(`add-librarian-agent`)에는 `search_collection`, `get_book_detail`과 어린
 | register_books | ISBN 목록이나 바코드로 장서 등록 (자체 대출 기관, 가져오기로 빠진 책) | 애매한 건만 |
 | search_collection | 소장 도서 검색(AI 사서와 같은 tool), 큐레이션 후보 찾기 | ✗ |
 | draft_curation | 주제 큐레이션 초안을 승인 대기로 올림 → 승인하면 게시(`add-approval-flow`) | ✓ |
-| draft_overdue_notice | 연체 안내문 **틀**(자리표시 `{이름}` `{서명}` `{반납예정일}` `{연체일수}` `{도서관}`가 든 문장 하나)을 승인 대기로 올림. 회원별 문안은 승인한 틀로 코드가 채운다(자체 대출 기관, `add-overdue-notice`) | ✓ |
 | list_purchase_candidates | 구매 후보: 희망도서(ISBN별 신청 건수, 회원 값 없음), 인기(자체 대출은 기간 대출 수, 외부 대출은 가져온 파일의 대출 중 상태), 분야별 권수·권당 대출. 가격 없음 (`add-purchase-request`) | ✗ |
 | draft_purchase_request | 구매 후보에 있는 ISBN으로 보충 구매 요청서 초안을 승인 대기로 올림. 서명·근거 종류는 코드가 채우고 금액은 LLM이 보지 않는다 (`add-purchase-request`) | ✓ |
 
 **승인 흐름**: 초안(draft) → 승인 대기(pending_approval) → 승인(approved) → 게시·확정(published / confirmed), 게시본을 내리면 archived. 상태는 초안 테이블마다의 `status` 칸에 저장하고 전이 규칙은 공통 코드 한 곳(`app/library/approval.py`)에 둔다. 에이전트 실행은 초안을 승인 대기로 올리면 끝나고, 승인과 그 뒤 실행(게시·확정)은 관리자의 요청에서 결정적인 코드가 한다. 상태가 DB에만 있어 서버가 재시작돼도 승인이 이어진다(`add-approval-flow`).
 
-**연체 안내는 틀에만 승인을 받는다**(`add-overdue-notice`): 회원에게 나갈 LLM 문장(틀)만 `draft → pending_approval → confirmed`를 거치고, 그 틀로 만드는 연체 안내 목록(`GET /overdue-notices/today`)은 지금의 연체 대출과 회원 값을 코드가 채워 요청할 때마다 계산한다(저장하지 않음, 승인 없음). 매번 승인하면 담당자가 쓰지 않기 때문이다. LLM은 회원 값을 보지 않고 틀 저장 때 개인정보 형태는 거부한다. 실제 발송은 하지 않는다.
+**연체 안내 양식은 승인 없이 쓴다**(`simplify-overdue-notice-template`, 처음은 `add-overdue-notice`의 틀 승인): 기관마다 코드의 기본 양식(자리표시 `{이름}` `{서명}` `{반납예정일}` `{연체일수}` `{도서관}`가 든 문장 하나)을 쓰고, 관리자가 [도서관 안내]의 연체 안내 양식 칸에서 바로 고치거나 기본 양식으로 되돌린다(`GET`·`PUT`·`DELETE /overdue-notice-template`). 연체 안내 목록(`GET /overdue-notices/today`)은 지금의 연체 대출과 회원 값을 그 양식에 코드가 채워 요청할 때마다 계산한다(저장하지 않음). 문장을 바꿀 일이 드물고 발송을 하지 않아 승인이 짐만 되기 때문이다. 양식 저장 때 자리표시 규칙과 개인정보 형태를 검사해 거부한다. 운영 에이전트는 양식을 만들지 않고 "연체 안내문 만들어 줘"에 [도서관 안내]를 알린다. 실제 발송은 하지 않는다.
 
 **정해진 분석 tool** (`add-admin-agent`): LLM은 분석 종류·기간(프리셋이나 월 숫자)·축(enum)만 고르고, 숫자는 service가 결정적으로 계산한다. 분야는 공식 서지 KDC → 기관 도서 KDC → 청구기호 순서로 코드가 정한다. 어린이·일반 축은 어린이 기능이 등록한다. 결과에 회원·기증자가 없고, 정해진 분석으로 답할 수 없는 질문은 종류(`unsupported`)만 실행 기록에 남긴다. 외부 대출 기관에는 대출 행이 없어 대출 tool을 뺀다.
 
@@ -216,7 +215,7 @@ v1(`add-librarian-agent`)에는 `search_collection`, `get_book_detail`과 어린
 
 | 테이블 | 내용 | 단계 |
 | --- | --- | --- |
-| libraries | 기관 (이름, 유형: small_library / bookstore, 운영 방식 loan_mode: external / internal, 기본 대출 기간) | MVP |
+| libraries | 기관 (이름, 유형: small_library / bookstore, 운영 방식 loan_mode: external / internal, 기본 대출 기간, 연체 안내 양식 `overdue_notice_body`(300자, 비면 기본 양식. `GET /library`에는 없음)) | MVP |
 | library_guides, library_opening_hours, library_closures, library_guide_entries | 도서관 안내: 대표 연락처·대출 권수·공휴일 휴관·반납일 규칙, 요일별 운영 시간, 임시 휴관일, 자유 항목(시설 위치·이용 규칙·알림) | MVP |
 | staff_users | 관리자 계정, 역할 (admin / kiosk) | MVP |
 | members | 이용자 회원번호, 이름, 선택 전화번호(연체 안내 연락·회원 로그인용, 기관 안에서 유일, 관리자 API에서만) | MVP |
@@ -230,7 +229,6 @@ v1(`add-librarian-agent`)에는 `search_collection`, `get_book_detail`과 어린
 | holding_imports | 장서 가져오기 기록: 파일, 열 매핑, 결과 건수, 확인 요청 행 | MVP |
 | loans | 대출: 사본, 회원, 대출일, 반납 예정일, 반납일 (자체 대출 기관) | MVP |
 | curations, curation_items | 큐레이션과 포함 도서(이유 한 줄), 승인 상태 칸 | MVP |
-| overdue_notice_templates | 연체 안내문 틀(문장 하나), 승인 상태 칸. 쓰는 틀은 가장 늦게 확정된 것. 회원 값·채운 문안은 저장하지 않는다 | MVP |
 | book_requests | 희망도서 신청: 서명, 저자·ISBN(선택), 회원(삭제하면 연결만 끊음), 상태 `requested`/`closed`. 신청은 키오스크, 목록·닫기는 관리자 | MVP |
 | purchase_requests, purchase_request_items | 보충 구매 요청서(제목, 납품처 이름, 메모, 승인 상태 칸, 확정 때 기록하는 총액·조회 시각·가격 출처)와 항목(ISBN, 서명, 저자, 권수, 근거 종류·한 줄, 확정 때 기록하는 단가·금액). 희망도서는 `book_requests.purchase_request_id`로 확정한 요청서를 가리킨다 | MVP |
 | book_embeddings | 기관 도서 벡터 (pgvector, 1024차원). 공식 서지에 연결되지 않은 책(ISBN 없음, 못 찾음)만 둔다. 연결된 책은 공식 서지 벡터를 쓴다. 기관 도서·모델 이름·텍스트 버전·종류마다 벡터 하나와 임베딩 텍스트의 해시를 두고, 텍스트 원문은 저장하지 않는다(두 층 모두). 추천 가능한 책만 운영자가 `scripts/embed_books.py`로 적재한다. 조회는 두 층을 한 순위로 합친다 | MVP |

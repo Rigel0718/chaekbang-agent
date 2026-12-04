@@ -34,13 +34,22 @@ class StaffRole(StrEnum):
 
 class Library(TimestampMixin, Base):
     __tablename__ = "libraries"
-    __table_args__ = (CheckConstraint("default_loan_days >= 1", name="default_loan_days_positive"),)
+    __table_args__ = (
+        CheckConstraint("default_loan_days >= 1", name="default_loan_days_positive"),
+        CheckConstraint(
+            "overdue_notice_body IS NULL OR length(overdue_notice_body) BETWEEN 1 AND 300",
+            name="overdue_notice_body_length",
+        ),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(200), unique=True)
     type: Mapped[LibraryType] = mapped_column(str_enum(LibraryType, "library_type"))
     loan_mode: Mapped[LoanMode] = mapped_column(str_enum(LoanMode, "loan_mode"))
     default_loan_days: Mapped[int] = mapped_column(Integer, server_default="14")
+    # 연체 안내 양식(자리표시가 든 문장 하나). 비면 코드의 기본 양식을 쓴다. 관리자 양식 API만
+    # 읽고 쓰며 `GET /library` 응답에는 넣지 않는다(키오스크도 읽음).
+    overdue_notice_body: Mapped[str | None] = mapped_column(String(300))
 
 
 class StaffUser(TimestampMixin, Base):

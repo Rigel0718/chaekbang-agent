@@ -73,7 +73,6 @@
       </div>
       <p id="approvals-note" class="alert alert-error" role="alert"></p>
       <section class="group" data-kind="curations"><h2>큐레이션</h2><ul class="list" id="list-curations"></ul></section>
-      <section class="group" data-kind="templates" id="group-templates" hidden><h2>연체 안내 양식</h2><ul class="list" id="list-templates"></ul></section>
       <section class="group" data-kind="purchases"><h2>구매 요청서</h2><ul class="list" id="list-purchases"></ul></section>
     </section>
 
@@ -236,6 +235,19 @@
       </form>
       <p id="closure-error" class="alert alert-error" role="alert"></p>
       <div id="closure-table" class="table-wrap"></div>
+      <section id="overdue-template" class="overdue-template" hidden>
+        <h2>연체 안내 양식 <span id="overdue-template-default" class="status-badge" hidden>기본 양식 사용 중</span></h2>
+        <form id="overdue-template-form" autocomplete="off">
+          <textarea id="overdue-template-body" maxlength="300" rows="4" aria-label="연체 안내 양식" autocomplete="off"></textarea>
+          <p class="muted">쓸 수 있는 자리표시: {이름} {서명} {반납예정일} {연체일수} {도서관}. {서명}과 {반납예정일}은 꼭 넣어 주세요. <span id="overdue-template-count"></span></p>
+          <p id="overdue-template-error" class="alert alert-error" role="alert"></p>
+          <div class="detail-actions guide-actions">
+            <button type="button" id="overdue-template-reset" class="btn" disabled>기본 양식으로</button>
+            <button type="submit" id="overdue-template-submit" class="primary" disabled>저장</button>
+            <span id="overdue-template-saved" class="muted" role="status"></span>
+          </div>
+        </form>
+      </section>
     </section>
   </main>
   <script type="module" src="./main.js"></script>

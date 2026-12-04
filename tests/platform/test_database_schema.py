@@ -3,7 +3,7 @@
 import asyncio
 import unicodedata
 import uuid
-from datetime import date, time
+from datetime import UTC, date, datetime, time
 
 import pytest
 from alembic import command
@@ -50,7 +50,6 @@ ALL_TABLES = {
     "recommendation_events",
     "curations",
     "curation_items",
-    "overdue_notice_templates",
     "book_requests",
     "purchase_requests",
     "purchase_request_items",
@@ -75,7 +74,7 @@ async def test_upgrade_creates_all_tables(engine: AsyncEngine) -> None:
     conftest의 migrated_db가 base로 내린 뒤 head까지 올린 DB다.
     """
     assert await _table_names(engine) == ALL_TABLES
-    assert len(ALL_TABLES) == 30
+    assert len(ALL_TABLES) == 29
     async with engine.connect() as conn:
         extensions = set(await conn.scalars(text("select extname from pg_extension")))
         functions = set(await conn.scalars(text("select proname from pg_proc")))
@@ -91,7 +90,7 @@ async def test_korean_collation_present(engine: AsyncEngine) -> None:
     """
     async with engine.connect() as conn:
         await conn.run_sync(lambda c: require_collation(c, KOREAN_COLLATION))
-    assert len(await _table_names(engine)) == 30
+    assert len(await _table_names(engine)) == 29
 
 
 async def test_korean_collation_missing(engine: AsyncEngine) -> None:
@@ -279,21 +278,121 @@ async def test_member_session_rejects_member_of_other_library(
 
 async def test_overdue_notice_template_rules(session: AsyncSession, library_a: Tenant) -> None:
     """[platform/database-schema] 마이그레이션으로 스키마 생성 / 안내문 틀의 저장 계층 규칙"""
-    await assert_rejected(
-        session,
-        "overdue_notice_templates",
-        library_id=library_a.id,
-        body="",
-        match="body_not_empty",
+    sql = "UPDATE libraries SET overdue_notice_body = :body WHERE id = :id"
+    await assert_sql_rejected(
+        session, sql, match="overdue_notice_body_length", body="", id=library_a.id
     )
-    await assert_rejected(
+    await assert_sql_rejected(
         session,
-        "overdue_notice_templates",
-        library_id=library_a.id,
-        body="{서명} {반납예정일}",
-        status="rejected",
-        match="approval_status",
+        sql,
+        error=DBAPIError,
+        body="{서명} {반납예정일}" + "가" * 290,
+        id=library_a.id,
     )
+    await session.execute(text(sql), {"body": None, "id": library_a.id})
+    await session.execute(text(sql), {"body": "{서명} {반납예정일}", "id": library_a.id})
+
+
+async def _insert_library(conn, name: str) -> int:
+    return await conn.scalar(
+        text(
+            "INSERT INTO libraries (name, type, loan_mode, default_loan_days) "
+            "VALUES (:name, 'small_library', 'internal', 14) RETURNING id"
+        ),
+        {"name": name},
+    )
+
+
+async def _insert_template(
+    conn, library_id: int, body: str, status: str, executed: datetime | None
+) -> None:
+    await conn.execute(
+        text(
+            "INSERT INTO overdue_notice_templates (library_id, body, status, executed_at) "
+            "VALUES (:library, :body, :status, :executed)"
+        ),
+        {"library": library_id, "body": body, "status": status, "executed": executed},
+    )
+
+
+async def test_overdue_templates_move_to_library_column(
+    engine: AsyncEngine, migrated_db: str
+) -> None:
+    """[platform/database-schema] 마이그레이션으로 스키마 생성 / 확정 틀을 양식으로 옮김"""
+    config = alembic_config(migrated_db)
+    await asyncio.to_thread(command.downgrade, config, "-1")
+    try:
+        async with engine.begin() as conn:
+            library_a = await _insert_library(conn, "틀 옮기기 가 도서관")
+            library_b = await _insert_library(conn, "틀 옮기기 나 도서관")
+            await _insert_template(
+                conn,
+                library_a,
+                "먼저 {서명} {반납예정일}",
+                "confirmed",
+                datetime(2026, 11, 1, tzinfo=UTC),
+            )
+            await _insert_template(
+                conn,
+                library_a,
+                "나중 {서명} {반납예정일}",
+                "confirmed",
+                datetime(2026, 11, 10, tzinfo=UTC),
+            )
+            await _insert_template(
+                conn, library_a, "대기 {서명} {반납예정일}", "pending_approval", None
+            )
+            await _insert_template(conn, library_b, "초안 {서명} {반납예정일}", "draft", None)
+    finally:
+        await asyncio.to_thread(command.upgrade, config, "head")
+
+    async with engine.begin() as conn:
+        rows = await conn.execute(
+            text("SELECT id, overdue_notice_body FROM libraries WHERE id IN (:a, :b)"),
+            {"a": library_a, "b": library_b},
+        )
+        bodies = {row.id: row.overdue_notice_body for row in rows}
+        await conn.execute(
+            text("DELETE FROM libraries WHERE id IN (:a, :b)"), {"a": library_a, "b": library_b}
+        )
+    assert bodies == {library_a: "나중 {서명} {반납예정일}", library_b: None}
+    assert "overdue_notice_templates" not in await _table_names(engine)
+
+
+async def test_overdue_template_migration_downgrade(engine: AsyncEngine, migrated_db: str) -> None:
+    """[platform/database-schema] 마이그레이션으로 스키마 생성 / 양식 마이그레이션 되돌리기"""
+    config = alembic_config(migrated_db)
+    async with engine.begin() as conn:
+        library_id = await _insert_library(conn, "양식 되돌리기 도서관")
+        await conn.execute(
+            text("UPDATE libraries SET overdue_notice_body = :body WHERE id = :id"),
+            {"body": "고친 {서명} {반납예정일}", "id": library_id},
+        )
+    await asyncio.to_thread(command.downgrade, config, "-1")
+    try:
+        async with engine.begin() as conn:
+            rows = (
+                await conn.execute(
+                    text(
+                        "SELECT body, status, executed_at IS NOT NULL AS executed "
+                        "FROM overdue_notice_templates WHERE library_id = :id"
+                    ),
+                    {"id": library_id},
+                )
+            ).all()
+            columns = await conn.run_sync(
+                lambda c: {col["name"] for col in inspect(c).get_columns("libraries")}
+            )
+            await conn.execute(
+                text("DELETE FROM overdue_notice_templates WHERE library_id = :id"),
+                {"id": library_id},
+            )
+    finally:
+        await asyncio.to_thread(command.upgrade, config, "head")
+        async with engine.begin() as conn:
+            await conn.execute(text("DELETE FROM libraries WHERE id = :id"), {"id": library_id})
+    assert [tuple(r) for r in rows] == [("고친 {서명} {반납예정일}", "confirmed", True)]
+    assert "overdue_notice_body" not in columns
 
 
 async def test_book_request_rules(session: AsyncSession, library_a: Tenant) -> None:

@@ -9,6 +9,7 @@ import { createGuide } from "./guide.js";
 import { createImports } from "./imports.js";
 import { createMembers } from "./members.js";
 import { createOverdue } from "./overdue.js";
+import { createOverdueTemplate } from "./overdue-template.js";
 import { createRequests } from "./requests.js";
 import { createToday } from "./today.js";
 
@@ -37,7 +38,7 @@ async function loadLibrary() {
     if (mode === "internal") {
       overdueEnabled = true;
       $("tab-overdue").hidden = false;
-      $("group-templates").hidden = false;
+      $("overdue-template").hidden = false;
     }
     if (mode === "internal" || mode === "external") {
       collectionEnabled = true;
@@ -51,7 +52,7 @@ async function loadLibrary() {
 
 // 승인 목록 묶음과 승인 대기 수를 세는 종류. 연체 안내 양식은 자체 대출 기관만 쓴다.
 function enabledKinds() {
-  return overdueEnabled ? ["curations", "templates", "purchases"] : ["curations", "purchases"];
+  return ["curations", "purchases"];
 }
 
 // [승인 목록] 탭 배지. [오늘]이 센 수도 여기로 온다.
@@ -101,6 +102,17 @@ const closures = createClosures({
   submit: $("closure-submit"),
   error: $("closure-error"),
   table: $("closure-table"),
+  onUnauthorized,
+});
+const overdueTemplate = createOverdueTemplate({
+  form: $("overdue-template-form"),
+  body: $("overdue-template-body"),
+  count: $("overdue-template-count"),
+  badge: $("overdue-template-default"),
+  reset: $("overdue-template-reset"),
+  submit: $("overdue-template-submit"),
+  error: $("overdue-template-error"),
+  saved: $("overdue-template-saved"),
   onUnauthorized,
 });
 // [도서 분류]: [도서 목록] 칸 머리 한 곳
@@ -154,9 +166,6 @@ const tabs = {
   overdue: createOverdue({
     summary: $("overdue-summary"),
     list: $("list-overdue"),
-    onOpenChat: () => {
-      location.hash = "chat";
-    },
     onUnauthorized,
   }),
   collection: createCollection({
@@ -227,11 +236,13 @@ const tabs = {
     mode: () => libraryMode,
     onUnauthorized,
   }),
-  // [도서관 안내]: 위 칸 안내 양식, 아래 칸 임시 휴관일. 두 칸은 따로 저장한다.
+  // [도서관 안내]: 위 칸 안내 양식, 그 아래 임시 휴관일, 맨 아래 연체 안내 양식(자체 대출만).
+  // 칸마다 따로 저장한다.
   guide: {
     show() {
       guideForm.show();
       closures.show();
+      if (overdueEnabled) overdueTemplate.show();
     },
   },
 };

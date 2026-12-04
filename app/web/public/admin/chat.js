@@ -25,7 +25,7 @@ export const EXAMPLE_QUESTIONS = {
   ],
 };
 // 초안 결과의 종류 → 승인 목록의 묶음
-const DRAFT_KINDS = { curation: "curations", template: "templates", purchase: "purchases" };
+const DRAFT_KINDS = { curation: "curations", purchase: "purchases" };
 
 function isNumberColumn(rows, index) {
   return rows.some((row) => typeof row[index] === "number") && rows.every((row) => row[index] === null || typeof row[index] === "number");

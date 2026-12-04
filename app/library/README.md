@@ -13,7 +13,8 @@
 - 도서관 안내: 대표 연락처, 운영 시간, 휴관일, 이용 규칙, 자유 항목, 개관 여부와 반납 예정일 계산
 - AI 사서: 후보 검색, 조회 tool, 프로필, 대화 세션, 개인정보 가리기, 추천 카드와 노출 기록
 - 운영 에이전트: 장서·대출 분석(정해진 분석 tool), 프로필, 관리자 대화
-- 승인 흐름: 확정 작업의 공통 상태·전이, 큐레이션(초안 → 승인 → 게시), 연체 안내(틀 승인 → 확정, 목록은 계산), 구매 요청서(초안 → 승인 → 확정, 정가는 승인 때 기록)
+- 승인 흐름: 확정 작업의 공통 상태·전이, 큐레이션(초안 → 승인 → 게시), 구매 요청서(초안 → 승인 → 확정, 정가는 승인 때 기록)
+- 연체 안내: 승인 없는 양식(기관의 칸, 비면 기본 양식)과 그 양식으로 계산하는 목록
 
 ## 구성
 
@@ -21,7 +22,7 @@
 | --- | --- |
 | `api/` | 라우터. 로직을 넣지 않는다 |
 | `services/` | 비즈니스 로직. REST API와 이후 에이전트 tool이 함께 쓴다 |
-| `models/` | `library`(기관·직원·세션), `catalog`(기관 도서·사본·가져오기), `circulation`(회원·회원 세션·대출), `book_request`(희망도서 신청), `guide`(안내), `curation`(큐레이션), `overdue_notice`(연체 안내문 틀), `purchase_request`(구매 요청서와 항목) |
+| `models/` | `library`(기관·직원·세션, 연체 안내 양식 칸), `catalog`(기관 도서·사본·가져오기), `circulation`(회원·회원 세션·대출), `book_request`(희망도서 신청), `guide`(안내), `curation`(큐레이션), `purchase_request`(구매 요청서와 항목) |
 | `schemas/` | Pydantic 스키마 |
 | `importing/` | 파일 읽기, 머리글 인식, 정규화. DB와 HTTP를 모른다 |
 | `deps.py` | 현재 직원·기관, 역할, 현재 회원(`current_member`, 회원 세션) |
@@ -54,8 +55,8 @@
 | `admin_agent.py` | 운영 에이전트: 답 구조(`message`, `unsupported`), 프롬프트, 운영 방식별 프로필(`build_admin_profiles`), `AdminExtension` |
 | `services/admin_chat.py`, `api/admin_agent.py` | 관리자 대화 `POST /admin-agent/messages`, `DELETE /admin-agent/sessions/{id}`(키오스크 403) |
 | `approval.py` | 공통 승인 틀: 상태 `ApprovalStatus`, 종류별 전이 표 `TransitionTable`(`PUBLISHING`·`CONFIRMING`), 조건부 갱신 `transition`, 실행 상태 `mark_executed`, 승인 칸 `ApprovalMixin` |
-| `overdue_tools.py` | 운영 에이전트의 연체 tool: `list_overdue_loans`(회원 값 없는 결과 `OverdueLoanList`), `draft_overdue_notice`(틀을 승인 대기로, 입력 기록 없음). 자체 대출 기관 프로필에만 |
-| `services/overdue_notices.py`, `api/overdue_notices.py`, `overdue_template.py` | 연체 안내: 틀 관리 `/overdue-notice-templates`, 오늘의 목록 `GET /overdue-notices/today`(모두 관리자), 자리표시 검사·채우기(순수 함수) |
+| `overdue_tools.py` | 운영 에이전트의 연체 tool: `list_overdue_loans`(회원 값 없는 결과 `OverdueLoanList`). 자체 대출 기관 프로필에만. 양식 tool은 없다 |
+| `services/overdue_notices.py`, `api/overdue_notices.py`, `overdue_template.py` | 연체 안내: 양식 `GET`·`PUT`·`DELETE /overdue-notice-template`, 오늘의 목록 `GET /overdue-notices/today`(모두 관리자), 기본 양식 `DEFAULT_BODY`·자리표시 검사·채우기(순수 함수) |
 | `services/basket.py`, `api/basket.py`, `schemas/basket.py` | 담은 책: `GET /basket`(지금 상태의 책 값 + 담은 시각), `PUT`·`DELETE /basket/{id}`, `DELETE /basket`(모두 회원 세션). 1분 정리 작업(`purge_forever`)이 만료한 줄을 지운다 |
 | `services/book_requests.py`, `api/book_requests.py`, `schemas/book_request.py` | 희망도서: 신청 `POST /book-requests`(키오스크·관리자), 목록·닫기 `GET`·`PATCH /book-requests`(관리자). 이용자 화면이 REST로 바로 부른다(AI 사서 tool 아님) |
 | `services/purchase_requests.py`, `api/purchase_requests.py`, `schemas/purchase_request.py` | 구매 요청서: 관리 `/purchase-requests`(모두 관리자). 금액 계산 `price_items`, 상세의 추정 금액 `request_detail`, 승인·확정 `approve_request`. 정가 조회기는 `get_list_prices`(`app/central/list_prices.py`) |
@@ -194,11 +195,11 @@
 - **한도**: 순위 10/최대 20, 목록 20/최대 50. 목록과 순위는 `total`, `shown`, `truncated`를 낸다. 같은 수는 건수 → 서명 가나다순 → id다.
 - **분석 축**: 기관 개별 기능은 `AdminExtension(axes=...)`으로 축을 넘긴다. 이 패키지는 축 이름을 부르지 않는다. 배정이 없는 책은 기본값이다. 축이 없으면 tool 입력에도 없다.
 - **기능 tool**: 기관 개별 기능은 `AdminExtension(tools=...)`으로 tool을 넘기고, 두 운영 방식 프로필에 모두 `search_collection` 바로 뒤에 들어간다(어린이 기능의 `search_children_books`).
-- 답은 해요체이고 화면 말([승인 목록], [오늘의 연체], 연체 안내 양식, 책·권·종)을 쓴다(프롬프트 원칙, v6). 초안 tool의 `note`는 사실과 금지만 담고 답에 쓸 안내 문장은 프롬프트에만 둔다(안내가 두 번 나오지 않게). 지켜지는지는 평가의 말투 지표와 초안 충실도가 잰다.
+- 답은 해요체이고 화면 말([승인 목록], [오늘의 연체], [도서관 안내], 연체 안내 양식, 책·권·종)을 쓴다(프롬프트 원칙, v6. v7은 연체 안내 양식 안내). 초안 tool의 `note`는 사실과 금지만 담고 답에 쓸 안내 문장은 프롬프트에만 둔다(안내가 두 번 나오지 않게). 지켜지는지는 평가의 말투 지표와 초안 충실도가 잰다.
 - **개인정보**: 분석은 `members`와 `holdings.donor`를 읽지 않는다. 연체는 건수만 낸다. 분석 tool 입력은 enum과 정수라 모두 실행 기록에 남긴다. 답의 `unsupported`는 최종 답의 기록 필드로 실행 행에 남고, 질문 문장은 새로 저장하지 않는다.
 - **운영 방식**: 외부 대출 기관 프로필에는 대출 통계·안 빌린 책 tool이 없다(대출 행이 없다). 사본의 대출 중 상태는 장서 현황의 상태 묶기로 답한다.
 - 최종 검사는 없다. 답의 숫자가 tool 결과에 있는지는 평가(`evals/admin_agent`)로 잰다.
-- **결과 사건**(관리자 화면의 표·초안 링크): 분석 tool 넷과 초안 tool 셋이 화면용 변환(`Tool.present`)을 고른다. 변환은 그 tool 파일에 두고 입력과 지금 분석 결과 모델만 읽는다(DB를 읽지 않는다). 장서·대출은 묶었을 때만 표이고(그룹 표는 막대 열), 상태별 사본·안 빌린 책은 목록 표, 초안은 종류와 id뿐이다. 연체 목록·구매 후보·검색 결과는 내지 않는다. 표의 칸은 일반 값이라 tool마다 열 이름 허용 목록과 심은 회원 값 테스트(`tests/library/test_admin_results_privacy.py`)가 지킨다. 열을 더하면 그 목록을 고친다. 결과는 SSE `result`로만 나가고 `chat_messages`·실행 기록·로그에 남지 않는다. 프롬프트는 표가 화면에 함께 나오는 tool만 알고 숫자를 줄마다 되풀이하지 않게 한다(v6. 표의 값은 받지 않는다).
+- **결과 사건**(관리자 화면의 표·초안 링크): 분석 tool 넷과 초안 tool 둘(큐레이션·구매 요청서)이 화면용 변환(`Tool.present`)을 고른다. 변환은 그 tool 파일에 두고 입력과 지금 분석 결과 모델만 읽는다(DB를 읽지 않는다). 장서·대출은 묶었을 때만 표이고(그룹 표는 막대 열), 상태별 사본·안 빌린 책은 목록 표, 초안은 종류와 id뿐이다. 연체 목록·구매 후보·검색 결과는 내지 않는다. 표의 칸은 일반 값이라 tool마다 열 이름 허용 목록과 심은 회원 값 테스트(`tests/library/test_admin_results_privacy.py`)가 지킨다. 열을 더하면 그 목록을 고친다. 결과는 SSE `result`로만 나가고 `chat_messages`·실행 기록·로그에 남지 않는다. 프롬프트는 표가 화면에 함께 나오는 tool만 알고 숫자를 줄마다 되풀이하지 않게 한다(v6. 표의 값은 받지 않는다).
 - 세션은 AI 사서와 같은 테이블이고 종류(`kind`)로 나눈다. 다른 종류의 세션 id는 404다. 만료는 30분, 일일 상한은 200으로 AI 사서와 따로다.
 
 ## 승인 흐름
@@ -209,7 +210,7 @@
   - 내용 수정·삭제는 `draft`에서만이다(`require_status`).
 - **승인과 실행은 한 트랜잭션**이다. 승인한 요청이 그 자리에서 실행(게시·확정)하고 `mark_executed`로 실행 상태와 시각(`executed_at`)을 둔다. 에이전트 실행을 다시 이어 가지 않는다. 상태가 DB에만 있으므로 서버가 다시 시작돼도 승인이 이어진다.
 - 승인·반려·내리기는 관리자만 한다. 승인자(`approved_by`)와 시각을 남기고, 만든 사람이 승인해도 된다.
-- **새 종류 더하기**(구매 요청서. 연체 안내가 `CONFIRMING`을 처음 쓴 예다): 테이블에 `ApprovalMixin`을 섞고 `library_id`로 나눈다. 확정하는 종류는 `CONFIRMING` 표를 쓴다. service에서 `transition`과 `mark_executed`를 부르고, 승인 뒤 할 일(확정)을 같은 트랜잭션 안에서 결정적인 코드로 한다. `app/models.py`의 `TENANT_TABLES`에 테이블을 넣는다.
+- **새 종류 더하기**(구매 요청서가 `CONFIRMING`을 쓰는 예다): 테이블에 `ApprovalMixin`을 섞고 `library_id`로 나눈다. 확정하는 종류는 `CONFIRMING` 표를 쓴다. service에서 `transition`과 `mark_executed`를 부르고, 승인 뒤 할 일(확정)을 같은 트랜잭션 안에서 결정적인 코드로 한다. `app/models.py`의 `TENANT_TABLES`에 테이블을 넣는다.
 
 ## 희망도서
 
@@ -247,13 +248,13 @@
 
 ## 연체 안내
 
-- **승인은 틀에만** 받는다. 틀(`overdue_notice_templates`)은 문장 하나(300자)이고 `draft → pending_approval → confirmed`(`CONFIRMING`, 내리기 없음)다. 승인하면 같은 트랜잭션에서 확정한다. 그 기관이 쓰는 틀은 확정된 틀 가운데 `executed_at`이 가장 늦은 하나다(같으면 id가 큰 것). 이전 확정 틀의 상태는 바꾸지 않는다.
-- **연체 안내 목록**(`GET /overdue-notices/today`)은 승인 없이 요청할 때마다 계산한다. 지금의 연체 대출(`services/loans.py`와 같은 조건) × 쓰는 틀 × 회원 행으로 줄마다 문안을 채우고 저장하지 않는다. 확정된 틀이 없으면 409다. 회원번호 → 반납 예정일 → 대출 id 순이고 전부 돌려준다.
-- **자리표시** 다섯 개(`overdue_template.py`): `{이름}` `{서명}` `{반납예정일}` `{연체일수}` `{도서관}`. `{서명}`과 `{반납예정일}`은 필수다. 모르는 자리표시는 거부한다. 채우기는 `str.replace`이고 `str.format`은 쓰지 않는다. 연체 일수는 기관 시간대의 오늘 − 반납 예정일(달력 일수)이다.
-- **개인정보 경계**: 회원 값(이름·회원번호·전화번호)은 목록 REST의 줄과 채운 문안에만 있다. LLM은 틀만 쓴다. 틀을 저장할 때 `mask_personal`을 돌려 결과가 달라지면(전화번호·이메일·주민번호·그 기관 회원번호) 가리지 않고 거부하며(422) 메시지에 찾은 값을 넣지 않는다. 이름은 가리지 않는다(`privacy.py`의 방침).
+- **양식은 승인 없이** 기관의 칸 하나(`libraries.overdue_notice_body`, 300자)에 둔다(`simplify-overdue-notice-template`). 칸이 비면 코드의 기본 양식(`overdue_template.DEFAULT_BODY`)을 쓴다. `GET /overdue-notice-template`은 `{body, is_default, default_body}`, `PUT`은 바꾸기, `DELETE`(204)는 칸을 비워 기본 양식으로 되돌린다. 이력은 없다. 칸은 `GET /library`에 넣지 않는다(키오스크도 읽는 응답이라).
+- **연체 안내 목록**(`GET /overdue-notices/today`)은 요청할 때마다 계산한다. 지금의 연체 대출(`services/loans.py`와 같은 조건) × 지금 양식 × 회원 행으로 줄마다 문안을 채우고 저장하지 않는다. 늘 200이고 `is_default`로 기본 양식인지 알린다. 회원번호 → 반납 예정일 → 대출 id 순이고 전부 돌려준다. 저장한 양식은 다음 목록 요청에 바로 쓰인다.
+- **자리표시** 다섯 개(`overdue_template.py`): `{이름}` `{서명}` `{반납예정일}` `{연체일수}` `{도서관}`. `{서명}`과 `{반납예정일}`은 필수다. 모르는 자리표시와 빠진 필수는 해요체 문구로 422다(`check_body`가 `InvalidRequestError`). 채우기는 `str.replace`이고 `str.format`은 쓰지 않는다. 연체 일수는 기관 시간대의 오늘 − 반납 예정일(달력 일수)이다.
+- **개인정보 경계**: 회원 값(이름·회원번호·전화번호)은 목록 REST의 줄과 채운 문안에만 있다. 양식을 저장할 때 `mask_personal`을 돌려 결과가 달라지면(전화번호·이메일·주민번호·그 기관 회원번호) 가리지 않고 거부하며(422) 메시지에 찾은 값을 넣지 않는다. 이름은 가리지 않는다(`privacy.py`의 방침).
 - **회원 전화번호**(`members.phone`)는 새 회원에게 필수이고(2026-11-26부터, 번호 없는 기존 회원은 DB에 남는다) 숫자만 저장하며 기관 안에서 유일하다(회원 로그인의 열쇠). 관리자 회원 API와 연체 안내 목록에서만 돌려주고 검색(`q`)에 쓰지 않는다. 다른 곳에 복사하거나 목록을 저장하지 않으므로 회원을 지우면 함께 사라진다.
-- **외부 대출 기관**은 이 시스템에 대출 기록이 없어 틀 API와 목록이 모두 409다(`services/overdue_notices.py`의 `_library`).
-- **운영 에이전트**: 자체 대출 기관 프로필에만 `list_overdue_loans`·`draft_overdue_notice`가 있고 연체 안내 규칙도 그 프로필의 문구(`LOAN_NOTES[INTERNAL]`)에만 있다. 연체 목록 결과는 서명·등록번호·반납 예정일·연체 일수와 수(20건까지)뿐이고, 틀 초안 결과에는 채운 문안이 없다. 카나리아 테스트(`tests/library/test_overdue_tools.py`)가 LLM 요청과 기록에 회원 값이 없음을 확인한다.
+- **외부 대출 기관**은 이 시스템에 대출 기록이 없어 양식 API와 목록이 모두 409다(`services/overdue_notices.py`의 `_library`).
+- **운영 에이전트**: 자체 대출 기관 프로필에만 `list_overdue_loans`가 있고 연체 안내 규칙도 그 프로필의 문구(`LOAN_NOTES[INTERNAL]`)에만 있다. 양식 tool은 없고, "연체 안내문 만들어 줘"에는 tool 없이 [도서관 안내] 탭의 연체 안내 양식과 [오늘의 연체]를 알린다(v7). 연체 목록 결과는 서명·등록번호·반납 예정일·연체 일수와 수(20건까지)뿐이다. 카나리아 테스트(`tests/library/test_overdue_tools.py`)가 LLM 요청과 기록에 회원 값이 없음을 확인한다.
 
 ## 구매 요청서
 

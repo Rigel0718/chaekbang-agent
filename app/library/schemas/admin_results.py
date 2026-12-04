@@ -39,7 +39,7 @@ class TableResult(BaseModel):
         return self
 
 
-DraftKind = Literal["curation", "template", "purchase"]
+DraftKind = Literal["curation", "purchase"]
 
 
 class DraftLink(BaseModel):

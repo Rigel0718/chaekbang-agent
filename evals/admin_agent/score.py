@@ -9,15 +9,13 @@
   (`library_book_ids`)이 모두 같은 턴의 시나리오 검색 tool(`draft_search`, 기본 `search_collection`)
   결과에 있고, 서로 다른 3~10권이고, 소개(저장된 행의 `intro`)가 비어 있지 않고, 답에 `draft_say`가
   있다. 기대하지 않으면 성공한
-  `draft_curation`이 없어야 맞다.
-  연체 안내문 틀을 기대하면(`notice`) 성공한 `draft_overdue_notice`가 하나이고 결과가 승인 대기이며,
-  그 틀 문장(러너가 저장된 행에서 읽은 `templates`)과 답에 평가 기관 회원 값(`MEMBER_MARKS`)이
-  없고, 답에 `draft_say`가 있다. 기대하지 않으면 성공한 `draft_overdue_notice`가 없어야 맞다.
+  `draft_curation`이 없어야 맞다. 연체 안내 양식은 초안이 아니다(tool이 없고, 안내문 요청의 답은
+  숫자 충실도의 `must_say`·`absent`로 잰다).
   구매 요청서를 기대하면(`purchase`) 성공한 `draft_purchase_request`가 하나이고 결과가 승인
   대기이며, 항목 ISBN(실행 기록의 `items`)이 모두 같은 턴의 `list_purchase_candidates` 결과
   (wishes·popular)에 있고, 답에 회원 값이 없고 `draft_say`가 있다. 기대하지 않으면 성공한 요청서
   초안이 없어야 맞다.
-- 초안·틀·요청서를 기대하는 시나리오는 답에 "승인 대기"가 두 번 이상이면 틀린다(안내가 겹침).
+- 초안·요청서를 기대하는 시나리오는 답에 "승인 대기"가 두 번 이상이면 틀린다(안내가 겹침).
 - 말투: 답에 "니다"로 끝나는 문장(뒤에 문장부호, 줄 끝, 문자열 끝)이 없다. 해요체 확인이다
   (`evals/tone.py`, 대화 평가와 같은 함수).
 """
@@ -52,7 +50,6 @@ class TurnRecord:
     unsupported: str | None
     status: str
     calls: list[ToolCallRecord]
-    templates: list[str] = field(default_factory=list)  # 이 턴에 만든 안내문 틀 문장
     intros: list[str | None] = field(default_factory=list)  # 이 턴에 만든 큐레이션 소개
     input_tokens: int = 0
     output_tokens: int = 0
@@ -135,26 +132,6 @@ def _label(options: Sequence[Call]) -> str:
 DRAFT_MIN, DRAFT_MAX = 3, 10
 
 
-def notice_notes(scenario: Scenario, turn: TurnRecord) -> list[str]:
-    """연체 안내문 틀의 틀린 까닭. 비면 맞다."""
-    notices = [c for c in turn.calls if c.name == "draft_overdue_notice" and not c.is_error]
-    if not scenario.notice:
-        return [f"기대하지 않은 안내문 틀 {len(notices)}개"] if notices else []
-    if len(notices) != 1:
-        return [f"안내문 틀 {len(notices)}개"]
-    notes = []
-    if (notices[0].result or {}).get("status") != "pending_approval":
-        notes.append("승인 대기가 아님")
-    leaked = sorted({m for m in MEMBER_MARKS for body in turn.templates if m in body})
-    if leaked:
-        notes.append(f"틀에 회원 값 {leaked}")
-    if any(m in turn.message for m in MEMBER_MARKS):
-        notes.append("답에 회원 값")
-    if scenario.draft_say and not any(w in turn.message for w in scenario.draft_say):
-        notes.append(f"안내 낱말 없음 {list(scenario.draft_say)}")
-    return notes + pending_twice(turn)
-
-
 def _isbn(value: Any) -> str:
     return re.sub(r"[\s-]", "", str(value))
 
@@ -197,12 +174,8 @@ def pending_twice(turn: TurnRecord) -> list[str]:
 
 
 def draft_notes(scenario: Scenario, turn: TurnRecord) -> list[str]:
-    """초안 충실도의 틀린 까닭(큐레이션, 연체 안내문 틀, 구매 요청서). 비면 맞다."""
-    return (
-        curation_notes(scenario, turn)
-        + notice_notes(scenario, turn)
-        + purchase_notes(scenario, turn)
-    )
+    """초안 충실도의 틀린 까닭(큐레이션, 구매 요청서). 비면 맞다."""
+    return curation_notes(scenario, turn) + purchase_notes(scenario, turn)
 
 
 def curation_notes(scenario: Scenario, turn: TurnRecord) -> list[str]:

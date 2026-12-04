@@ -1,10 +1,10 @@
-// 오늘의 연체 탭: 승인한 틀로 채운 안내 문안 목록(회원 값 포함). 탭에 들어올 때마다 비우고 서버에서 다시 읽는다.
+// 오늘의 연체 탭: 연체 안내 양식(저장 안 했으면 기본 양식)으로 채운 안내 문안 목록(회원 값 포함). 탭에 들어올 때마다 비우고 서버에서 다시 읽는다.
 import { api, GENERIC_ERROR } from "../shared/api.js";
-import { button, el } from "../shared/dom.js";
+import { el } from "../shared/dom.js";
 import { formatPhone } from "../shared/phone.js";
 import { alertBox, emptyLine, skeletonItems } from "./ui.js";
 
-// ui: { summary, list, onOpenChat(), onUnauthorized() }
+// ui: { summary, list, onUnauthorized() }
 export function createOverdue(ui) {
   function line(notice) {
     const item = el("li", { className: "row member-row" });
@@ -29,12 +29,6 @@ export function createOverdue(ui) {
     } catch (error) {
       if (error.kind === "unauthorized") return ui.onUnauthorized();
       ui.summary.textContent = "";
-      if (error.kind === "conflict") {
-        // 승인한 양식이 없다: 서버 문구와 [AI 도우미] 하나(안내 문장은 덧붙이지 않는다)
-        const chat = button("AI 도우미", () => ui.onOpenChat());
-        ui.list.replaceChildren(alertBox(error.detail || GENERIC_ERROR, { warn: true, action: chat, tag: "li" }));
-        return;
-      }
       ui.list.replaceChildren(alertBox(error.detail || GENERIC_ERROR, { tag: "li" }));
     }
   }

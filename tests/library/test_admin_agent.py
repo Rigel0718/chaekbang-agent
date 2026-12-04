@@ -2,7 +2,7 @@
 
 import inspect
 from datetime import date
-from typing import Any
+from typing import Any, get_args
 
 import pytest
 from pydantic import ValidationError
@@ -12,7 +12,7 @@ from app.agent.tools import Tool, ToolContext, ToolInput
 from app.core import clock
 from app.features.children.analytics import AUDIENCE_AXIS, admin_extension
 from app.features.children.tools import SEARCH_CHILDREN_BOOKS
-from app.library import curation_tools, overdue_tools, purchase_tools
+from app.library import curation_tools, purchase_tools
 from app.library.admin_agent import ANSWER_TOOL, AdminAnswer, AdminExtension, build_admin_profiles
 from app.library.analytics_tools import (
     GET_COLLECTION_STATUS,
@@ -22,6 +22,7 @@ from app.library.analytics_tools import (
     analytics_tools,
 )
 from app.library.models.library import LoanMode
+from app.library.schemas.admin_results import DraftKind
 from app.library.schemas.analytics import CollectionStatus, HoldingList, LoanStats, UnborrowedBooks
 from tests.library.analytics_helpers import TODAY, book, loan, member
 
@@ -249,7 +250,6 @@ def test_profile_tools_by_loan_mode() -> None:
         "search_children_books",
         "draft_curation",
         "list_overdue_loans",
-        "draft_overdue_notice",
         "list_purchase_candidates",
         "draft_purchase_request",
     }
@@ -283,7 +283,7 @@ def test_profile_has_no_approval_tools() -> None:
             "list_purchase_candidates",
         }
         writes = names - ANALYSIS_TOOLS - reads
-        assert writes <= {"draft_curation", "draft_overdue_notice", "draft_purchase_request"}
+        assert writes <= {"draft_curation", "draft_purchase_request"}
 
 
 def test_answer_length_limit() -> None:
@@ -335,11 +335,30 @@ def test_prompt_asks_for_haeyo_style() -> None:
         assert "답은 해요체로 쓴다" in prompt
         assert '"장서"는 "책", "안내문 틀"·"틀"은 "연체 안내 양식"' in prompt
         assert "[승인 목록]" in prompt
+        assert "[도서관 안내]" in prompt
 
 
 def test_profile_version() -> None:
     """[agent/admin] 운영 에이전트 답 말투 / 프로필 버전"""
-    assert {p.version for p in build_admin_profiles().values()} == {"v6"}
+    assert {p.version for p in build_admin_profiles().values()} == {"v7"}
+
+
+def test_prompt_points_to_guide_tab_for_notice() -> None:
+    """[agent/admin] 운영 에이전트 답 말투 / 프롬프트의 연체 안내 양식 안내"""
+    profiles = build_admin_profiles([admin_extension()])
+    internal = profiles[LoanMode.INTERNAL].system_prompt
+    notice = internal[internal.index("연체 안내\n") :]
+    assert "[도서관 안내] 탭" in notice
+    assert "tool을 부르지 않" in notice
+    for profile in profiles.values():
+        assert "draft_overdue_notice" not in profile.system_prompt
+        assert "연체 안내 양식을 승인" not in profile.system_prompt
+        assert "연체 안내 양식, 구매 요청서를" not in profile.system_prompt
+
+
+def test_draft_kinds() -> None:
+    """[agent/admin] 초안 결과 사건 / 안내문 틀 초안"""
+    assert set(get_args(DraftKind)) == {"curation", "purchase"}
 
 
 def test_prompt_table_answer_rule() -> None:
@@ -363,7 +382,7 @@ def test_prompt_curation_rules() -> None:
 
 def test_draft_notes_do_not_ask_to_say() -> None:
     """[agent/admin] 초안 안내와 큐레이션의 프롬프트 규칙 / 초안 안내는 프롬프트에만"""
-    for module in (curation_tools, overdue_tools, purchase_tools):
+    for module in (curation_tools, purchase_tools):
         source = inspect.getsource(module._draft)
         note = source[source.index('"note"') :]
         assert "알린다" not in note, module.__name__
@@ -391,7 +410,7 @@ def test_external_prompt_has_no_overdue_notice_rules() -> None:
     profiles = build_admin_profiles([admin_extension()])
     external = profiles[LoanMode.EXTERNAL].system_prompt
     internal = profiles[LoanMode.INTERNAL].system_prompt
-    for word in ("draft_overdue_notice", "list_overdue_loans", "{이름}"):
+    for word in ("list_overdue_loans", "[도서관 안내] 탭의 연체 안내 양식"):
         assert word not in external, word
         assert word in internal, word
     assert (

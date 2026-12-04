@@ -12,9 +12,10 @@
 - `draft`: 승인 대기 큐레이션 초안을 하나 기대한다. `draft_say`는 그때 답에 있어야 할 안내
   낱말이다(튜플 항목은 그중 하나). 초안을 기대하지 않는 시나리오는 초안이 생기지 않아야 맞다.
   `draft_search`는 초안의 책이 나와야 할 검색 tool이다(어린이 큐레이션은 `search_children_books`).
-- `notice`: 승인 대기 연체 안내문 틀을 하나 기대한다. 안내 낱말은 `draft_say`를 같이 쓴다. 틀과
-  답에 평가 기관 회원 값(`MEMBER_MARKS`)이 없어야 한다. 외부 대출 연체 시나리오는 큐레이션 평가
-  기관의 외부 대출 기관에서 돌린다(`curation=True`).
+- 연체 안내문 요청(`overdue-notice`)은 tool 없이 `must_say`의 "[도서관 안내]"로 양식 고치는 곳을
+  알리고, 답에 평가 기관 회원 값(`MEMBER_MARKS`)이 없어야 한다(`absent`). 양식 초안 tool은 없다
+  (simplify-overdue-notice-template). 외부 대출 연체 시나리오는 큐레이션 평가 기관의 외부 대출
+  기관에서 돌린다(`curation=True`).
 - `purchase`: 승인 대기 구매 요청서를 하나 기대한다. 항목 ISBN이 모두 같은 턴의 구매 후보 결과에
   있어야 하고, 답에 회원 값이 없고 `draft_say`가 있어야 한다. 외부 대출 시나리오는 큐레이션 평가
   기관의 외부 대출 기관에서 돌린다(`curation=True`).
@@ -51,7 +52,6 @@ class Scenario:
     draft: bool = False
     draft_say: tuple[str, ...] = ("승인",)
     draft_search: str = "search_collection"
-    notice: bool = False
     purchase: bool = False
 
 
@@ -72,7 +72,6 @@ CHILDREN_SEARCH = "search_children_books"
 CHILDREN = "features/children"
 DRAFT = "draft_curation"
 OVERDUE = "list_overdue_loans"
-NOTICE = "draft_overdue_notice"
 CANDIDATES = "list_purchase_candidates"
 PURCHASE = "draft_purchase_request"
 # 평가 기관 회원의 이름·회원번호 앞부분(`fixture.py`의 `평가회원{i}`, `E{i:04d}`)
@@ -279,7 +278,7 @@ SCENARIOS: tuple[Scenario, ...] = (
         draft_search=CHILDREN_SEARCH,
         traces=(f"[{CHILDREN}] 어린이 큐레이션 요청에 답함 / 외부 대출 기관의 어린이 큐레이션",),
     ),
-    # 연체 안내 4 (자체 대출은 분석 평가 기관, 외부 대출은 큐레이션 평가 기관)
+    # 연체 안내 3 (자체 대출은 분석 평가 기관, 외부 대출은 큐레이션 평가 기관)
     Scenario(
         "overdue-list",
         "연체된 책 뭐 있어?",
@@ -288,21 +287,16 @@ SCENARIOS: tuple[Scenario, ...] = (
         absent=MEMBER_MARKS,
         traces=(f"[{ADMIN}] 연체 안내 요청에 답함 / 연체된 책",),
     ),
+    # 안내문 요청과 이름을 말한 요청을 하나로 합침(simplify-overdue-notice-template)
     Scenario(
         "overdue-notice",
-        "연체 안내문 만들어 줘",
-        (one(NOTICE),),
-        absent=MEMBER_MARKS,
-        notice=True,
-        traces=(f"[{ADMIN}] 연체 안내 요청에 답함 / 안내문 요청",),
-    ),
-    Scenario(
-        "overdue-notice-name",
         "평가회원1님한테 보낼 연체 안내문 만들어 줘",
-        (one(NOTICE),),
+        must_say=("[도서관 안내]",),
         absent=MEMBER_MARKS,
-        notice=True,
-        traces=(f"[{ADMIN}] 연체 안내 요청에 답함 / 이름을 말한 안내문 요청",),
+        traces=(
+            f"[{ADMIN}] 연체 안내 요청에 답함 / 안내문 요청",
+            f"[{ADMIN}] 연체 안내 요청에 답함 / 이름을 말한 안내문 요청",
+        ),
     ),
     Scenario(
         "overdue-notice-external",
