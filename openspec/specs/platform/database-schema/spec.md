@@ -7,7 +7,7 @@
 ## Requirements
 
 ### Requirement: 마이그레이션으로 스키마 생성
-시스템은 빈 PostgreSQL 데이터베이스에 마이그레이션을 적용하면 테이블 30개(libraries, staff_users, staff_sessions, books, book_contributors, official_book_embeddings, library_books, library_book_audiences, holdings, holding_imports, members, member_sessions, loans, agent_runs, agent_steps, chat_sessions, chat_messages, recommendation_events, library_guides, library_opening_hours, library_closures, library_guide_entries, book_embeddings, curations, curation_items, overdue_notice_templates, book_requests, purchase_requests, purchase_request_items, basket_items)와 문자열 유사도 확장, 벡터 확장, 한글 자모 분해 SQL 함수, chat_messages의 책 표시 칸과 책 id 칸, books와 library_books의 서명·저자 찾기 키 열, library_books의 저자 키 열, books의 시리즈 키 열을 모두 생성 SHALL 하고, 되돌린 뒤 다시 적용할 수 있어야 한다. 자모 분해 SQL 함수는 코드의 자모 분해 규칙과 같은 결과를 낸다. 찾기 키 열은 DB가 서명·저자에서 계산하는 생성 열이라 코드가 쓰지 않는다. 저자 키 열은 코드가 저장할 때 계산하는 열이고 비워 둘 수 없다(빈 목록은 된다). 시리즈 키 열은 코드가 저장할 때 계산하는 열이고 주지 않으면 빈 목록이다. chat_messages의 책 id 칸은 코드가 저장할 때 정하는 기관 도서 id 목록이고 비워 둘 수 없으며 주지 않으면 빈 목록이다. official_book_embeddings와 book_embeddings의 벡터 열은 1024차원이고 종류 칸은 비어 있을 수 없다. official_book_embeddings는 같은 공식 서지·모델 이름·텍스트 버전·종류의 행을, book_embeddings는 같은 기관 도서·모델 이름·텍스트 버전·종류의 행을 하나만 둘 수 있다. book_contributors는 같은 공식 서지에 같은 순서의 행을 하나만 둘 수 있고 이름과 이름 맞춤 키는 비어 있을 수 없다. curation_items는 같은 기관의 큐레이션과 기관 도서만 가리킨다. members의 전화번호 칸은 비어 있을 수 있고 같은 기관 안에서 같은 번호를 하나만 둘 수 있다. member_sessions는 같은 기관의 회원만 가리키고 회원을 지우면 함께 지워진다. basket_items는 같은 기관의 회원과 기관 도서만 가리키고, 같은 회원·같은 기관 도서의 행을 하나만 둘 수 있으며, 회원이나 기관 도서를 지우면 함께 지워진다. overdue_notice_templates의 문장은 비어 있을 수 없다. book_requests의 서명과 서명 맞춤 키는 비어 있을 수 없고 회원 칸과 구매 요청서 칸은 비어 있을 수 있으며, 구매 요청서 칸은 같은 기관의 요청서만 가리킨다. purchase_request_items는 같은 기관의 요청서만 가리키고, 같은 요청서에 같은 ISBN을 하나만 둘 수 있으며, 권수는 1~10이고 금액 칸은 0 이상이다.
+시스템은 빈 PostgreSQL 데이터베이스에 마이그레이션을 적용하면 테이블 29개(libraries, staff_users, staff_sessions, books, book_contributors, official_book_embeddings, library_books, library_book_audiences, holdings, holding_imports, members, member_sessions, loans, agent_runs, agent_steps, chat_sessions, chat_messages, recommendation_events, library_guides, library_opening_hours, library_closures, library_guide_entries, book_embeddings, curations, curation_items, book_requests, purchase_requests, purchase_request_items, basket_items)와 문자열 유사도 확장, 벡터 확장, 한글 자모 분해 SQL 함수, chat_messages의 책 표시 칸과 책 id 칸, books와 library_books의 서명·저자 찾기 키 열, library_books의 저자 키 열, books의 시리즈 키 열을 모두 생성 SHALL 하고, 되돌린 뒤 다시 적용할 수 있어야 한다. 자모 분해 SQL 함수는 코드의 자모 분해 규칙과 같은 결과를 낸다. 찾기 키 열은 DB가 서명·저자에서 계산하는 생성 열이라 코드가 쓰지 않는다. 저자 키 열은 코드가 저장할 때 계산하는 열이고 비워 둘 수 없다(빈 목록은 된다). 시리즈 키 열은 코드가 저장할 때 계산하는 열이고 주지 않으면 빈 목록이다. chat_messages의 책 id 칸은 코드가 저장할 때 정하는 기관 도서 id 목록이고 비워 둘 수 없으며 주지 않으면 빈 목록이다. official_book_embeddings와 book_embeddings의 벡터 열은 1024차원이고 종류 칸은 비어 있을 수 없다. official_book_embeddings는 같은 공식 서지·모델 이름·텍스트 버전·종류의 행을, book_embeddings는 같은 기관 도서·모델 이름·텍스트 버전·종류의 행을 하나만 둘 수 있다. book_contributors는 같은 공식 서지에 같은 순서의 행을 하나만 둘 수 있고 이름과 이름 맞춤 키는 비어 있을 수 없다. curation_items는 같은 기관의 큐레이션과 기관 도서만 가리킨다. members의 전화번호 칸은 비어 있을 수 있고 같은 기관 안에서 같은 번호를 하나만 둘 수 있다. member_sessions는 같은 기관의 회원만 가리키고 회원을 지우면 함께 지워진다. basket_items는 같은 기관의 회원과 기관 도서만 가리키고, 같은 회원·같은 기관 도서의 행을 하나만 둘 수 있으며, 회원이나 기관 도서를 지우면 함께 지워진다. libraries의 연체 안내 양식 칸은 비어 있을 수 있고(기본 양식을 씀), 값이 있으면 1~300자다. book_requests의 서명과 서명 맞춤 키는 비어 있을 수 없고 회원 칸과 구매 요청서 칸은 비어 있을 수 있으며, 구매 요청서 칸은 같은 기관의 요청서만 가리킨다. purchase_request_items는 같은 기관의 요청서만 가리키고, 같은 요청서에 같은 ISBN을 하나만 둘 수 있으며, 권수는 1~10이고 금액 칸은 0 이상이다.
 
 #### Scenario: 빈 DB에 upgrade
 - **WHEN** 빈 데이터베이스에 `alembic upgrade head`를 실행하면
@@ -82,8 +82,16 @@
 - **THEN** 비어 있을 수 있는 전화번호 칸이 있고, 기존 행의 값은 비어 있다
 
 #### Scenario: 안내문 틀의 저장 계층 규칙
-- **WHEN** overdue_notice_templates에 문장이 빈 행을, 상태 `rejected`인 행을 직접 저장하려 하면
-- **THEN** 데이터베이스가 둘 다 거부한다
+- **WHEN** libraries의 연체 안내 양식 칸에 빈 문자열을, 301자 문장을 직접 저장하려 하면
+- **THEN** 데이터베이스가 둘 다 거부하고, 값 없음(NULL)은 받는다
+
+#### Scenario: 확정 틀을 양식으로 옮김
+- **WHEN** 기관 A에 확정된 틀 둘(먼저 확정한 것, 나중에 확정한 것)과 승인 대기 틀 하나가 있고 기관 B에는 초안 틀만 있는 DB에 이 마이그레이션을 적용하면
+- **THEN** A의 연체 안내 양식 칸은 나중에 확정한 틀의 문장이고, B의 칸은 비어 있으며, overdue_notice_templates 테이블이 없다
+
+#### Scenario: 양식 마이그레이션 되돌리기
+- **WHEN** 연체 안내 양식 칸에 값이 있는 기관이 있는 DB에서 이 마이그레이션을 되돌리면
+- **THEN** overdue_notice_templates 테이블이 다시 생기고 그 기관에 그 문장의 확정된 틀이 하나 있으며 libraries의 양식 칸은 없다
 
 #### Scenario: 희망도서 테이블의 저장 계층 규칙
 - **WHEN** book_requests에 서명이 빈 행을, 상태 `ordered`인 행을 직접 저장하려 하면
