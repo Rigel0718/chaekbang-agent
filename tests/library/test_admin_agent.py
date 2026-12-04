@@ -1,5 +1,6 @@
 """[agent/admin], [library/collection-analytics] 운영 에이전트 tool·프로필과 결과 허용 목록."""
 
+import inspect
 from datetime import date
 from typing import Any
 
@@ -11,6 +12,7 @@ from app.agent.tools import Tool, ToolContext, ToolInput
 from app.core import clock
 from app.features.children.analytics import AUDIENCE_AXIS, admin_extension
 from app.features.children.tools import SEARCH_CHILDREN_BOOKS
+from app.library import curation_tools, overdue_tools, purchase_tools
 from app.library.admin_agent import ANSWER_TOOL, AdminAnswer, AdminExtension, build_admin_profiles
 from app.library.analytics_tools import (
     GET_COLLECTION_STATUS,
@@ -329,7 +331,43 @@ def test_profile_includes_feature_tools() -> None:
 def test_prompt_asks_for_haeyo_style() -> None:
     """[agent/admin] 운영 에이전트 답 말투 / 프롬프트의 말투 규칙"""
     for profile in build_admin_profiles().values():
-        assert "답은 해요체로 쓴다" in profile.system_prompt
+        prompt = profile.system_prompt
+        assert "답은 해요체로 쓴다" in prompt
+        assert '"장서"는 "책", "안내문 틀"·"틀"은 "연체 안내 양식"' in prompt
+        assert "[승인 목록]" in prompt
+
+
+def test_profile_version() -> None:
+    """[agent/admin] 운영 에이전트 답 말투 / 프로필 버전"""
+    assert {p.version for p in build_admin_profiles().values()} == {"v6"}
+
+
+def test_prompt_table_answer_rule() -> None:
+    """[agent/admin] 결과 표가 있는 답 / 프롬프트의 표 규칙"""
+    for profile in build_admin_profiles().values():
+        prompt = profile.system_prompt
+        assert "질문이 묻는 값(합계, 가장 높거나 낮은 줄과 그" in prompt
+        assert "그 밖의 줄은 숫자를 줄마다 되풀이하지 않고 표를 보라고" in prompt
+        assert '사본 수(copies)는 "권", 서명 수(titles)는 "종"이다' in prompt
+        assert '"부"를 단위로 쓰지 않는다' in prompt
+
+
+def test_prompt_curation_rules() -> None:
+    """[agent/admin] 초안 안내와 큐레이션의 프롬프트 규칙 / 프롬프트의 큐레이션 규칙"""
+    for profile in build_admin_profiles().values():
+        prompt = profile.system_prompt
+        assert "같은 시리즈의 책은 2권까지만 넣는다" in prompt
+        assert "소개(intro)는 꼭 쓴다. 큐레이션 주제를 한 문장으로 쓴다" in prompt
+        assert "승인 대기로 올렸다는 안내는 답에 한 번만 쓴다" in prompt
+
+
+def test_draft_notes_do_not_ask_to_say() -> None:
+    """[agent/admin] 초안 안내와 큐레이션의 프롬프트 규칙 / 초안 안내는 프롬프트에만"""
+    for module in (curation_tools, overdue_tools, purchase_tools):
+        source = inspect.getsource(module._draft)
+        note = source[source.index('"note"') :]
+        assert "알린다" not in note, module.__name__
+        assert "말한다" not in note, module.__name__
 
 
 def test_admin_profiles_have_children_search_tool() -> None:
@@ -357,5 +395,5 @@ def test_external_prompt_has_no_overdue_notice_rules() -> None:
         assert word not in external, word
         assert word in internal, word
     assert (
-        "unsupported=no_data로 답하고, 관리 화면·승인·연체 안내 목록을 안내하지 않는다" in external
+        "unsupported=no_data로 답하고, [승인 목록]·승인·[오늘의 연체]를 안내하지 않는다" in external
     )

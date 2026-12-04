@@ -144,7 +144,8 @@ async def test_status_has_only_labels(
     assert "화석으로 보는" not in body  # tool 결과(소개)
     assert '"keywords"' not in body  # tool 입력
     events = parse_sse(body)
-    assert [e.data["text"] for e in events if e.name == "status"] == ["소장 도서를 찾고 있어요"]
+    statuses = [e.data["text"] for e in events if e.name == "status"]
+    assert statuses == ["주제에 맞는 책을 찾고 있어요"]
 
 
 # --- 운영 방식별 안내 ---

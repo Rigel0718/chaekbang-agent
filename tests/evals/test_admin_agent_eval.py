@@ -156,8 +156,10 @@ async def test_children_curation_books(session: AsyncSession) -> None:
         assert {c.library_book.title for c in found} == recommendable, library_id
 
 
-def _turn(message: str, unsupported=None, calls=(), question="질문") -> TurnRecord:
-    return TurnRecord(question, message, unsupported, "completed", list(calls))
+def _turn(
+    message: str, unsupported=None, calls=(), question="질문", intros=("공룡 책 모음이에요.",)
+) -> TurnRecord:
+    return TurnRecord(question, message, unsupported, "completed", list(calls), intros=list(intros))
 
 
 def test_partial_call_match() -> None:
@@ -179,7 +181,7 @@ def test_scenarios_trace_admin_eval_requirements() -> None:
     """[platform/admin-agent-evals] 시나리오 라벨 / 스펙 추적"""
     _, by_eval = _spec_scenarios(_spec_roots())
     admin = {t for t in by_eval if t.startswith("[agent/admin]")}
-    assert len(admin) == 20
+    assert len(admin) == 21
     children = {
         t for t in by_eval if t.startswith("[features/children] 어린이 큐레이션 요청에 답함")
     }
@@ -394,6 +396,26 @@ def test_draft_count_status_and_notice() -> None:
     assert not score(scenario, _turn("승인 대기", calls=twice)).draft_ok
 
 
+def test_pending_said_twice() -> None:
+    """[platform/admin-agent-evals] 평가 지표 / 두 번 나온 승인 대기"""
+    scenario = Scenario("s", "공룡 큐레이션", draft=True)
+    calls = [_searched(1, 2, 3), _drafted(1, 2, 3)]
+    assert score(scenario, _turn("승인 대기로 올렸어요.", calls=calls)).draft_ok
+    result = score(scenario, _turn("승인 대기에 올렸어요. 승인 대기로 올렸어요.", calls=calls))
+    assert not result.draft_ok
+    assert '"승인 대기" 2번' in result.draft_notes
+
+
+def test_curation_without_intro() -> None:
+    """[platform/admin-agent-evals] 평가 지표 / 소개 없는 큐레이션"""
+    scenario = Scenario("s", "공룡 큐레이션", draft=True)
+    calls = [_searched(1, 2, 3), _drafted(1, 2, 3)]
+    for intros in ([None], [""], ["  "]):
+        result = score(scenario, _turn("승인 대기로 올렸어요.", calls=calls, intros=intros))
+        assert not result.draft_ok
+        assert "소개 없음" in result.draft_notes
+
+
 @dataclass
 class CurationLlm:
     """공룡을 찾고, 결과의 앞 3권으로 초안을 만든 뒤 승인 대기 안내로 답한다."""
@@ -418,7 +440,7 @@ class CurationLlm:
             ids = [b["library_book_id"] for b in json.loads(results[0].content)["books"]][:3]
             args = {
                 "title": "공룡 특집",
-                "intro": None,
+                "intro": "공룡 책을 모았어요.",
                 "library_book_ids": ids,
                 "reasons": ["공룡 책"] * len(ids),
             }

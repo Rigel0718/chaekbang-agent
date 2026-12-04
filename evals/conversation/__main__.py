@@ -37,7 +37,7 @@ from evals.collection.fetch import DATA_FILE as COLLECTION_FILE
 from evals.conversation.capture import Capture, ToolCall, capturing
 from evals.conversation.catalog import DATA_DIR, DOC_VECTORS, QUERY_VECTORS, load_experiment
 from evals.conversation.items import ChatItem, build_items
-from evals.conversation.score import ItemRun, exit_code, results, summary
+from evals.conversation.score import TONE_BANNED, ItemRun, exit_code, results, summary
 from evals.librarian.__main__ import rollback_session
 from evals.librarian.checks import ScenarioResult, card_ids
 from evals.librarian.runner import run_scenario
@@ -45,6 +45,7 @@ from evals.recommendation.cache import CachedEmbedder
 from evals.recommendation.keys import load_fields
 from evals.recommendation.labels import Labels, labels_file
 from evals.recommendation.sets import SEEDS_FILE, TOPIC_FILE, file_hash, load_seeds, load_topic
+from evals.tone import tone_hits
 
 RUNS_DIR = DATA_DIR / "runs"
 SETS = ("topic", "similar", "history")
@@ -67,6 +68,7 @@ def item_run(
     assert len(result.turns) == 1, "세트 항목은 LLM 턴이 하나다"
     turn = result.last
     first = next((c for c in calls if c.books), None)
+    hits = tone_hits(turn.answer.get("message", ""), TONE_BANNED)
     return ItemRun(
         set_name=item.set_name,
         id=item.id,
@@ -80,6 +82,8 @@ def item_run(
         llm_calls=sum(1 for s in turn.steps if s["kind"] == StepKind.LLM.value),
         input_tokens=turn.input_tokens,
         output_tokens=turn.output_tokens,
+        tone_ok=not hits,
+        tone_hits=hits,
     )
 
 
