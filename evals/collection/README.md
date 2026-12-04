@@ -12,4 +12,4 @@ uv run python scripts/seed_experiment.py              # 운영자: 실험 장서
 
 - 받은 파일은 `data/`에 두고 저장소에 넣지 않는다(`yes24_collection.json`, `sources_collection.json`, `loan_signals.json`). YES24 이용 조건이 전체 도서 정보의 축적과 재배포를 금지하기 때문이다. 이 예외의 범위는 `docs/data-sources.md`에 있다.
 - 대출 신호 파일에는 ISBN 순위와 수만 두고 서명·표지는 두지 않는다.
-- 정보나루는 하루 500건 한도가 있다. 다 못 받으면 다음 날 이어 받는다.
+- 정보나루는 하루 1,000건 한도가 있다. 다 못 받으면 다음 날 이어 받는다.

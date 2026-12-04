@@ -2005,14 +2005,26 @@ def _admin_examples() -> dict[str, list[str]]:
 
 def test_admin_example_question_sets():
     """[web-ui] 운영 대화의 빈 화면과 예시 질문 / 예시 질문 상수:
-    두 벌, 각 4개, other에는 대출 질문이 없다."""
+    두 벌, 각 4개, other에는 대출 질문이 없다. 이번 달(진행 중인 기간)을 묻지 않는다."""
     sets = _admin_examples()
     assert set(sets) == {"internal", "other"}
     assert all(len(items) == 4 for items in sets.values())
     assert not [text for text in sets["other"] if "대출" in text]
+    assert not [text for items in sets.values() for text in items if "이번 달" in text]
+    assert "지난달 대출이 많았던 분야 알려 주세요" in sets["internal"]
     assert not [text for items in sets.values() for text in items if text.endswith(".")]
     main = _admin_code("main.js")
     assert 'exampleSet: () => (overdueEnabled ? "internal" : "other"),' in main
+
+
+def test_admin_chat_input_placeholder():
+    """[web-ui] 운영 대화의 빈 화면과 예시 질문 / 입력칸 안내:
+    해요체이고 두 운영 방식에서 답할 수 있는 질문(대출 아님)."""
+    html = ADMIN_INDEX.read_text(encoding="utf-8")
+    [placeholder] = re.findall(r'<input id="chat-input"[^>]*placeholder="([^"]+)"', html)
+    assert placeholder == "예: 분야별로 책이 몇 권인지 알려 주세요"
+    assert "대출" not in placeholder
+    assert not placeholder.endswith("줘")
 
 
 def test_admin_chat_empty_toggled_in_two_places():
