@@ -59,6 +59,6 @@ def test_payload_discriminated_by_kind() -> None:
     """[agent/admin] 결과 사건의 모양 / 두 모양을 kind로 나눔"""
     adapter = TypeAdapter(ResultPayload)
     assert isinstance(
-        adapter.validate_python({"kind": "draft", "draft": "template", "id": 3}), DraftLink
+        adapter.validate_python({"kind": "draft", "draft": "purchase", "id": 3}), DraftLink
     )
     assert isinstance(adapter.validate_python(_table().model_dump()), TableResult)

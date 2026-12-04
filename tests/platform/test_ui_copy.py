@@ -233,10 +233,11 @@ async def test_duplicate_accession_keeps_value(
 
 
 async def test_no_overdue_template_message(admin_client: AsyncClient) -> None:
-    """[platform/web-ui] 실패 안내 / 연체 안내 양식이 없음 (서버는 없다는 말까지만)"""
+    """[platform/web-ui] 실패 안내 / 연체 안내 양식이 없음: 저장한 양식이 없어도 목록은 200이고
+    양식 없음 문구는 화면에도 없다."""
     res = await admin_client.get("/overdue-notices/today")
-    assert res.status_code == 409
-    assert res.json()["detail"] == "승인한 연체 안내 양식이 없어요."
+    assert res.status_code == 200 and res.json()["is_default"] is True
+    assert not _hits(("승인한 연체 안내 양식이 없어요",))
 
 
 @pytest.fixture
@@ -318,11 +319,20 @@ def _buttons() -> set[str]:
     return found
 
 
+def _without(text: str, words: tuple[str, ...]) -> str:
+    for word in words:
+        text = text.replace(word, "")
+    return text
+
+
 def test_banned_words() -> None:
     """[platform/web-ui] 화면 용어 / 쓰지 않는 말"""
     assert not _hits(BANNED_WORDS)
     files = _screen_files()
-    assert not [n for n, t in files.items() if "서명" in t.replace("도서명", "")]
+    # 연체 안내 양식의 자리표시 {서명}은 서버 규칙의 이름이라 뺀다
+    allowed = ("도서명", "{서명}")
+    unused = [n for n, t in files.items() if "서명" in _without(t, allowed)]
+    assert not unused
     assert not [n for n, t in files.items() if "사서" in t.replace("AI 사서", "")]
 
 

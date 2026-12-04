@@ -18,6 +18,7 @@ from app.library.api.catalog import MAX_QUERY_LENGTH
 from app.library.importing import rows as import_rows
 from app.library.importing.columns import LABELS
 from app.library.models.catalog import HoldingStatus
+from app.library.overdue_template import BODY_LIMIT
 from app.library.schemas.admin_results import DraftKind, DraftLink, TableResult
 from app.library.schemas.book_request import BookRequestAdminRead
 from app.library.schemas.catalog import (
@@ -53,7 +54,7 @@ from app.library.schemas.guide import (
 from app.library.schemas.holding_imports import HoldingImportRead, HoldingImportRow
 from app.library.schemas.librarian import BookCard
 from app.library.schemas.library import LibraryRead, LibraryUpdate
-from app.library.schemas.overdue_notice import NoticeList
+from app.library.schemas.overdue_notice import TemplateRead
 from app.library.services.members import MemberSort
 from app.main import app
 
@@ -199,10 +200,7 @@ ALLOWED_CALLS = {
     "/curations/{id}/approve": {"POST"},
     "/curations/{id}/reject": {"POST"},
     "/curations/{id}/unpublish": {"POST"},
-    "/overdue-notice-templates": {"GET"},
-    "/overdue-notice-templates/{id}": {"GET"},
-    "/overdue-notice-templates/{id}/approve": {"POST"},
-    "/overdue-notice-templates/{id}/reject": {"POST"},
+    "/overdue-notice-template": {"GET", "PUT", "DELETE"},
     "/purchase-requests": {"GET"},
     "/purchase-requests/{id}": {"GET"},
     "/purchase-requests/{id}/approve": {"POST"},
@@ -649,7 +647,7 @@ def test_admin_screen_requires_admin_role():
 ADMIN_MODE_SHOWS = {
     "internal": (
         '$("tab-overdue").hidden = false;',
-        '$("group-templates").hidden = false;',
+        '$("overdue-template").hidden = false;',
     ),
 }
 # [책 목록]은 운영 방식을 읽으면 두 방식 모두 보인다(polish-ui-dialogs)
@@ -661,13 +659,14 @@ def test_admin_mode_tabs_start_hidden():
 
     [책 가져오기] 탭이 없다.
 
-    연체 탭·틀 묶음·[책 목록] 탭은 숨김으로 시작하고 오늘·회원·도서관 안내 탭은 숨기지 않는다.
+    연체 탭·연체 안내 양식 칸·[책 목록] 탭은 숨김으로 시작하고 오늘·회원·도서관 안내 탭은
+    숨기지 않는다.
     """
     html = ADMIN_INDEX.read_text(encoding="utf-8")
     tabs = re.findall(r'<button\b[^>]*\bclass="tab"[^>]*\bdata-tab="(\w+)"', html)
     assert len(tabs) == 8 and tabs[0] == "today", tabs
     assert "imports" not in tabs and 'id="tab-imports"' not in html
-    for element_id in ("tab-overdue", "group-templates", "tab-collection"):
+    for element_id in ("tab-overdue", "overdue-template", "tab-collection"):
         tag = re.search(rf"<\w+\b[^>]*\bid=\"{element_id}\"[^>]*>", html)
         assert tag and re.search(r"\bhidden\b", tag.group(0)), element_id
     for element_id in ("tab-today", "tab-members", "tab-guide"):
@@ -678,7 +677,7 @@ def test_admin_mode_tabs_start_hidden():
 def test_admin_mode_tabs_shown_in_one_place():
     """[web-ui] 관리자 화면의 탭과 운영 방식 / 보이는 조건: 운영 방식은 한 곳에서 읽는다.
 
-    연체 탭·틀 묶음은 internal일 때만, [책 목록] 탭은 internal·external 모두에서 보인다.
+    연체 탭·연체 안내 양식 칸은 internal일 때만, [책 목록] 탭은 internal·external 모두에서 보인다.
     """
     code = _admin_code("main.js")
     assert len(re.findall(r"loan_mode", code)) == 1
@@ -747,11 +746,11 @@ def test_admin_chat_result_table_reads_schema_fields():
 
 
 def test_admin_draft_kinds_match_server_and_approval_groups():
-    """[web-ui] 초안 보기 / 종류 이름 맞춤: 서버의 초안 종류 셋이 승인 목록 묶음 하나씩으로 간다."""
+    """[web-ui] 초안 보기 / 종류 이름 맞춤: 서버의 초안 종류 둘이 승인 목록 묶음 하나씩으로 간다."""
     code = _admin_code("chat.js")
     body = re.search(r"const DRAFT_KINDS = \{([^}]*)\};", code).group(1)
     pairs = dict(re.findall(r'(\w+): "(\w+)"', body))
-    assert set(pairs) == set(get_args(DraftKind))
+    assert set(pairs) == set(get_args(DraftKind)) == {"curation", "purchase"}
     approvals = _admin_code("approvals.js")
     groups = approvals[approvals.index("const KINDS = {") :].split("\n};")[0]
     assert set(pairs.values()) == set(re.findall(r"(?m)^  (\w+): \{", groups))
@@ -812,9 +811,10 @@ def test_admin_approval_actions_guarded():
     assert code.index("if (!reason)") < code.index("api.reject(kind, row.id, reason)")
     assert "REJECT_LIMIT = 200" in code
     api_text = API_JS.read_text(encoding="utf-8")
-    # 승인 목록의 고치기 없음: PUT은 담은 책 담기와 도서관 안내 바꾸기뿐
+    # 승인 목록의 고치기 없음: PUT은 담은 책 담기, 도서관 안내 바꾸기, 연체 안내 양식 저장뿐
     putting = {name for name, src in _api_entries().items() if 'method: "PUT"' in src}
-    assert api_text.count('method: "PUT"') == 2 and putting == {"addBasket", "updateGuide"}
+    assert api_text.count('method: "PUT"') == 3
+    assert putting == {"addBasket", "updateGuide", "saveOverdueTemplate"}
     # PATCH는 희망도서 닫기, 사본 상태, 회원 고치기, 대출 기간뿐(승인 목록의 초안은 고치지 않는다)
     patching = {name for name, src in _api_entries().items() if 'method: "PATCH"' in src}
     assert patching == {"closeBookRequest", "updateHolding", "updateMember", "updateLibrary"}
@@ -839,18 +839,33 @@ def test_admin_purchase_detail_shows_estimate_and_record():
         assert needle in code, needle
 
 
-def test_admin_pending_count_skips_templates_for_external():
-    """[web-ui] 운영 대화 화면: 답이 끝나면 승인 대기 수를 다시 세고 외부 대출은 틀을 뺀다."""
+def test_admin_pending_count_kinds():
+    """[web-ui] 운영 대화 화면: 답이 끝나면 승인 대기 수를 다시 세고, 세는 묶음은 큐레이션과
+    구매 요청서 둘이다(연체 안내 양식 묶음 없음)."""
     main = _admin_code("main.js")
     chat = _admin_code("chat.js")
     assert "onDone: refreshPendingCount" in main and "ui.onDone()" in chat
-    assert main.count('overdueEnabled ? ["curations", "templates", "purchases"]') == 1
     kinds = _function(main.replace("\n}\n", "\n  }\n"), "enabledKinds")
-    both = '["curations", "templates", "purchases"] : ["curations", "purchases"]'
-    assert f"overdueEnabled ? {both}" in kinds
+    assert 'return ["curations", "purchases"];' in kinds
+    assert "templates" not in main
     assert "enabledKinds().map((kind) => api.approvalPending(kind))" in main
     assert main.count("    enabledKinds,\n") == 2  # [오늘]과 승인 목록이 같은 함수를 쓴다
-    assert 'api.approvalPending("templates")' not in main
+
+
+def test_approvals_have_no_template_group():
+    """[web-ui] 승인 목록 / 연체 안내 양식 묶음 없음: 묶음은 큐레이션과 구매 요청서 둘이고 양식
+    묶음과 그 경로 호출이 없다."""
+    html = ADMIN_INDEX.read_text(encoding="utf-8")
+    groups = re.findall(r'<section class="group" data-kind="(\w+)"', html)
+    assert groups == ["curations", "purchases"], groups
+    assert "group-templates" not in html and "list-templates" not in html
+    approvals = _admin_code("approvals.js")
+    kinds = approvals[approvals.index("const KINDS = {") :].split("\n};")[0]
+    assert set(re.findall(r"(?m)^  (\w+): \{", kinds)) == {"curations", "purchases"}
+    assert "templates" not in approvals
+    assert set(_approval_bases()) == {"curations", "purchases"}
+    for path in [*ADMIN.glob("*.js"), API_JS]:
+        assert "overdue-notice-templates" not in path.read_text(encoding="utf-8"), path.name
 
 
 def test_start_screen_shown_first_and_clear_does_not_log_out():
@@ -1553,7 +1568,83 @@ def test_guide_panel_has_form_then_closures():
     assert "guideForm.show();" in guide and "closures.show();" in guide
 
 
-# 도서 분류
+# 연체 안내 양식(simplify-overdue-notice-template)
+
+OVERDUE_TEMPLATE_JS = ADMIN / "overdue-template.js"
+
+
+def test_overdue_template_reads_and_limit():
+    """[web-ui] 연체 안내 양식 고치기 / 읽는 필드와 상한: 읽는 필드는 body, is_default뿐이고
+    입력칸 최대 길이 300이 서버 상한과 같다."""
+    code = _code(OVERDUE_TEMPLATE_JS)
+    assert _reads(code, "template") == {"body", "is_default"}
+    assert {"body", "is_default"} <= set(TemplateRead.model_fields)
+    assert "api.overdueTemplate()" in code
+    html = ADMIN_INDEX.read_text(encoding="utf-8")
+    tag = _tag(html, "overdue-template-body")
+    assert tag.startswith("<textarea") and f'maxlength="{BODY_LIMIT}"' in tag
+    assert BODY_LIMIT == 300 and _js_int(code, "BODY_MAX") == BODY_LIMIT
+    assert "/${BODY_MAX}`" in code  # 글자 수 n/300
+
+
+def test_overdue_template_box_in_guide_panel():
+    """[web-ui] 연체 안내 양식 고치기: [도서관 안내] 맨 아래(임시 휴관일 아래)에 따로 있는
+    칸이고 자리표시 안내, 기본 양식 표시, 두 버튼이 있다. [도서관 안내] 진입에서 자체 대출일
+    때만 읽는다."""
+    html = ADMIN_INDEX.read_text(encoding="utf-8")
+    panel = _block_of(html, "panel-guide")
+    box = _block_of(html, "overdue-template")
+    assert panel.index('id="closure-table"') < panel.index(box)
+    assert re.search(r"\bhidden\b", _tag(html, "overdue-template"))
+    assert re.search(r"<h2>연체 안내 양식\b", box) and "guide-form" not in box
+    for word in ("{이름}", "{서명}", "{반납예정일}", "{연체일수}", "{도서관}"):
+        assert word in box, word
+    assert "기본 양식 사용 중" in box
+    assert re.search(r"<button\b[^>]*>\s*기본 양식으로\s*<", box)
+    assert re.search(r"<button\b[^>]*>\s*저장\s*<", box)
+    assert 'class="primary"' in _tag(html, "overdue-template-submit")
+    main = _admin_code("main.js")
+    tabs = main[main.index("const tabs = {") :].split("\n};")[0]
+    guide = tabs[tabs.index("guide:") :]
+    assert "if (overdueEnabled) overdueTemplate.show();" in guide
+    assert 'import { createOverdueTemplate } from "./overdue-template.js";' in main
+
+
+def test_overdue_template_api_calls():
+    """[web-ui] 연체 안내 양식 저장과 되돌리기: 읽기 GET, 저장 PUT {body}, 되돌리기 DELETE."""
+    entries = _api_entries()
+    assert _entry_calls(entries["overdueTemplate"]) == {("/overdue-notice-template", "GET")}
+    assert _entry_calls(entries["saveOverdueTemplate"]) == {("/overdue-notice-template", "PUT")}
+    assert "body: { body }" in entries["saveOverdueTemplate"]
+    assert _entry_calls(entries["resetOverdueTemplate"]) == {("/overdue-notice-template", "DELETE")}
+
+
+def test_overdue_template_save_checks_before_send():
+    """[web-ui] 연체 안내 양식 저장과 되돌리기 / 빈 양식: 빈 입력 확인이 보내기 전에 있고, 저장
+    중에는 버튼이 꺼지며, 성공하면 응답으로 다시 채우고 "저장했어요."를 보인다."""
+    code = _code(OVERDUE_TEMPLATE_JS)
+    assert 'const EMPTY_ERROR = "연체 안내 양식을 적어 주세요.";' in code
+    save = _function(code, "save")
+    send = save.index("api.saveOverdueTemplate(")
+    assert save.index("EMPTY_ERROR") < send
+    assert "return;" in save[save.index("EMPTY_ERROR") : send]
+    assert save.index("ui.submit.disabled = true;") < send
+    assert 'const SAVED = "저장했어요.";' in code
+    after = save[send:]
+    assert after.index("fill(") < after.index("SAVED")
+    assert "error.detail || GENERIC_ERROR" in code
+
+
+def test_overdue_template_reset_confirm():
+    """[web-ui] 연체 안내 양식 저장과 되돌리기 / 기본 양식으로 되돌리기: 확인 한 번 뒤 DELETE를
+    보내고 다시 읽는다. 기본 양식을 쓰는 동안 [기본 양식으로]는 꺼진다."""
+    code = _code(OVERDUE_TEMPLATE_JS)
+    reset = _function(code, "reset")
+    confirm = reset.index("confirm(RESET_CONFIRM)")
+    assert confirm < reset.index("api.resetOverdueTemplate()") < reset.index("load()")
+    text = re.search(r'const RESET_CONFIRM =\s*"([^"]+)"', code).group(1)
+    assert text.startswith("기본 양식으로 되돌릴까요?"), text
+    assert "ui.reset.disabled = template.is_default;" in code
 
 
 def test_classify_button_in_collection():
@@ -2344,18 +2435,16 @@ def _reads(code: str, name: str) -> set[str]:
 
 def test_today_reads_only_counts():
     """[web-ui] 관리자 화면의 회원 값 / [오늘]이 읽는 값: 희망도서는 total과 첫 줄의 created_at,
-    오늘의 연체는 total뿐이다."""
+    대출 목록은 total뿐이고 오늘의 연체 목록은 부르지 않는다."""
     code = _code(TODAY_JS)
     assert _reads(code, "requests") == {"items", "total"}
     assert "requests.items[0].created_at" in code
     assert re.findall(r"requests\.items\[0\]\.(\w+)", code) == ["created_at"]
     assert _reads(code, "loans") == {"total"}
     assert "loans" not in {m for m in re.findall(r"loans\.items", code)}
-    # 오늘의 연체 목록은 409인지만 본다(응답을 받지 않는다)
-    assert "await api.overdueToday();" in code
-    assert not re.search(r"=\s*await api\.overdueToday\(", code)
+    assert "overdueToday" not in code
     assert {"total", "items"} <= set(Page.model_fields)
-    assert "created_at" in BookRequestAdminRead.model_fields and "total" in NoticeList.model_fields
+    assert "created_at" in BookRequestAdminRead.model_fields
     for field in ("member_number", "phone", "lines", "message", ".name"):
         assert field not in code, field
 
@@ -2368,7 +2457,6 @@ def test_today_rows_and_buttons():
         "approvalPending",
         "bookRequests",
         "overdueLoanCount",
-        "overdueToday",
         "importList",
         "guide",
     }
@@ -2379,24 +2467,20 @@ def test_today_rows_and_buttons():
     rows = _function(code, "importsRow")
     assert rows.count('tab: "collection"') == 2 and rows.count('label: "도서 목록"') == 2
     assert _reads(code, "record") <= set(HoldingImportRead.model_fields)
-    # 연체 409(양식 없음)는 경고 띠와 [AI 도우미]
-    note = _function(code, "templateNote")
-    assert 'error.kind !== "conflict"' in note and 'button("AI 도우미"' in note
-    assert "warn: true" in note
+    # 연체 줄은 수만 보인다(양식 없음 경고가 없다)
+    assert "templateNote" not in code and "templates" not in code
 
 
 def test_today_overdue_count_from_loans():
     """[web-ui] 관리자 화면의 [오늘] 할 일 / 연체 수는 대출 목록에서: 수는 status=overdue 대출
-    목록의 total이고 오늘의 연체 목록은 수가 1 이상일 때만 부른다."""
+    목록의 total이고 오늘의 연체 목록·연체 안내 양식은 부르지 않는다."""
     code = _code(TODAY_JS)
     entry = _api_entries()["overdueLoanCount"]
     assert '"/loans?status=overdue&limit=1"' in entry
     overdue = _function(code, "overdueRow")
-    count = overdue.index("await api.overdueLoanCount()")
-    guard = overdue.index("if (loans.total > 0)")
-    assert count < guard < overdue.index("templateNote()")
+    assert "await api.overdueLoanCount()" in overdue
     assert "count: loans.total" in overdue
-    assert "api.overdueToday()" in _function(code, "templateNote")
+    assert "overdueToday" not in code and "overdueTemplate" not in code
 
 
 def test_today_one_primary_button():
@@ -2608,13 +2692,11 @@ def test_admin_errors_are_alerts():
 
 def test_admin_overdue_without_template():
     """[web-ui] 관리자 화면의 회원 값 / 양식이 없는 연체:
-    서버 문구와 [AI 도우미] 하나, 덧붙인 안내 없음."""
+    목록은 늘 받으므로 409 갈래·경고 띠·[AI 도우미] 버튼이 없다."""
     code = _admin_code("overdue.js")
     assert "NO_TEMPLATE_HELP" not in code and "양식을 만들어" not in code
-    conflict = code[code.index('if (error.kind === "conflict")') :].split("return;")[0]
-    assert 'button("AI 도우미", () => ui.onOpenChat())' in conflict
-    assert "alertBox(error.detail || GENERIC_ERROR, { warn: true, action: chat" in conflict
-    assert 'location.hash = "chat";' in _admin_code("main.js")
+    assert '"conflict"' not in code and "AI 도우미" not in code and "warn: true" not in code
+    assert "onOpenChat" not in code
 
 
 def test_admin_reply_waiting_dots():

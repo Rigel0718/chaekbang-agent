@@ -1,4 +1,4 @@
-// 승인 목록: 큐레이션, 연체 안내문 틀, 구매 요청서. 보고 승인·반려(큐레이션은 내리기)만 한다.
+// 승인 목록: 큐레이션, 구매 요청서. 보고 승인·반려(큐레이션은 내리기)만 한다.
 // 초안은 운영 대화로 만든다. 만들기·고치기 양식은 두지 않는다.
 import { api, GENERIC_ERROR } from "../shared/api.js";
 import { button, el, when, won } from "../shared/dom.js";
@@ -21,7 +21,6 @@ const PRICE_SOURCES = { yes24_list_price: "YES24 정가" };
 
 const APPROVE_CONFIRM = {
   curations: "승인할까요? 바로 게시돼 이용자가 볼 수 있어요.",
-  templates: "승인할까요? 이 양식으로 연체 안내를 만들어요.",
   purchases:
     "승인할까요? 정가로 금액을 기록하고 같은 ISBN의 희망도서를 처리 완료로 둬요. 승인한 뒤에는 수정할 수 없어요.",
 };
@@ -48,16 +47,6 @@ const KINDS = {
       for (const book of row.books) {
         box.append(el("p", { text: `${book.title} · ${book.author} — ${book.reason}` }));
       }
-    },
-  },
-  templates: {
-    line: (row) => ({
-      title: row.body.length > 40 ? `${row.body.slice(0, 40)}…` : row.body,
-      meta: `${row.in_use ? "쓰는 중 · " : ""}${when(row.created_at)}`,
-    }),
-    detail(row, box) {
-      box.append(el("p", { text: row.body }));
-      if (row.in_use) box.append(el("p", { className: "muted", text: "지금 연체 안내에 쓰는 양식이에요." }));
     },
   },
   purchases: {

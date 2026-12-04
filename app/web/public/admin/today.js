@@ -6,7 +6,7 @@ import { api, GENERIC_ERROR } from "../shared/api.js";
 import { button, el } from "../shared/dom.js";
 import { alertBox, skeletonItems } from "./ui.js";
 
-const KIND_NAMES = { curations: "큐레이션", templates: "연체 안내 양식", purchases: "구매 요청서" };
+const KIND_NAMES = { curations: "큐레이션", purchases: "구매 요청서" };
 const IMPORT_STATUS = { preview: "미리 보기", applied: "적용함" };
 const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -89,28 +89,10 @@ export function createToday(ui) {
     });
   }
 
-  // 승인한 연체 안내 양식이 없으면(409) 서버 문구와 [AI 도우미]의 경고 줄. 있거나 다른 실패면 줄 없음.
-  async function templateNote() {
-    try {
-      await api.overdueToday();
-      return null;
-    } catch (error) {
-      if (error.kind === "unauthorized") throw error;
-      if (error.kind !== "conflict") return null; // 연체 수는 이미 보였다
-      const chat = button("AI 도우미", () => go("chat"));
-      return noteRow(alertBox(error.detail || GENERIC_ERROR, { warn: true, action: chat }));
-    }
-  }
-
-  // 연체 수는 대출 목록의 total(양식과 상관없이). 연체가 있을 때만 양식을 확인해 경고 줄을 따로 더한다.
+  // 연체 수는 대출 목록의 total. 양식은 늘 있으므로(저장 안 하면 기본 양식) 따로 확인하지 않는다.
   async function overdueRow() {
     const loans = await api.overdueLoanCount();
-    const row = todoRow({ count: loans.total, title: "오늘 연체", empty: "연체 중인 대출이 없어요.", tab: "overdue", label: "오늘의 연체" });
-    if (loans.total > 0) {
-      const note = await templateNote();
-      if (note) return [row, note];
-    }
-    return row;
+    return todoRow({ count: loans.total, title: "오늘 연체", empty: "연체 중인 대출이 없어요.", tab: "overdue", label: "오늘의 연체" });
   }
 
   async function importsRow() {

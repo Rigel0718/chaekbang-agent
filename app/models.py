@@ -13,7 +13,6 @@ from app.library.models import (
     embedding,
     guide,
     library,
-    overdue_notice,
     purchase_request,
 )
 
@@ -42,7 +41,6 @@ TENANT_TABLES: set[str] = {
     "book_embeddings",
     "curations",
     "curation_items",
-    "overdue_notice_templates",
     "book_requests",
     "purchase_requests",
     "purchase_request_items",
@@ -64,6 +62,5 @@ __all__ = [
     "embedding",
     "guide",
     "library",
-    "overdue_notice",
     "purchase_request",
 ]

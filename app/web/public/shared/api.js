@@ -133,7 +133,6 @@ function listQuery(values) {
 
 const APPROVAL_BASES = {
   curations: "/curations",
-  templates: "/overdue-notice-templates",
   purchases: "/purchase-requests",
 };
 
@@ -194,7 +193,7 @@ export const api = {
   overdueLoanCount: () => request("/loans?status=overdue&limit=1").then((r) => r.json()),
   adminOpenMessages: (body, signal) => request("/admin-agent/messages", { method: "POST", body, signal }),
   adminEndSession: (id) => request(`/admin-agent/sessions/${id}`, { method: "DELETE" }),
-  // 승인 목록: kind는 curations | templates | purchases. 한 종류의 경로는 APPROVAL_BASES 한 곳에 있다.
+  // 승인 목록: kind는 curations | purchases. 한 종류의 경로는 APPROVAL_BASES 한 곳에 있다.
   approvalPending: (kind) =>
     request(`${APPROVAL_BASES[kind]}?status=pending_approval`).then((r) => r.json()),
   approvalAll: (kind) => request(`${APPROVAL_BASES[kind]}`).then((r) => r.json()),
@@ -211,6 +210,11 @@ export const api = {
   closeBookRequest: (id) =>
     request(`/book-requests/${id}`, { method: "PATCH", body: { status: "closed" } }).then((r) => r.json()),
   overdueToday: () => request("/overdue-notices/today").then((r) => r.json()),
+  // 연체 안내 양식([도서관 안내] 맨 아래 칸). 되돌리기는 204라 본문이 없다.
+  overdueTemplate: () => request("/overdue-notice-template").then((r) => r.json()),
+  saveOverdueTemplate: (body) =>
+    request("/overdue-notice-template", { method: "PUT", body: { body } }).then((r) => r.json()),
+  resetOverdueTemplate: () => request("/overdue-notice-template", { method: "DELETE" }),
   // 장서 가져오기(외부 대출 기관). 적용은 대량 제적 확인 전(importApply)과 확인 뒤(importApplyConfirmed)로 나눈다.
   importUpload: (file, mapping) =>
     request("/holding-imports", { method: "POST", form: importForm(file, mapping) }).then((r) => r.json()),

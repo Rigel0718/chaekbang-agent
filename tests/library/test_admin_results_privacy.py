@@ -25,7 +25,6 @@ from app.library.analytics_tools import (
     analytics_tools,
 )
 from app.library.curation_tools import DRAFT_CURATION
-from app.library.overdue_tools import DRAFT_OVERDUE_NOTICE
 from app.library.purchase_tools import DRAFT_PURCHASE_REQUEST
 from tests.conftest import Tenant
 from tests.helpers import VALID_ISBN, add_held_book, add_member
@@ -144,14 +143,6 @@ async def test_planted_member_values_absent(session: AsyncSession, library_a: Te
         await _draft(
             session,
             library_a.id,
-            DRAFT_OVERDUE_NOTICE,
-            {"template": "{이름}님, '{서명}' 반납 예정일 {반납예정일}이 지났어요"},
-        )
-    )
-    values.append(
-        await _draft(
-            session,
-            library_a.id,
             DRAFT_PURCHASE_REQUEST,
             {
                 "title": "보충",
@@ -161,7 +152,7 @@ async def test_planted_member_values_absent(session: AsyncSession, library_a: Te
             },
         )
     )
-    assert [v.kind for v in values[-3:]] == ["draft", "draft", "draft"]
+    assert [v.kind for v in values[-2:]] == ["draft", "draft"]
     dumped = json.dumps([v.model_dump(mode="json") for v in values], ensure_ascii=False)
     for canary in CANARIES:
         assert canary not in dumped

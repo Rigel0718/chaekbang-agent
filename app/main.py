@@ -96,7 +96,7 @@ app.include_router(librarian.router)
 app.include_router(admin_agent.router)
 app.include_router(curations.router)
 app.include_router(curations.published_router)
-app.include_router(overdue_notices.templates_router)
+app.include_router(overdue_notices.template_router)
 app.include_router(overdue_notices.notices_router)
 app.include_router(purchase_requests.router)
 # 화면은 정적 파일로 내준다. README·CLAUDE.md가 밖에 있도록 public/만 마운트한다.

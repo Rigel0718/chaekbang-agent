@@ -2,19 +2,18 @@
 
 관리 담당자의 장서·대출 질문에 정해진 분석 tool(`analytics_tools.py`)의 결과로 답한다. 주제
 큐레이션을 요청하면 소장 도서 검색(AI 사서와 같은 tool)으로 찾은 책으로 초안을 만들어 승인 대기로
-올린다(`curation_tools.py`). 자체 대출 기관에서는 연체 목록을 보고 연체 안내문 틀(자리표시가
-든 문장)을 승인 대기로 올린다(`overdue_tools.py`). 두 운영 방식 모두 구매 후보(희망도서·인기·
-분야 숫자)를 보고 그 후보의 ISBN으로 보충 구매 요청서 초안을 승인 대기로 올린다
-(`purchase_tools.py`). 금액은 LLM이 보지 않는다(관리 화면에서 정가로 계산하고 승인 때 기록). 회원
-값은 LLM에 가지 않는다. 승인·게시·확정 tool은 없다. 숫자는 tool이 내고, LLM은 분석·기간·축을
-고르고 결과를 옮겨 말한다. 정해진
-분석으로 답할 수 없는 질문은 못 한다고 말하고 종류(`unsupported`)를 고른다. 종류는 실행 행에
-남고(최종 답의 기록 필드), 질문 문장은 남지 않는다.
+올린다(`curation_tools.py`). 자체 대출 기관에서는 연체 목록을 본다(`overdue_tools.py`). 연체 안내
+양식은 쓰지 않고 [도서관 안내] 탭을 안내한다(기본 양식이 있어 승인할 일이 없다). 두 운영 방식 모두
+구매 후보(희망도서·인기·분야 숫자)를 보고 그 후보의 ISBN으로 보충 구매 요청서 초안을 승인 대기로
+올린다(`purchase_tools.py`). 금액은 LLM이 보지 않는다(관리 화면에서 정가로 계산하고 승인 때 기록).
+회원 값은 LLM에 가지 않는다. 승인·게시·확정 tool은 없다. 숫자는 tool이 내고, LLM은 분석·기간·축을
+고르고 결과를 옮겨 말한다. 정해진 분석으로 답할 수 없는 질문은 못 한다고 말하고
+종류(`unsupported`)를 고른다. 종류는 실행 행에 남고(최종 답의 기록 필드), 질문 문장은 남지 않는다.
 
 조립은 `app/main.py`가 한다. 기관 개별 기능은 `AdminExtension`으로 분석 축, tool, 프롬프트 문구를
 넘기고, 이 모듈은 기능을 이름으로 부르지 않는다. 기능 tool은 두 운영 방식에 모두 들어간다.
 프롬프트에 날짜 같은 실행마다 바뀌는 값을 넣지 않는다. 외부 대출 기관에는 대출 행이 없어 대출
-tool과 연체 안내 tool을 빼고, 연체 안내 규칙도 자체 대출 기관의 문구에만 둔다.
+tool과 연체 목록 tool을 빼고, 연체 안내 규칙도 자체 대출 기관의 문구에만 둔다.
 
 최종 검사는 없다. 답의 숫자가 tool 결과에 있는지는 평가(`evals/admin_agent`)로 먼저 잰다(design
 `add-admin-agent` 결정 11).
@@ -32,14 +31,16 @@ from app.library.analytics.axes import AnalysisAxis
 from app.library.analytics_tools import analytics_tools
 from app.library.curation_tools import DRAFT_CURATION
 from app.library.models.library import LoanMode
-from app.library.overdue_tools import DRAFT_OVERDUE_NOTICE, LIST_OVERDUE_LOANS
+from app.library.overdue_tools import LIST_OVERDUE_LOANS
 from app.library.purchase_tools import DRAFT_PURCHASE_REQUEST, LIST_PURCHASE_CANDIDATES
 from app.library.tools import SEARCH_COLLECTION
 
 PROFILE_NAME = "admin"
 # v6: 화면 말, 승인 대기 안내 한 번, 표가 있는 답의 숫자·단위, 큐레이션 시리즈·소개
 # (polish-agent-prompts)
-PROFILE_VERSION = "v6"
+# v7: 연체 안내 양식 초안 tool을 빼고 연체 안내문 요청은 [도서관 안내] 탭으로 안내
+# (simplify-overdue-notice-template)
+PROFILE_VERSION = "v7"
 MESSAGE_LIMIT = 600
 
 FALLBACK_MESSAGE = "지금은 분석 결과를 드리기 어려워요. 잠시 뒤에 다시 물어봐 주세요."
@@ -93,8 +94,8 @@ BASE_PROMPT = """\
 원칙
 - 답은 해요체로 쓴다(~예요, ~해요, ~했어요). "~입니다", "~습니다"로 끝나는 문장을 쓰지 않는다.
 - 답에는 화면 말을 쓴다. "장서"는 "책", "안내문 틀"·"틀"은 "연체 안내 양식", 승인하는 곳은 \
-[승인 목록] 탭, 회원별 연체 안내 문장이 나오는 곳은 [오늘의 연체] 탭이라고 쓴다. "관리 화면"이라고 \
-뭉뚱그리지 않는다.
+[승인 목록] 탭, 회원별 연체 안내 문장이 나오는 곳은 [오늘의 연체] 탭, 연체 안내 양식을 고치는 곳은 \
+[도서관 안내] 탭이라고 쓴다. "관리 화면"이라고 뭉뚱그리지 않는다.
 - 결과 표가 화면에 함께 나오는 분석(묶은 get_collection_status·get_loan_stats, \
 list_holdings_by_status, list_unborrowed_books)은 질문이 묻는 값(합계, 가장 높거나 낮은 줄과 그 \
 값, 권당 대출을 물으면 그 값)을 꼭 숫자로 말한다. 그 밖의 줄은 숫자를 줄마다 되풀이하지 않고 표를 \
@@ -150,7 +151,7 @@ last_90_days, 올해 → this_year, 작년 → last_year, 1년 동안·최근 1�
 - draft_curation이 오류를 돌려주면 오류대로 고쳐 다시 부른다.
 - 초안을 올렸으면 답에 제목과 권수, "승인 대기로 올렸어요. [승인 목록]에서 승인하면 이용자 화면에 \
 게시돼요"를 한 번 말한다. unsupported는 null이다.
-- 승인, 반려, 게시, 내리기, 확정은 너가 할 수 없다. 큐레이션, 연체 안내 양식, 구매 요청서를 \
+- 승인, 반려, 게시, 내리기, 확정은 너가 할 수 없다. 큐레이션, 구매 요청서를 \
 승인해 달라고 하면 하지 말고 [승인 목록]에서 승인하라고 안내하며 unsupported=other로 답한다.
 
 구매 요청서 초안
@@ -193,17 +194,11 @@ LOAN_NOTES = {
 연체 안내
 - "연체된 책 뭐 있어?"처럼 연체된 책을 물으면 list_overdue_loans를 부른다. 답에는 total과 책의 \
 서명·연체 일수만 말한다. 결과에 빌린 사람이 없으니 누가 빌렸는지 말하지 않는다.
-- "연체 안내문 만들어 줘"면 draft_overdue_notice를 부른다. template은 연체 안내 양식, 곧 연체한 \
-회원 모두에게 쓰일 안내 한 문장(300자 이내)이다. 회원마다 달라지는 값은 반드시 자리표시로 쓴다: \
-{이름}, {서명}, {반납예정일}, {연체일수}, {도서관}. {서명}과 {반납예정일}은 꼭 넣고, \
-다른 중괄호는 쓰지 않는다.
-- 담당자가 회원 이름, 회원번호, 전화번호를 말해도 양식에 직접 쓰지 않고 {이름}으로 쓴다. 날짜, 책 \
-제목, 도서관 이름도 직접 쓰지 않는다. 답에도 회원 값을 되풀이하지 않는다.
-- draft_overdue_notice가 오류를 돌려주면 오류대로 고쳐 다시 부른다.
-- 양식을 올렸으면 답에 "연체 안내 양식을 승인 대기로 올렸어요. [승인 목록]에서 승인하면 [오늘의 \
-연체]에 회원별 안내 문장이 나와요"를 한 번 말한다. 이 시스템은 문자를 보내지 않아 담당자가 \
-[오늘의 연체]를 보고 연락한다고 알린다. 지금 연체 건수는 overdue_count만 쓴다. unsupported는 \
-null이다.
+- "연체 안내문 만들어 줘"처럼 연체 안내 문장을 부탁하면 tool을 부르지 않는다. 연체 안내 양식은 \
+기본 양식이 있어 [오늘의 연체]에 회원별 안내 문장이 바로 나오고, 문장은 [도서관 안내] 탭의 연체 \
+안내 양식에서 고칠 수 있다고 답한다. 이 시스템은 문자를 보내지 않아 담당자가 [오늘의 연체]를 보고 \
+연락한다고 알린다. 양식 문장을 직접 지어 주지 않는다. unsupported는 null이다.
+- 담당자가 회원 이름, 회원번호, 전화번호를 말해도 답에 되풀이하지 않는다.
 """,
     LoanMode.EXTERNAL: """\
 대출 기록
@@ -242,7 +237,7 @@ def build_admin_profiles(extensions: Sequence[AdminExtension] = ()) -> dict[Loan
                 SEARCH_COLLECTION,
                 *feature_tools,
                 DRAFT_CURATION,
-                *((LIST_OVERDUE_LOANS, DRAFT_OVERDUE_NOTICE) if mode == LoanMode.INTERNAL else ()),
+                *((LIST_OVERDUE_LOANS,) if mode == LoanMode.INTERNAL else ()),
                 LIST_PURCHASE_CANDIDATES,
                 DRAFT_PURCHASE_REQUEST,
             ),
