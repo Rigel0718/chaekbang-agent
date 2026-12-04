@@ -323,4 +323,4 @@ C(`polish-admin-layout`)에서 뺀 관리자 화면 일:
 | 탭 묶기, 양식 제목의 `{이름}` 자리표시 다듬기 | 남긴다 |
 | 예시 질문을 관리자가 정하기, 관리자 무입력 자동 로그아웃 | 남긴다 |
 | [AI 도우미] 입력칸 고정(대화 줄만 스크롤) | 남긴다 |
-| [오늘]의 연체 수를 양식 없이도 보이기(`GET /loans?status=overdue`) | 남긴다 |
+| [오늘]의 연체 수를 양식 없이도 보이기(`GET /loans?status=overdue`) | `polish-admin-members`에서 했다 |
