@@ -7,7 +7,7 @@
 - 기관, 직원, 인증
 - 기관 도서(`library_books`): 이 도서관의 그 책. 파일·입력 값과 ISBN 없는 책이 여기 있다.
 - 사본(`holdings`), 회원, 대출, 희망도서 신청
-- 엑셀·CSV 장서 가져오기
+- 엑셀·CSV 목록으로 도서 여러 권 등록(파일 등록, 두 운영 방식). 아직 없는 등록번호만 새 사본(대출 가능)으로 더하고, 이미 있는 사본·파일에 없는 사본·파일의 대출 상태는 건드리지 않는다(`services/holding_imports.py`, 코드 이름은 예전 그대로 가져오기)
 - 서지 채움 처리 현황
 - 서명·저자 찾기와 자동완성(LLM 없음)
 - 도서관 안내: 대표 연락처, 운영 시간, 휴관일, 이용 규칙, 자유 항목, 개관 여부와 반납 예정일 계산
@@ -22,7 +22,7 @@
 | --- | --- |
 | `api/` | 라우터. 로직을 넣지 않는다 |
 | `services/` | 비즈니스 로직. REST API와 이후 에이전트 tool이 함께 쓴다 |
-| `models/` | `library`(기관·직원·세션, 연체 안내 양식 칸), `catalog`(기관 도서·사본·가져오기), `circulation`(회원·회원 세션·대출), `book_request`(희망도서 신청), `guide`(안내), `curation`(큐레이션), `purchase_request`(구매 요청서와 항목) |
+| `models/` | `library`(기관·직원·세션, 연체 안내 양식 칸), `catalog`(기관 도서·사본·파일 등록 기록), `circulation`(회원·회원 세션·대출), `book_request`(희망도서 신청), `guide`(안내), `curation`(큐레이션), `purchase_request`(구매 요청서와 항목) |
 | `schemas/` | Pydantic 스키마 |
 | `importing/` | 파일 읽기, 머리글 인식, 정규화. DB와 HTTP를 모른다 |
 | `deps.py` | 현재 직원·기관, 역할, 현재 회원(`current_member`, 회원 세션) |
@@ -72,7 +72,7 @@
 - 표시 값은 `LibraryBook.shown`으로 읽는다. 공식 값이 먼저이고, 비어 있으면 기관 값이다.
 - 공식 서지에 연결된 기관 도서는 ISBN만 고칠 수 있다.
 - 사본 찾기 `GET /holdings?q=`(관리자 화면 [장서])는 등록번호가 같거나 서명·저자(기관 값과 공식 서지 값 중 하나라도)에 글자가 든 사본이다. 대소문자 무시, `%`·`_`는 글자 그대로, 오타 허용 없음. `q`만 있으면 제적까지 모든 상태를 돌려준다(분실·제적을 되돌리려고 찾기 때문). `/catalog/search`는 추천 가능한 책만 찾으므로 관리용으로 쓰지 않는다.
-- 저자 키(`library_books.author_keys`)는 저자를 쓸 때 모델(`LibraryBook._set_author_keys`)이 함께 정한다. 등록, 수정, 가져오기가 모두 ORM이라 따로 부르지 않는다. Core `insert`로 기관 도서를 넣는 곳(시드)은 `app/core/contributors.py`의 `author_keys`로 값을 넣어야 하고, 빠뜨리면 DB가 거부한다(기본값 없음). Core `update`로 저자를 바꾸지 않는다(`tests/catalog/test_library_book_author_keys.py`가 소스를 검사한다).
+- 저자 키(`library_books.author_keys`)는 저자를 쓸 때 모델(`LibraryBook._set_author_keys`)이 함께 정한다. 등록, 수정, 파일 등록이 모두 ORM이라 따로 부르지 않는다. Core `insert`로 기관 도서를 넣는 곳(시드)은 `app/core/contributors.py`의 `author_keys`로 값을 넣어야 하고, 빠뜨리면 DB가 거부한다(기본값 없음). Core `update`로 저자를 바꾸지 않는다(`tests/catalog/test_library_book_author_keys.py`가 소스를 검사한다).
 - 분류기호(`kdc`)는 쓸 때 KDC 숫자 문자열로 맞춘다(`813.7`). 읽을 수 없는 값은 공백만 정리해 둔다. 이미 저장된 행은 바꾸지 않는다.
 - 서명·저자 찾기 키(`title_jamo_starts`, `author_jamo_starts`)는 DB가 계산하는 생성 열이다. 코드에서 쓰지 않는다. 규칙은 `app/core/text.py`의 `jamo_starts`이고 SQL 함수 `ko_jamo_starts`와 같아야 한다. SQL 함수 안에서 우리 함수는 `public.ko_jamo`처럼 스키마 이름을 붙여 부른다(`pg_restore`는 `search_path`를 비워 복원하므로, 빠지면 백업이 복원되지 않는다. `test_lookup_keys_with_empty_search_path`).
 - 화면에 그대로 나오는 오류 문구(`NotFoundError`, `ConflictError` 등과 `HTTPException`의 글자)는 해요체 문장에 마침표로 쓴다.
@@ -89,7 +89,7 @@
 | 함수 | 쓰는 곳 | 기관 개별 기능에 알림 |
 | --- | --- | --- |
 | `link_official` | 등록, ISBN 수정 | 알림 |
-| `connect_official` | 가져오기, 운영자 실행 | 가져오기는 `_notify`가 알리고, 운영자 실행은 알리지 않음 |
+| `connect_official` | 파일 등록, 운영자 실행 | 파일 등록은 `_notify`가 알리고, 운영자 실행은 알리지 않음 |
 
 운영자 실행이 훅을 부르지 않는 것은 의도한 동작이다. 운영자 실행이 기관의 값을 바꾸면 안 되기 때문이다.
 
@@ -100,9 +100,9 @@
 | 사건 | 언제 |
 | --- | --- |
 | `official_changed` | 기관의 요청으로 공식 서지 연결이 정해졌을 때. 기관 도서는 저장돼 있다 |
-| `row_applied` | 가져오기 행을 적용했을 때. 행에 인식한 파일 값이 들어 있다 |
+| `row_applied` | 파일 등록에서 새로 등록한 행마다(이미 등록된 등록번호의 행은 부르지 않음). 행에 인식한 파일 값이 들어 있다 |
 
-가져오기는 새 도서의 `official_changed`를 먼저, 행마다 `row_applied`를 그다음에 부른다. 파일 근거가 외부 근거 위에 놓이게 하는 순서다.
+파일 등록은 새 도서의 `official_changed`를 먼저, 행마다 `row_applied`를 그다음에 부른다. 파일 근거가 외부 근거 위에 놓이게 하는 순서다.
 
 훅은 `app/main.py`에서 등록한다. 서버를 거치지 않고 이 패키지의 service를 직접 부르는 코드를 새로 만들면 훅 등록을 함께 챙겨야 한다.
 

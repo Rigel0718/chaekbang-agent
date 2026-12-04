@@ -1,8 +1,6 @@
 """[catalog/holdings-import] 업로드, 미리 보기, 기록 조회."""
 
 import json
-import re
-from pathlib import Path
 
 from httpx import AsyncClient
 from sqlalchemy import text
@@ -10,7 +8,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.library.schemas.holding_imports import HoldingImportRow
 from tests.catalog.import_helpers import csv_bytes, import_file, upload
-from tests.conftest import Tenant
 from tests.helpers import VALID_ISBN
 
 HEADER = ["등록번호", "서명", "저자"]
@@ -20,11 +17,23 @@ async def _count(session: AsyncSession, table: str) -> int:
     return await session.scalar(text(f"SELECT count(*) FROM {table}"))
 
 
-async def test_internal_library_rejected(admin_client: AsyncClient, session: AsyncSession) -> None:
+async def test_internal_library_allowed(admin_client: AsyncClient, session: AsyncSession) -> None:
     """[catalog/holdings-import] 가져오기 대상과 권한 / 자체 대출 기관의 가져오기"""
     res = await upload(admin_client, HEADER, ["EM1", "모모", "엔데"])
-    assert res.status_code == 409
-    assert await _count(session, "holding_imports") == 0
+    assert res.status_code == 201, res.text
+    applied = await admin_client.post(f"/holding-imports/{res.json()['id']}/apply")
+    assert applied.status_code == 200, applied.text
+    status = await session.scalar(
+        text("SELECT status FROM holdings WHERE accession_number = 'EM1'")
+    )
+    assert status == "available"
+
+
+async def test_external_library_allowed(admin_client_b: AsyncClient) -> None:
+    """[catalog/holdings-import] 가져오기 대상과 권한 / 외부 대출 기관의 파일 등록"""
+    res = await upload(admin_client_b, HEADER, ["EM1", "모모", "엔데"])
+    assert res.status_code == 201, res.text
+    assert res.json()["status"] == "preview"
 
 
 async def test_kiosk_rejected(kiosk_client_b: AsyncClient) -> None:
@@ -47,8 +56,14 @@ async def test_preview_does_not_change_holdings(
     assert res.status_code == 201
     body = res.json()
     assert body["status"] == "preview"
-    assert body["summary"]["create"] == 2
-    assert body["summary"]["missing_count"] == 0
+    summary = body["summary"]
+    assert (summary["total"], summary["create"], summary["existing"], summary["skipped"]) == (
+        2,
+        2,
+        0,
+        0,
+    )
+    assert "missing_count" not in summary and "compared_count" not in summary
     assert body["column_mapping"]["title"] == "서명"
     assert await _count(session, "holdings") == 0
     assert await _count(session, "library_books") == 0
@@ -122,10 +137,7 @@ async def test_rows_filter_by_flag(admin_client_b: AsyncClient) -> None:
 
 
 async def test_other_library_record_is_404(
-    admin_client: AsyncClient,
-    admin_client_b: AsyncClient,
-    session: AsyncSession,
-    library_a: Tenant,
+    admin_client: AsyncClient, admin_client_b: AsyncClient
 ) -> None:
     """[catalog/holdings-import] 가져오기 기록 조회 / 다른 기관의 기록"""
     record = (await upload(admin_client_b, HEADER, ["EM1", "모모", "엔데"])).json()
@@ -133,10 +145,6 @@ async def test_other_library_record_is_404(
     assert (await admin_client.get(url)).status_code == 404
     assert (await admin_client.get(f"{url}/rows")).status_code == 404
     assert (await admin_client.get("/holding-imports")).json()["total"] == 0
-    # 적용은 자체 대출 기관이면 409가 먼저다. 같은 외부 대출 기관끼리는 404다.
-    await session.execute(
-        text("UPDATE libraries SET loan_mode = 'external' WHERE id = :id"), {"id": library_a.id}
-    )
     assert (await admin_client.post(f"{url}/apply")).status_code == 404
     assert (await admin_client_b.get(url)).json()["status"] == "preview"
 
@@ -193,23 +201,6 @@ async def test_rows_have_no_donor(admin_client_b: AsyncClient, session: AsyncSes
     assert "기증자홍길동" not in (await admin_client_b.get("/holding-imports")).text
 
 
-IMPORTS_JS = Path(__file__).resolve().parents[2] / "app/web/public/admin/imports.js"
-
-
-async def test_mass_withdraw_message_has_screen_mark(admin_client_b: AsyncClient) -> None:
-    """[web-ui] 대량 제적 응답의 구분: 화면이 보는 낱말은 대량 제적 409에만 있다."""
-    mark = re.search(r'MASS_WITHDRAW_MARK = "(\w+)"', IMPORTS_JS.read_text(encoding="utf-8"))[1]
-    books = [[f"EM{i}", f"책{i}", "저자"] for i in range(1, 5)]
-    applied = await import_file(admin_client_b, HEADER, *books)
-
-    again = await admin_client_b.post(f"/holding-imports/{applied['id']}/apply")
-    assert again.status_code == 409 and mark not in again.json()["detail"]
-
-    partial = await upload(admin_client_b, HEADER, books[0])
-    res = await admin_client_b.post(f"/holding-imports/{partial.json()['id']}/apply")
-    assert res.status_code == 409 and mark in res.json()["detail"]
-
-
 async def test_delete_preview(admin_client_b: AsyncClient, session: AsyncSession) -> None:
     """[catalog/holdings-import] 미리 보기 삭제 / 미리 보기 지우기"""
     await import_file(admin_client_b, HEADER, ["EM1", "모모", "엔데"])
@@ -235,19 +226,19 @@ async def test_delete_applied_rejected(admin_client_b: AsyncClient) -> None:
 
 
 async def test_delete_scope_and_roles(
-    admin_client: AsyncClient,
-    admin_client_b: AsyncClient,
-    kiosk_client_b: AsyncClient,
-    session: AsyncSession,
-    library_a: Tenant,
+    admin_client: AsyncClient, admin_client_b: AsyncClient, kiosk_client_b: AsyncClient
 ) -> None:
     """[catalog/holdings-import] 미리 보기 삭제 / 다른 기관과 권한"""
     record = (await upload(admin_client_b, HEADER, ["EM1", "모모", "엔데"])).json()
     url = f"/holding-imports/{record['id']}"
     assert (await kiosk_client_b.delete(url)).status_code == 403
-    assert (await admin_client.delete(url)).status_code == 409  # 자체 대출 기관
-    await session.execute(
-        text("UPDATE libraries SET loan_mode = 'external' WHERE id = :id"), {"id": library_a.id}
-    )
     assert (await admin_client.delete(url)).status_code == 404  # 다른 기관의 기록
     assert (await admin_client_b.get(url)).json()["status"] == "preview"
+
+
+async def test_delete_preview_internal_library(admin_client: AsyncClient) -> None:
+    """[catalog/holdings-import] 미리 보기 삭제 / 자체 대출 기관의 미리 보기 지우기"""
+    record = (await upload(admin_client, HEADER, ["EM1", "모모", "엔데"])).json()
+    url = f"/holding-imports/{record['id']}"
+    assert (await admin_client.delete(url)).status_code == 204
+    assert (await admin_client.get(url)).status_code == 404

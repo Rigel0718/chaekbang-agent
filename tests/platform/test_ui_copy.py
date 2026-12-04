@@ -51,11 +51,6 @@ TOOL_ONLY = (
 # 화면에 나오지 않아 그대로 둔 문구: (파일, 문구 일부, 이유)
 KEPT = [
     (
-        "app/library/services/holding_imports.py",
-        "confirm_withdraw",
-        "대량 제적 409. 화면은 이 낱말로 알아보고 자기 확인창을 보인다(design 결정 8)",
-    ),
-    (
         "app/library/services/curations.py",
         "이 도서관에 없는 책",
         "큐레이션 초안은 tool로만 만든다. 책 id를 LLM에 돌려준다",
@@ -375,6 +370,11 @@ def test_admin_labels_use_doseo() -> None:
     admin = {name: text for name, text in _screen_files().items() if name.startswith("admin/")}
     old = ("책 목록", "책 등록", "책 가져오기")
     assert not [(name, w) for name, text in admin.items() for w in old if w in text]
+    # 파일 등록은 도서 등록의 한 방법이다(register-books-from-file). [오늘]의 외부 대출 기관
+    # "마지막 가져오기" 줄은 운영 방식을 없애는 change remove-loan-mode에서 줄째 정리한다.
+    filed = ("가져오기", "파일로 넣기", "적용")
+    files = {n: t for n, t in admin.items() if n != "admin/today.js"}
+    assert not [(name, w) for name, text in files.items() for w in filed if w in text]
     html = admin["admin/index.html"]
     assert ">도서 목록<" in html and ">도서 등록<" in html
     assert "찾은 책이 없어요." in admin["admin/collection.js"]
@@ -446,6 +446,7 @@ def _confirm_texts() -> list[str]:
         if not name.startswith("admin/"):
             continue
         texts += re.findall(r'confirm\("([^"]+)"\)', source)
+        texts += re.findall(r"confirm\(`([^`]+)`\)", source)
         texts += re.findall(r'const \w+_CONFIRM =\s*"([^"]+)"', source)
         table = re.search(r"const APPROVE_CONFIRM = \{(.*?)\};", source, re.S)
         if table:
@@ -456,7 +457,9 @@ def _confirm_texts() -> list[str]:
 def test_confirm_question_first() -> None:
     """[platform/web-ui] 확인창 / 질문 먼저"""
     texts = _confirm_texts()
-    assert len(texts) >= 12, texts
+    assert len(texts) >= 11, (
+        texts
+    )  # 대량 제적 확인 둘을 없애고 [등록] 하나를 더함(register-books-from-file)
     bad = [t for t in texts if not re.match(r"[^.?]*까요\?", t) or "확인을 눌러" in t]
     assert not bad, bad
 

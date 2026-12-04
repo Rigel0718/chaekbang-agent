@@ -1,9 +1,11 @@
 """[catalog/holdings] 소장 사본 REST API."""
 
 from httpx import AsyncClient
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import clock
+from tests.catalog.import_helpers import import_file
 from tests.conftest import Tenant
 from tests.helpers import (
     VALID_ISBN_2,
@@ -252,6 +254,20 @@ async def test_cannot_change_on_loan(
     res = await admin_client.patch(f"/holdings/{holding['id']}", json={"status": "lost"})
     assert res.status_code == 409
     assert "반납" in res.json()["detail"]
+
+
+async def test_file_registration_never_on_loan(
+    admin_client: AsyncClient, session: AsyncSession
+) -> None:
+    """[catalog/holdings] 사본 상태 / 파일 등록은 대출 중을 만들지 않음"""
+    await import_file(
+        admin_client, ["등록번호", "서명", "저자", "대출상태"], ["FL1", "모모", "엔데", "대출중"]
+    )
+    status = await session.scalar(
+        text("SELECT status FROM holdings WHERE accession_number = 'FL1'")
+    )
+    assert status == "available"
+    assert await session.scalar(text("SELECT count(*) FROM loans")) == 0
 
 
 async def test_unknown_status_rejected_by_db(session: AsyncSession, library_a: Tenant) -> None:

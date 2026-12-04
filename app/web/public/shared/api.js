@@ -215,7 +215,7 @@ export const api = {
   saveOverdueTemplate: (body) =>
     request("/overdue-notice-template", { method: "PUT", body: { body } }).then((r) => r.json()),
   resetOverdueTemplate: () => request("/overdue-notice-template", { method: "DELETE" }),
-  // 장서 가져오기(외부 대출 기관). 적용은 대량 제적 확인 전(importApply)과 확인 뒤(importApplyConfirmed)로 나눈다.
+  // 파일 등록(두 운영 방식): 올리기 → 미리 보기 → 적용([등록]).
   importUpload: (file, mapping) =>
     request("/holding-imports", { method: "POST", form: importForm(file, mapping) }).then((r) => r.json()),
   importList: (limit) => request(`/holding-imports?limit=${limit}`).then((r) => r.json()),
@@ -227,8 +227,6 @@ export const api = {
       r.json(),
     ),
   importApply: (id) => request(`/holding-imports/${id}/apply`, { method: "POST" }).then((r) => r.json()),
-  importApplyConfirmed: (id) =>
-    request(`/holding-imports/${id}/apply?confirm_withdraw=true`, { method: "POST" }).then((r) => r.json()),
   // 장서(자체 대출 기관): 사본 찾기·상태 바꾸기, 책 등록. 반납은 위 returnBook을 같이 쓴다.
   holdings: (q, offset, limit) => request(`/holdings?${listQuery({ q, offset, limit })}`).then((r) => r.json()),
   holdingGet: (id) => request(`/holdings/${id}`).then((r) => r.json()),

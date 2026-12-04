@@ -1,17 +1,14 @@
-// 장서 가져오기(외부 대출 기관, [도서 목록]의 파일로 넣기 창): 파일 올리기 → 미리 보기 요약과 확인할 행 → 적용(또는 삭제).
-// 창을 열 때마다 지난 기록을 다시 읽고, 닫으면 파일 선택·열 고르기·요약을 비운다. 파일 내용은 화면이 읽지 않고 서버로 보내기만 한다.
-// 변수 이름 record는 가져오기 기록(HoldingImportRead), row는 그 행(HoldingImportRow)에만 쓴다(테스트가 본다).
+// 파일 등록([도서 목록]의 [도서 등록] 창 "파일" 칸, 두 운영 방식): 엑셀·CSV 목록으로 여러 권을 한 번에 등록한다.
+// 파일 올리기 → 요약 한 줄·등록할 도서·확인할 행 → [등록](또는 미리 보기 삭제). 이미 등록된 등록번호의 행은 서버가 건너뛴다.
+// "파일"을 고를 때마다 지난 기록을 다시 읽고, 창을 닫으면 파일 선택·열 고르기·요약을 비운다. 파일 내용은 화면이 읽지 않고 서버로 보내기만 한다.
+// 변수 이름 record는 파일 등록 기록(HoldingImportRead), row는 그 행(HoldingImportRow)에만 쓴다(테스트가 본다).
 import { api, GENERIC_ERROR } from "../shared/api.js";
 import { button, el, when } from "../shared/dom.js";
-import { alertBox, emptyLine, skeletonItems } from "./ui.js";
+import { alertBox, emptyLine, skeletonItems, skeletonTable } from "./ui.js";
 
 const RECORD_LIMIT = 20;
 const PAGE = 20;
-const APPLY_CONFIRM = "이 파일대로 도서 목록을 바꿀까요?";
 const DELETE_CONFIRM = "이 미리 보기를 삭제할까요? 도서 목록은 바뀌지 않아요.";
-const MASS_WITHDRAW_CONFIRM = "빠진 책을 모두 제적할까요? 파일에서 빠진 책이 절반 이상이에요.";
-// 대량 제적 409를 다른 409와 가르는 낱말. 서버 문구에 이 낱말이 있다(테스트가 본다).
-const MASS_WITHDRAW_MARK = "confirm_withdraw";
 
 // 서버의 표준 열 이름(`app/library/importing/columns.py`의 LABELS)과 같다.
 const FIELD_LABELS = {
@@ -24,7 +21,6 @@ const FIELD_LABELS = {
   call_number: "청구기호",
   separate_mark: "별치기호",
   shelf_location: "자료실",
-  status: "대출 상태",
   acquisition: "수입구분",
   price: "가격",
   donor: "기증처",
@@ -33,12 +29,12 @@ const FIELD_LABELS = {
 };
 const FLAG_LABELS = {
   invalid_isbn: "ISBN 형식 오류",
-  unknown_status: "대출 상태를 모름",
   purchased_without_isbn: "매입인데 ISBN 없음",
   purchased_without_price: "매입인데 가격 없음",
 };
-const STATUS_LABELS = { preview: "미리 보기", applied: "적용함" };
+const STATUS_LABELS = { preview: "미리 보기", applied: "등록함" };
 const ROW_COLUMNS = ["행", "등록번호", "도서명", "저자", "사유"];
+const CREATED_COLUMNS = ["등록번호", "도서명", "저자"];
 const NO_FILE = "고른 파일이 없어요";
 
 function fileSize(bytes) {
@@ -47,7 +43,7 @@ function fileSize(bytes) {
 
 // ui: { form, file, fileName, submit, columns, error, summary, list, onUnauthorized() }
 export function createImports(ui) {
-  let latestId = null; // 가장 최근 기록. [적용]은 이 기록이 미리 보기일 때만 있다.
+  let latestId = null; // 가장 최근 기록. [등록]은 이 기록이 미리 보기일 때만 있다.
   let view = 0; // 화면을 비우거나 다른 기록을 열면 늘어난다. 늦게 온 응답을 버린다.
   let openId = null; // 요약을 연 기록. 목록에서 표시한다.
   let busy = false;
@@ -143,29 +139,44 @@ export function createImports(ui) {
     }
   }
 
+  // 요약 한 줄. 예전 기록(결과에 existing이 없음)은 없는 값을 0으로 본다
+  function summaryLine(record) {
+    const summary = record.summary;
+    const create = summary.create || 0;
+    const existing = summary.existing || 0;
+    const skipped = summary.skipped || 0;
+    const done = record.status === "applied";
+    let text = done ? `${create}권을 등록했어요.` : `${create}권을 등록해요.`;
+    const skips = [];
+    if (existing) skips.push(`이미 등록된 등록번호 ${existing}권`);
+    if (skipped) skips.push(`읽지 못한 행 ${skipped}행`);
+    if (skips.length) text += ` ${skips.join("과 ")}은 ${done ? "건너뛰었어요." : "건너뛰어요."}`;
+    return text;
+  }
+
   function renderSummary(record) {
     const summary = record.summary;
     const box = el("div", { className: "row detail-box" });
     box.append(el("p", { className: "row-title", text: `${record.filename} · ${STATUS_LABELS[record.status] || record.status}` }));
-    box.append(
-      el("p", {
-        text: `전체 ${summary.total}행: 새로 ${summary.create} · 바뀜 ${summary.update} · 그대로 ${summary.unchanged} · 건너뜀 ${summary.skipped}`,
-      }),
-    );
-    const withdrawn =
-      record.status === "applied"
-        ? `파일에 없어 제적한 책 ${summary.missing_count}권`
-        : `파일에서 빠진 책 ${summary.missing_count}권(적용하면 제적)`;
-    box.append(el("p", { text: withdrawn }));
+    box.append(el("p", { text: summaryLine(record) }));
+    // 예전 기록의 상태 열(status)처럼 지금 읽지 않는 필드는 빼고 보인다
     const mapped = Object.entries(record.column_mapping)
-      .map(([field, header]) => `${FIELD_LABELS[field] || field} ← ${header}`)
+      .filter(([field]) => FIELD_LABELS[field])
+      .map(([field, header]) => `${FIELD_LABELS[field]} ← ${header}`)
       .join(", ");
     box.append(el("p", { className: "row-meta", text: `인식한 열: ${mapped}` }));
+
+    // 등록할 도서(등록한 기록은 등록한 도서): create 행만 20줄씩
+    if (summary.create) {
+      const created = el("div", {});
+      box.append(el("p", { className: "row-meta", text: record.status === "applied" ? "등록한 도서" : "등록할 도서" }), created);
+      openCreated(record.id, created);
+    }
 
     const filters = [];
     if (summary.skipped) filters.push([`건너뜀 ${summary.skipped}`, { outcome: "skipped" }]);
     for (const [flag, label] of Object.entries(FLAG_LABELS)) {
-      if (summary.flags[flag]) filters.push([`${label} ${summary.flags[flag]}`, { flag }]);
+      if (summary.flags && summary.flags[flag]) filters.push([`${label} ${summary.flags[flag]}`, { flag }]);
     }
     const rows = el("div", {});
     if (filters.length) {
@@ -177,7 +188,7 @@ export function createImports(ui) {
     if (record.status === "preview") {
       const actions = el("div", { className: "detail-actions" });
       if (record.status === "preview" && record.id === latestId) {
-        actions.append(button("적용", () => applyRecord(record.id), "primary"));
+        actions.append(button("등록", () => applyRecord(record.id, summary.create || 0), "primary"));
       }
       actions.append(button("삭제", () => deleteRecord(record.id), "btn btn-quiet danger"));
       for (const node of actions.children) node.setAttribute("data-action", "");
@@ -211,6 +222,46 @@ export function createImports(ui) {
     });
   }
 
+  // 등록할 도서: create 행의 등록번호·도서명·저자를 20줄씩 보인다
+  async function openCreated(id, host) {
+    const body = el("tbody", {});
+    const head = el("thead", { children: [el("tr", { children: CREATED_COLUMNS.map((name) => el("th", { text: name })) })] });
+    const table = el("table", { className: "items", children: [head, body] });
+    const more = button("더 보기", () => load());
+    more.hidden = true;
+    host.replaceChildren(skeletonTable(CREATED_COLUMNS.length));
+    const mine = view;
+    let offset = 0;
+
+    async function load() {
+      more.disabled = true;
+      try {
+        const page = await api.importRows(id, { outcome: "create" }, offset, PAGE);
+        if (mine !== view) return; // 다른 기록을 열었다
+        if (offset === 0) host.replaceChildren(table, more);
+        body.append(
+          ...page.items.map((row) =>
+            el("tr", {
+              children: [row.accession_number, row.title, row.author].map((value, index) =>
+                el("td", { text: value || "-", attrs: { "data-label": CREATED_COLUMNS[index] } }),
+              ),
+            }),
+          ),
+        );
+        offset += page.items.length;
+        more.hidden = offset >= page.total;
+      } catch (error) {
+        if (mine !== view) return;
+        if (offset === 0) host.replaceChildren();
+        fail(error);
+      } finally {
+        more.disabled = false;
+      }
+    }
+
+    await load();
+  }
+
   // 확인할 행: 고른 종류의 행을 20줄씩 보인다
   async function openRows(id, filter, host) {
     const body = el("tbody", {});
@@ -239,20 +290,13 @@ export function createImports(ui) {
     await load();
   }
 
-  async function applyRecord(id) {
-    if (busy || !confirm(APPLY_CONFIRM)) return;
+  async function applyRecord(id, count) {
+    if (busy || !confirm(`${count}권을 등록할까요?`)) return;
     ui.error.textContent = "";
     const mine = view;
     setBusy(true);
     try {
-      try {
-        await api.importApply(id);
-      } catch (error) {
-        const massWithdraw = error.kind === "conflict" && error.detail && error.detail.includes(MASS_WITHDRAW_MARK);
-        if (!massWithdraw) throw error;
-        if (!confirm(MASS_WITHDRAW_CONFIRM)) return;
-        await api.importApplyConfirmed(id);
-      }
+      await api.importApply(id);
       // 성공은 알리지 않고 목록과 요약을 다시 읽는다
       await loadList();
       if (mine === view) await openRecord(id);
@@ -289,7 +333,7 @@ export function createImports(ui) {
           el("br"),
           el("span", {
             className: "row-meta",
-            text: `${when(record.created_at)} · 새로 ${summary.create} · 바뀜 ${summary.update} · 건너뜀 ${summary.skipped}`,
+            text: `${when(record.created_at)} · 등록 ${summary.create || 0} · 이미 등록됨 ${summary.existing || 0} · 건너뜀 ${summary.skipped || 0}`,
           }),
         ],
       }),
@@ -306,7 +350,7 @@ export function createImports(ui) {
       ui.list.replaceChildren(
         ...(page.items.length
           ? page.items.map(recordItem)
-          : [emptyLine("아직 가져온 파일이 없어요.", "li")]),
+          : [emptyLine("아직 파일로 등록한 적이 없어요.", "li")]),
       );
       markOpen();
     } catch (error) {
@@ -338,7 +382,7 @@ export function createImports(ui) {
   }
 
   return {
-    // 창을 열 때
+    // "파일"을 고를 때
     show() {
       reset();
       ui.list.replaceChildren(...skeletonItems());

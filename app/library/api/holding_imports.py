@@ -90,14 +90,5 @@ async def list_rows(
 
 
 @router.post("/{import_id}/apply", response_model=HoldingImportRead)
-async def apply_import(
-    import_id: int,
-    staff: AdminStaff,
-    session: Session,
-    confirm_withdraw: Annotated[
-        bool, Query(description="빠진 사본이 절반 이상일 때 true로 확인한다")
-    ] = False,
-):
-    return await holding_imports.apply_import(
-        session, staff.library_id, import_id, confirm_withdraw=confirm_withdraw
-    )
+async def apply_import(import_id: int, staff: AdminStaff, session: Session):
+    return await holding_imports.apply_import(session, staff.library_id, import_id)

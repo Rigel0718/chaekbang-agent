@@ -1,4 +1,4 @@
-"""[catalog/holdings-import] 적용: 도서·사본 반영, 입수 구분, 제적, 어린이 분류."""
+"""[catalog/holdings-import] 적용: 행 분류, 도서·사본 등록, 입수 구분, 어린이 분류."""
 
 import pytest
 from httpx import AsyncClient
@@ -63,17 +63,119 @@ async def test_apply_twice(admin_client_b: AsyncClient, session: AsyncSession) -
     assert await session.scalar(text("SELECT count(*) FROM holdings")) == 1
 
 
-async def test_reimport_counts_only_changes(admin_client_b: AsyncClient) -> None:
-    """[catalog/holdings-import] 행 분류 (다시 가져오면 바뀐 것만 update)"""
-    header = [*HEADER, "청구기호"]
-    await import_file(
-        admin_client_b, header, ["EM1", "모모", "엔데", "A"], ["EM2", "책", "저자", "B"]
+async def _rows_of(client: AsyncClient, import_id: int) -> dict[str, dict]:
+    res = await client.get(f"/holding-imports/{import_id}/rows", params={"limit": 100})
+    return {row["accession_number"]: row for row in res.json()["items"]}
+
+
+async def test_registered_after_preview(
+    admin_client_b: AsyncClient, session: AsyncSession, library_b: Tenant
+) -> None:
+    """[catalog/holdings-import] 미리 보기와 적용 / 미리 보기 뒤에 먼저 등록된 등록번호"""
+    preview = (
+        await upload(admin_client_b, [*HEADER, "청구기호"], ["EM5", "모모", "엔데", "FILE"])
+    ).json()
+    assert preview["summary"]["create"] == 1
+    book = await add_library_book(session, library_b.id, title="모모")
+    await add_holding(session, library_b.id, book["id"], "EM5", call_number="MANUAL")
+
+    res = await admin_client_b.post(f"/holding-imports/{preview['id']}/apply")
+    assert res.status_code == 200, res.text
+    assert (res.json()["summary"]["create"], res.json()["summary"]["existing"]) == (0, 1)
+    assert (await _rows_of(admin_client_b, preview["id"]))["EM5"]["outcome"] == "existing"
+    count = await session.scalar(
+        text("SELECT count(*) FROM holdings WHERE accession_number = 'EM5'")
     )
-    res = await upload(
-        admin_client_b, header, ["EM1", "모모", "엔데", "A"], ["EM2", "책", "저자", "C"]
+    assert count == 1
+    assert (await _holding(session, "EM5"))["call_number"] == "MANUAL"
+
+
+async def test_other_holdings_untouched(admin_client_b: AsyncClient, session: AsyncSession) -> None:
+    """[catalog/holdings-import] 미리 보기와 적용 / 파일에 없는 사본은 그대로"""
+    await import_file(admin_client_b, HEADER, *[[f"OLD{n}", f"책 {n}", "저자"] for n in range(10)])
+    query = text(
+        "SELECT accession_number, status, updated_at FROM holdings"
+        " WHERE accession_number LIKE 'OLD%' ORDER BY 1"
     )
-    summary = res.json()["summary"]
-    assert (summary["unchanged"], summary["update"], summary["create"]) == (1, 1, 0)
+    before = (await session.execute(query)).all()
+    applied = await import_file(
+        admin_client_b, HEADER, ["NEW1", "새 책", "저자"], ["NEW2", "새 책 2", "저자"]
+    )
+    assert "missing_count" not in applied["summary"]
+    assert (await session.execute(query)).all() == before
+    assert await session.scalar(text("SELECT count(*) FROM holdings")) == 12
+
+
+async def test_confirm_withdraw_ignored(admin_client_b: AsyncClient, session: AsyncSession) -> None:
+    """[catalog/holdings-import] 미리 보기와 적용 / 대량 제적 확인 매개변수 없음"""
+    await import_file(admin_client_b, HEADER, *[[f"OLD{n}", f"책 {n}", "저자"] for n in range(4)])
+    preview = (await upload(admin_client_b, HEADER, ["NEW1", "새 책", "저자"])).json()
+    res = await admin_client_b.post(
+        f"/holding-imports/{preview['id']}/apply", params={"confirm_withdraw": "true"}
+    )
+    assert res.status_code == 200, res.text
+    assert res.json()["summary"]["create"] == 1
+    withdrawn = await session.scalar(
+        text("SELECT count(*) FROM holdings WHERE status = 'withdrawn'")
+    )
+    assert withdrawn == 0
+
+
+# --- 행 분류 ---
+
+
+async def test_existing_accession(admin_client_b: AsyncClient, session: AsyncSession) -> None:
+    """[catalog/holdings-import] 행 분류 / 이미 등록된 등록번호"""
+    header = [*HEADER, "ISBN", "청구기호"]
+    await import_file(admin_client_b, header, ["EM1", "모모", "엔데", VALID_ISBN, "A"])
+    before = await _holding(session, "EM1")
+    applied = await import_file(
+        admin_client_b,
+        header,
+        ["EM1", "모모(개정판)", "엔데", "123", "B"],  # 잘못된 ISBN이어도 표기 없음
+        ["EM9", "새 책", "저자", "", "C"],
+    )
+    summary = applied["summary"]
+    assert (summary["create"], summary["existing"], summary["skipped"]) == (1, 1, 0)
+    assert summary["flags"] == {}
+    rows = await _rows_of(admin_client_b, applied["id"])
+    assert (rows["EM1"]["outcome"], rows["EM1"]["flags"]) == ("existing", [])
+    assert rows["EM9"]["outcome"] == "create"
+    after = await _holding(session, "EM1")
+    assert (after["title"], after["call_number"]) == ("모모", "A")
+    assert after["last_synced_at"] == before["last_synced_at"]
+    assert (await _holding(session, "EM9"))["call_number"] == "C"
+
+
+async def test_withdrawn_accession_is_existing(
+    admin_client_b: AsyncClient, session: AsyncSession, library_b: Tenant
+) -> None:
+    """[catalog/holdings-import] 행 분류 / 제적 사본의 등록번호"""
+    book = await add_library_book(session, library_b.id)
+    await add_holding(session, library_b.id, book["id"], "EM1", status="withdrawn")
+    applied = await import_file(admin_client_b, HEADER, ["EM1", "모모", "엔데"])
+    assert (applied["summary"]["existing"], applied["summary"]["create"]) == (1, 0)
+    assert (await _holding(session, "EM1"))["status"] == "withdrawn"
+
+
+async def test_same_accession_other_library(
+    admin_client_b: AsyncClient, session: AsyncSession, library_a: Tenant, library_b: Tenant
+) -> None:
+    """[catalog/holdings-import] 행 분류 / 다른 기관의 같은 등록번호"""
+    book = await add_library_book(session, library_a.id, title="다른 기관 책")
+    theirs = await add_holding(session, library_a.id, book["id"], "EM1", call_number="A-CALL")
+    res = await upload(admin_client_b, [*HEADER, "청구기호"], ["EM1", "모모", "엔데", "B-CALL"])
+    assert (res.json()["summary"]["create"], res.json()["summary"]["existing"]) == (1, 0)
+    await admin_client_b.post(f"/holding-imports/{res.json()['id']}/apply")
+    after = await fetch(session, "holdings", theirs["id"])
+    assert (after["call_number"], after["library_id"]) == ("A-CALL", library_a.id)
+    mine = await session.scalar(
+        text(
+            "SELECT call_number FROM holdings WHERE accession_number = 'EM1' AND library_id = :id"
+        ),
+        {"id": library_b.id},
+    )
+    assert mine == "B-CALL"
 
 
 # --- 인식하지 못한 열 ---
@@ -194,32 +296,58 @@ async def test_same_new_book_in_one_file(
 
 
 async def test_status_applied(admin_client_b: AsyncClient, session: AsyncSession) -> None:
-    """[catalog/holdings-import] 사본 값 반영 / 대출 상태 반영"""
-    await import_file(admin_client_b, [*HEADER, "대출상태"], ["EM1", "모모", "엔데", "대출중"])
-    assert (await _holding(session, "EM1"))["status"] == "on_loan"
+    """[catalog/holdings-import] 사본 값 반영 / 대출 상태 반영 (상태 열은 안 읽음)"""
+    applied = await import_file(
+        admin_client_b,
+        [*HEADER, "대출상태"],
+        ["EM1", "모모", "엔데", "대출중"],
+        ["EM2", "데미안", "헤세", "제적"],
+    )
+    assert (await _holding(session, "EM1"))["status"] == "available"
+    assert (await _holding(session, "EM2"))["status"] == "available"
+    assert "status" not in applied["column_mapping"]
+    rows = await _rows_of(admin_client_b, applied["id"])
+    assert rows["EM1"]["status"] is None and rows["EM2"]["status"] is None
+    stored = await session.scalar(
+        text("SELECT rows::text FROM holding_imports WHERE id = :id"), {"id": applied["id"]}
+    )
+    assert "대출중" not in stored
 
 
 async def test_absent_column_keeps_value(
     admin_client_b: AsyncClient, session: AsyncSession
 ) -> None:
-    """[catalog/holdings-import] 사본 값 반영 / 없는 열의 기존 값 유지"""
+    """[catalog/holdings-import] 사본 값 반영 / 없는 열의 기존 값 유지 (이미 등록된 등록번호)"""
     await import_file(admin_client_b, [*HEADER, "청구기호"], ["EM1", "모모", "엔데", "853-엔"])
     first = await _holding(session, "EM1")
-    await import_file(admin_client_b, HEADER, ["EM1", "모모", "엔데"])
+    applied = await import_file(admin_client_b, HEADER, ["EM1", "모모", "엔데"])
+    assert applied["summary"]["existing"] == 1
     second = await _holding(session, "EM1")
     assert second["call_number"] == "853-엔"
-    assert second["last_synced_at"] > first["last_synced_at"]
+    assert second["last_synced_at"] == first["last_synced_at"]
 
 
-async def test_unknown_status_keeps_state(
-    admin_client_b: AsyncClient, session: AsyncSession
-) -> None:
+async def test_unknown_status_keeps_state(admin_client_b: AsyncClient) -> None:
     """[catalog/holdings-import] 사본 값 반영 / 알 수 없는 상태 표기"""
-    header = [*HEADER, "대출상태"]
-    await import_file(admin_client_b, header, ["EM1", "모모", "엔데", "분실"])
-    applied = await import_file(admin_client_b, header, ["EM1", "모모", "엔데", "수리중"])
-    assert (await _holding(session, "EM1"))["status"] == "lost"
-    assert applied["summary"]["flags"] == {"unknown_status": 1}
+    res = await upload(admin_client_b, [*HEADER, "대출상태"], ["EM1", "모모", "엔데", "수리중"])
+    summary = res.json()["summary"]
+    assert summary["create"] == 1
+    assert summary["flags"] == {}
+
+
+async def test_file_values_applied(admin_client_b: AsyncClient, session: AsyncSession) -> None:
+    """[catalog/holdings-import] 사본 값 반영 / 파일 값 반영"""
+    await import_file(
+        admin_client_b,
+        [*HEADER, "청구기호", "자료실"],
+        ["EM1", "모모", "엔데", "813.6-ㄱ12", "어린이실"],
+    )
+    row = await _holding(session, "EM1")
+    assert (row["call_number"], row["shelf_location"], row["source"]) == (
+        "813.6-ㄱ12",
+        "어린이실",
+        "imported",
+    )
 
 
 # --- 입수 구분 인식 ---
@@ -265,110 +393,6 @@ async def test_purchased_without_price(admin_client_b: AsyncClient, session: Asy
     row = await _holding(session, "EM1")
     assert (row["acquisition_type"], row["purchase_price"]) == ("purchased", None)
     assert applied["summary"]["flags"] == {"purchased_without_price": 1}
-
-
-async def test_absent_acquisition_keeps_existing(
-    admin_client_b: AsyncClient, session: AsyncSession
-) -> None:
-    """[catalog/holdings-import] 사본 값 반영 / 없는 열의 기존 값 유지 (입수 구분)"""
-    await import_file(
-        admin_client_b,
-        [*HEADER, "수입구분", "기증처"],
-        ["EM1", "모모", "엔데", "기증", "주민 기증"],
-    )
-    await import_file(admin_client_b, HEADER, ["EM1", "모모", "엔데"])
-    row = await _holding(session, "EM1")
-    assert (row["acquisition_type"], row["donor"]) == ("donated", "주민 기증")
-
-
-# --- 제적 ---
-
-
-def _rows(count: int) -> list[list[str]]:
-    return [[f"EM{n}", f"책 {n}", "저자"] for n in range(count)]
-
-
-async def test_missing_row_withdrawn(admin_client_b: AsyncClient, session: AsyncSession) -> None:
-    """[catalog/holdings-import] 파일에서 빠진 사본의 제적 / 빠진 사본"""
-    await import_file(admin_client_b, HEADER, *_rows(3))
-    res = await upload(admin_client_b, HEADER, *_rows(2))
-    assert res.json()["summary"]["missing_count"] == 1
-    assert (await _holding(session, "EM2"))["status"] == "available"  # 미리 보기는 그대로
-    await admin_client_b.post(f"/holding-imports/{res.json()['id']}/apply")
-    assert (await _holding(session, "EM2"))["status"] == "withdrawn"
-    assert (await _holding(session, "EM0"))["status"] == "available"
-
-
-async def test_manual_holding_kept(
-    admin_client_b: AsyncClient, session: AsyncSession, library_b: Tenant
-) -> None:
-    """[catalog/holdings-import] 파일에서 빠진 사본의 제적 / 직접 등록 사본 유지"""
-    book = await add_library_book(session, library_b.id)
-    await add_holding(session, library_b.id, book["id"], "MANUAL-1")
-    await import_file(admin_client_b, HEADER, *_rows(2))
-    assert (await _holding(session, "MANUAL-1"))["status"] == "available"
-
-
-async def test_other_library_not_withdrawn(
-    admin_client_b: AsyncClient, session: AsyncSession, library_a: Tenant
-) -> None:
-    """[catalog/holdings-import] 파일에서 빠진 사본의 제적 (다른 기관 사본은 바뀌지 않음)"""
-    book = await add_library_book(session, library_a.id)
-    await add_holding(session, library_a.id, book["id"], "A-1", source="imported")
-    await import_file(admin_client_b, HEADER, *_rows(1))
-    assert (await _holding(session, "A-1"))["status"] == "available"
-
-
-async def test_withdrawn_restored(admin_client_b: AsyncClient, session: AsyncSession) -> None:
-    """[catalog/holdings-import] 파일에서 빠진 사본의 제적 / 제적 사본 복구"""
-    await import_file(admin_client_b, HEADER, *_rows(3))
-    await import_file(admin_client_b, HEADER, *_rows(2))
-    assert (await _holding(session, "EM2"))["status"] == "withdrawn"
-    await import_file(admin_client_b, HEADER, *_rows(3))
-    assert (await _holding(session, "EM2"))["status"] == "available"
-
-
-async def test_withdrawn_restored_with_file_status(
-    admin_client_b: AsyncClient, session: AsyncSession
-) -> None:
-    """[catalog/holdings-import] 파일에서 빠진 사본의 제적 / 제적 사본 복구 (파일의 상태로)"""
-    await import_file(admin_client_b, HEADER, *_rows(3))
-    await import_file(admin_client_b, HEADER, *_rows(2))
-    header = [*HEADER, "대출상태"]
-    await import_file(admin_client_b, header, *[[*r, "대출중"] for r in _rows(3)])
-    assert (await _holding(session, "EM2"))["status"] == "on_loan"
-
-
-async def test_mass_withdraw_needs_confirm(
-    admin_client_b: AsyncClient, session: AsyncSession
-) -> None:
-    """[catalog/holdings-import] 대량 제적 확인 / 확인 없는 대량 제적"""
-    await import_file(admin_client_b, HEADER, *_rows(10))
-    res = await upload(admin_client_b, HEADER, *_rows(4))
-    apply = await admin_client_b.post(f"/holding-imports/{res.json()['id']}/apply")
-    assert apply.status_code == 409
-    assert "confirm_withdraw" in apply.json()["detail"]
-    assert (
-        await session.scalar(text("SELECT count(*) FROM holdings WHERE status = 'withdrawn'")) == 0
-    )
-    record = await admin_client_b.get(f"/holding-imports/{res.json()['id']}")
-    assert record.json()["status"] == "preview"
-
-
-async def test_mass_withdraw_confirmed(admin_client_b: AsyncClient, session: AsyncSession) -> None:
-    """[catalog/holdings-import] 대량 제적 확인 / 확인한 대량 제적"""
-    await import_file(admin_client_b, HEADER, *_rows(10))
-    await import_file(admin_client_b, HEADER, *_rows(4), confirm_withdraw=True)
-    assert (
-        await session.scalar(text("SELECT count(*) FROM holdings WHERE status = 'withdrawn'")) == 6
-    )
-
-
-async def test_small_withdraw_no_confirm(admin_client_b: AsyncClient) -> None:
-    """[catalog/holdings-import] 대량 제적 확인 (절반 미만이면 확인 없이 적용)"""
-    await import_file(admin_client_b, HEADER, *_rows(10))
-    applied = await import_file(admin_client_b, HEADER, *_rows(6))
-    assert applied["summary"]["missing_count"] == 4
 
 
 # --- 어린이 도서 분류 ---

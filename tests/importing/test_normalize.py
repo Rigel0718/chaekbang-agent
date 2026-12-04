@@ -10,9 +10,8 @@ from app.library.importing.normalize import (
     parse_acquisition,
     parse_date,
     parse_price,
-    parse_status,
 )
-from app.library.models.catalog import AcquisitionType, HoldingStatus
+from app.library.models.catalog import AcquisitionType
 
 
 def test_isbn10() -> None:
@@ -42,29 +41,6 @@ def test_invalid_isbn(value: str) -> None:
 def test_empty_isbn(value) -> None:
     """[catalog/holdings-import] ISBN 정규화 (빈 칸은 잘못된 값이 아님)"""
     assert normalize_cell_isbn(value) == (None, False)
-
-
-@pytest.mark.parametrize(
-    ("value", "expected"),
-    [
-        ("대출중", HoldingStatus.ON_LOAN),
-        ("대출 중", HoldingStatus.ON_LOAN),
-        ("대출가능", HoldingStatus.AVAILABLE),
-        ("비치", HoldingStatus.AVAILABLE),
-        ("분실", HoldingStatus.LOST),
-        ("파손", HoldingStatus.DAMAGED),
-        ("제적", HoldingStatus.WITHDRAWN),
-    ],
-)
-def test_status_labels(value: str, expected: HoldingStatus) -> None:
-    """[catalog/holdings-import] 사본 값 반영 (대출 상태 표기 변환)"""
-    assert parse_status(value) == (expected, False)
-
-
-def test_unknown_status_label() -> None:
-    """[catalog/holdings-import] 사본 값 반영 (알 수 없는 표기)"""
-    assert parse_status("수리중") == (None, True)
-    assert parse_status(None) == (None, False)
 
 
 @pytest.mark.parametrize(
@@ -128,8 +104,3 @@ def test_clean_text_spaces() -> None:
     """[catalog/holdings-import] 셀 값 정리 (줄바꿈 없는 공백, 보이지 않는 글자)"""
     assert clean_text("  공룡\u00a0 백과\u200b ") == "공룡 백과"
     assert clean_text("\ufeff") is None
-
-
-def test_status_label_spaces() -> None:
-    """[catalog/holdings-import] 대출 상태 표기 (공백 종류와 상관없이 인식)"""
-    assert parse_status("대출\u00a0가능") == (HoldingStatus.AVAILABLE, False)

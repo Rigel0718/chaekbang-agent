@@ -1,5 +1,6 @@
 // [도서 목록] 탭(두 운영 방식): 서명·저자·등록번호로 사본 찾기, [도서 등록] 창.
-// 자체 대출 기관은 상태 바꾸기·반납과 한 권 직접 넣기 창, 외부 대출 기관은 상태 글자와 파일로 넣기 창(가져오기)이다.
+// [도서 등록] 창은 두 방식 같고 "한 권"(직접 넣기)과 "파일"(엑셀·CSV로 여러 권, imports.js)을 고른다.
+// 운영 방식에 따라 다른 것은 대출 중 줄의 [반납](자체 대출 기관만)뿐이다.
 // 운영 방식은 main.js가 넘긴다. 변수 이름 holding은 사본(HoldingRead)에만 쓴다(테스트가 본다).
 // 탭에 들어올 때마다 지난 찾기를 다시 읽는다.
 import { api, GENERIC_ERROR } from "../shared/api.js";
@@ -29,7 +30,7 @@ function message(error) {
   return error.kind === "invalid" ? INVALID_INPUT : GENERIC_ERROR;
 }
 
-// ui: index.html의 장서 요소들, imports(가져오기 화면), mode(), onUnauthorized()
+// ui: index.html의 장서 요소들, imports(파일 칸), mode(), onUnauthorized()
 export function createCollection(ui) {
   const internal = ui.mode() === "internal";
   let lastQuery = ""; // 마지막으로 찾은 글자(비면 처음 목록: 최근 등록순). 탭에 돌아오면 다시 읽는다.
@@ -276,24 +277,38 @@ export function createCollection(ui) {
   });
   ui.more.addEventListener("click", load);
 
-  // [도서 등록] 창: 자체 대출은 한 권 직접 넣기, 외부 대출은 파일로 넣기. 닫으면 입력을 버린다
-  const registerDialog = createDialog({ dialog: ui.dialog, closeButton: ui.close, onClose: resetEntry });
-  const importer = createDialog({
-    dialog: ui.importDialog,
-    closeButton: ui.importClose,
+  // [도서 등록] 창: "한 권"·"파일" 고르기. 고르기를 바꿔도 입력은 남기고, 닫으면 둘 다 버린다
+  let filed = false; // 이번에 연 창에서 "파일"을 골랐는지. 닫을 때 표를 다시 읽는다
+  const registerDialog = createDialog({
+    dialog: ui.dialog,
+    closeButton: ui.close,
     onClose: () => {
+      resetEntry();
       ui.imports.reset();
-      search(lastQuery); // 적용했으면 가져온 책이 보이게 표를 다시 읽는다
+      if (filed) search(lastQuery); // 파일로 등록했으면 등록한 책이 보이게 표를 다시 읽는다
+      filed = false;
     },
   });
-  ui.open.addEventListener("click", () => {
-    if (internal) {
-      resetEntry();
-      registerDialog.open(ui.open);
-    } else {
+
+  function pick(kind) {
+    const file = kind === "file";
+    ui.pickSingle.setAttribute("aria-selected", String(!file));
+    ui.pickFile.setAttribute("aria-selected", String(file));
+    ui.single.hidden = file;
+    ui.file.hidden = !file;
+    ui.dialog.classList.toggle("dialog-wide", file);
+    if (file) {
+      filed = true;
       ui.imports.show();
-      importer.open(ui.open);
     }
+  }
+
+  ui.pickSingle.addEventListener("click", () => pick("single"));
+  ui.pickFile.addEventListener("click", () => pick("file"));
+  ui.open.addEventListener("click", () => {
+    resetEntry();
+    pick("single");
+    registerDialog.open(ui.open);
   });
   ui.isbn.addEventListener("change", checkIsbn);
   // ISBN을 고치면 확인해 둔 책은 버린다
@@ -309,7 +324,6 @@ export function createCollection(ui) {
   return {
     show() {
       registerDialog.close();
-      importer.close();
       resetEntry();
       search(lastQuery);
       ui.q.value = lastQuery;
