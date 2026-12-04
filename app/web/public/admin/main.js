@@ -25,11 +25,11 @@ function onUnauthorized() {
   goLogin();
 }
 
-// 연체 안내와 장서는 자체 대출 기관만, 장서 가져오기는 외부 대출 기관만 쓴다. 운영 방식은 여기서 한 번 읽는다.
+// 연체 안내는 자체 대출 기관만 쓴다. [도서 목록]은 두 방식 모두 보이고, [도서 등록] 창과 줄 행동이 방식마다 다르다
+// (자체 대출: 한 권 넣기·상태·반납, 외부 대출: 파일로 넣기). 운영 방식은 여기서 한 번 읽는다.
 // 기관 정보를 못 읽으면 모두 숨긴 채 둔다(서버 409가 방어선). 회원·도서관 안내는 두 방식 모두 보인다.
 let overdueEnabled = false;
 let collectionEnabled = false;
-let importsEnabled = false;
 let libraryMode = null; // [오늘]의 셋째 줄: "internal" | "external" | null(못 읽음)
 async function loadLibrary() {
   try {
@@ -38,13 +38,11 @@ async function loadLibrary() {
       overdueEnabled = true;
       $("tab-overdue").hidden = false;
       $("group-templates").hidden = false;
+    }
+    if (mode === "internal" || mode === "external") {
       collectionEnabled = true;
       $("tab-collection").hidden = false;
-      libraryMode = "internal";
-    } else if (mode === "external") {
-      importsEnabled = true;
-      $("tab-imports").hidden = false;
-      libraryMode = "external";
+      libraryMode = mode;
     }
   } catch (error) {
     if (error.kind === "unauthorized") onUnauthorized();
@@ -105,15 +103,13 @@ const closures = createClosures({
   table: $("closure-table"),
   onUnauthorized,
 });
-// [도서 분류]: 운영 방식에 따라 둘 중 하나만 보인다
-for (const where of ["imports", "collection"]) {
-  attachClassify({
-    button: $(`classify-${where}`),
-    result: $(`classify-${where}-result`),
-    error: $(`classify-${where}-error`),
-    onUnauthorized,
-  });
-}
+// [도서 분류]: [도서 목록] 칸 머리 한 곳
+attachClassify({
+  button: $("classify-collection"),
+  result: $("classify-collection-result"),
+  error: $("classify-collection-error"),
+  onUnauthorized,
+});
 
 const tabs = {
   today: createToday({
@@ -163,17 +159,6 @@ const tabs = {
     },
     onUnauthorized,
   }),
-  imports: createImports({
-    form: $("import-form"),
-    file: $("import-file"),
-    fileName: $("import-file-name"),
-    submit: $("import-submit"),
-    columns: $("import-columns"),
-    error: $("import-error"),
-    summary: $("import-summary"),
-    list: $("list-imports"),
-    onUnauthorized,
-  }),
   collection: createCollection({
     searchForm: $("collection-form"),
     q: $("collection-q"),
@@ -182,6 +167,7 @@ const tabs = {
     table: $("collection-table"),
     more: $("collection-more"),
     open: $("register-open"),
+    dialog: $("register-dialog"),
     form: $("register-form"),
     isbn: $("register-isbn"),
     found: $("register-found"),
@@ -199,6 +185,21 @@ const tabs = {
     submit: $("register-submit"),
     close: $("register-close"),
     formError: $("register-error"),
+    importDialog: $("import-dialog"),
+    importClose: $("import-close"),
+    // 파일로 넣기 창(외부 대출 기관)의 가져오기. 창을 열 때 지난 기록을 읽는다
+    imports: createImports({
+      form: $("import-form"),
+      file: $("import-file"),
+      fileName: $("import-file-name"),
+      submit: $("import-submit"),
+      columns: $("import-columns"),
+      error: $("import-error"),
+      summary: $("import-summary"),
+      list: $("list-imports"),
+      onUnauthorized,
+    }),
+    mode: () => libraryMode,
     onUnauthorized,
   }),
   members: createMembers({
@@ -208,6 +209,7 @@ const tabs = {
     table: $("member-table"),
     more: $("member-more"),
     open: $("member-open"),
+    dialog: $("member-dialog"),
     form: $("member-form"),
     number: $("member-number"),
     name: $("member-name"),
@@ -217,6 +219,11 @@ const tabs = {
     formError: $("member-form-error"),
     notice: $("member-notice"),
     sort: $("member-sort"),
+    infoDialog: $("member-info-dialog"),
+    infoClose: $("member-info-close"),
+    infoBody: $("member-info-body"),
+    infoError: $("member-info-error"),
+    infoActivity: $("member-info-activity"),
     mode: () => libraryMode,
     onUnauthorized,
   }),
@@ -235,7 +242,6 @@ function tabName() {
   const name = location.hash.slice(1);
   if (!(name in tabs)) return DEFAULT_TAB;
   if (name === "overdue" && !overdueEnabled) return DEFAULT_TAB;
-  if (name === "imports" && !importsEnabled) return DEFAULT_TAB;
   if (name === "collection" && !collectionEnabled) return DEFAULT_TAB;
   return name;
 }

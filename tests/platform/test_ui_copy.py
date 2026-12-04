@@ -348,13 +348,28 @@ def test_tabs_and_login_title() -> None:
         "승인 목록",
         "희망도서",
         "오늘의 연체",
-        "책 가져오기",
-        "책 목록",
+        "도서 목록",
         "회원",
         "도서관 안내",
     ]
     login = _screen_files()["login/index.html"]
     assert "<title>직원 로그인</title>" in login and "<h1>직원 로그인</h1>" in login
+
+
+def test_admin_labels_use_doseo() -> None:
+    """[platform/web-ui] 화면 용어 / 관리자 이름표는 도서
+
+    관리자 화면의 탭·버튼·창 제목과 그 이름을 가리키는 문장은 "도서 목록"·"도서 등록"이다.
+    해요체 문장의 "책"(찾은 책이 없어요. 등)과 이용자 화면은 그대로다.
+    """
+    admin = {name: text for name, text in _screen_files().items() if name.startswith("admin/")}
+    old = ("책 목록", "책 등록", "책 가져오기")
+    assert not [(name, w) for name, text in admin.items() for w in old if w in text]
+    html = admin["admin/index.html"]
+    assert ">도서 목록<" in html and ">도서 등록<" in html
+    assert "찾은 책이 없어요." in admin["admin/collection.js"]
+    librarian = _screen_files()["librarian/index.html"]
+    assert ">책 찾기<" in librarian and ">담은 책<" in librarian
 
 
 def test_changed_buttons() -> None:

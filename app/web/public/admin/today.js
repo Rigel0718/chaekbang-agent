@@ -117,7 +117,7 @@ export function createToday(ui) {
     const imports = await api.importList(1);
     const record = imports.items[0];
     if (!record) {
-      return todoRow({ count: null, number: "", title: "아직 가져온 파일이 없어요.", tab: "imports", label: "책 가져오기" });
+      return todoRow({ count: null, number: "", title: "아직 가져온 파일이 없어요.", tab: "collection", label: "도서 목록" });
     }
     const at = record.applied_at || record.created_at;
     const days = daysAgo(at);
@@ -126,8 +126,8 @@ export function createToday(ui) {
       number: days === 0 ? "오늘" : `${days}일 전`,
       title: `마지막 가져오기 ${monthDay(at)}`,
       sub: `${record.filename} · ${IMPORT_STATUS[record.status] || record.status}`,
-      tab: "imports",
-      label: "책 가져오기",
+      tab: "collection",
+      label: "도서 목록",
     });
   }
 

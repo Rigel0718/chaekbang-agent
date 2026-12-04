@@ -20,8 +20,7 @@
     <button type="button" class="tab" data-tab="approvals" id="tab-approvals">승인 목록 <span id="pending-count" class="badge" hidden></span></button>
     <button type="button" class="tab" data-tab="requests" id="tab-requests">희망도서</button>
     <button type="button" class="tab" data-tab="overdue" id="tab-overdue" hidden>오늘의 연체</button>
-    <button type="button" class="tab" data-tab="imports" id="tab-imports" hidden>책 가져오기</button>
-    <button type="button" class="tab" data-tab="collection" id="tab-collection" hidden>책 목록</button>
+    <button type="button" class="tab" data-tab="collection" id="tab-collection" hidden>도서 목록</button>
     <button type="button" class="tab" data-tab="members" id="tab-members">회원</button>
     <button type="button" class="tab" data-tab="guide" id="tab-guide">도서관 안내</button>
   </nav>
@@ -59,8 +58,10 @@
       </div>
       <div id="chat-thread" class="thread" aria-live="polite"></div>
       <form id="chat-form" class="chat-form" autocomplete="off">
-        <input id="chat-input" type="text" maxlength="500" placeholder="예: 분야별로 책이 몇 권인지 알려 주세요" aria-label="AI 도우미에게 질문" autocomplete="off">
-        <button type="submit" id="chat-send" class="primary">보내기</button>
+        <div id="chat-field" class="chat-field">
+          <input id="chat-input" type="text" maxlength="500" placeholder="예: 분야별로 책이 몇 권인지 알려 주세요" aria-label="AI 도우미에게 질문" autocomplete="off">
+          <button type="submit" id="chat-send" class="send-icon" aria-label="보내기"><svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22 11 13 2 9z"/></svg></button>
+        </div>
         <button type="button" id="chat-new" class="btn btn-quiet">새 대화</button>
       </form>
     </section>
@@ -88,30 +89,6 @@
       <ul class="list" id="list-overdue"></ul>
     </section>
 
-    <section id="panel-imports" class="panel" data-panel="imports" hidden>
-      <div class="classify">
-        <button type="button" id="classify-imports" class="btn">도서 분류</button>
-        <p class="muted">서지 정보를 채운 뒤 눌러 주세요. 어린이 도서 같은 이용 대상을 다시 나누고, 직접 정한 것은 바뀌지 않아요.</p>
-        <p id="classify-imports-result" class="classify-result" role="status"></p>
-        <p id="classify-imports-error" class="alert alert-error" role="alert"></p>
-      </div>
-      <h2>책 목록 파일 올리기</h2>
-      <form id="import-form" class="pick">
-        <input id="import-file" class="visually-hidden" type="file" accept=".xlsx,.xls,.csv,.txt" aria-label="책 목록 파일(xlsx, CSV)">
-        <label for="import-file" class="btn">파일 고르기</label>
-        <div class="file-name">
-          <p id="import-file-name">고른 파일이 없어요</p>
-          <p class="muted">대출 프로그램에서 내보낸 엑셀이나 CSV 파일</p>
-        </div>
-        <button type="submit" id="import-submit" class="primary" disabled>올리기</button>
-      </form>
-      <div id="import-columns" class="import-columns"></div>
-      <p id="import-error" class="alert alert-error" role="alert"></p>
-      <div id="import-summary"></div>
-      <h2>지난 가져오기</h2>
-      <ul class="list" id="list-imports"></ul>
-    </section>
-
     <section id="panel-collection" class="panel" data-panel="collection" hidden>
       <div class="classify">
         <button type="button" id="classify-collection" class="btn">도서 분류</button>
@@ -125,29 +102,55 @@
           <button type="submit" class="primary">찾기</button>
           <button type="button" id="collection-all" class="btn" hidden>전체 보기</button>
         </form>
-        <button type="button" id="register-open" class="btn">책 등록</button>
+        <button type="button" id="register-open" class="btn">도서 등록</button>
       </div>
-      <form id="register-form" class="entry-form" autocomplete="off" novalidate hidden>
-        <label>ISBN <input id="register-isbn" type="text" maxlength="20" autocomplete="off"></label>
-        <p id="register-found" class="entry-wide muted" hidden></p>
-        <label id="register-title-field">도서명 <input id="register-title" type="text" autocomplete="off"></label>
-        <label id="register-author-field">저자 <input id="register-author" type="text" autocomplete="off"></label>
-        <label>등록번호 <input id="register-accession" type="text" autocomplete="off"></label>
-        <label>청구기호 <input id="register-call" type="text" autocomplete="off"></label>
-        <label>입수 구분
-          <select id="register-acquisition">
-            <option value="purchased">매입</option>
-            <option value="donated">기증</option>
-          </select>
-        </label>
-        <label id="register-price-field">구입가 <input id="register-price" type="number" min="0" step="1" inputmode="numeric" autocomplete="off"></label>
-        <label id="register-donor-field" hidden>기증처 <input id="register-donor" type="text" autocomplete="off"></label>
-        <div class="entry-wide detail-actions">
-          <button type="submit" id="register-submit" class="primary">등록</button>
-          <button type="button" id="register-close" class="btn">닫기</button>
+      <!-- [도서 등록]: 운영 방식마다 하나. 자체 대출은 한 권 직접 넣기, 외부 대출은 파일로 넣기(change polish-ui-dialogs) -->
+      <dialog id="register-dialog" class="dialog" aria-labelledby="register-title-head">
+        <div class="dialog-head">
+          <h2 id="register-title-head">도서 등록</h2>
+          <button type="button" id="register-close" class="btn btn-quiet">닫기</button>
         </div>
-        <p id="register-error" class="entry-wide alert alert-error" role="alert"></p>
-      </form>
+        <form id="register-form" class="entry-form" autocomplete="off" novalidate>
+          <label>ISBN <input id="register-isbn" type="text" maxlength="20" autocomplete="off"></label>
+          <p id="register-found" class="entry-wide muted" hidden></p>
+          <label id="register-title-field">도서명 <input id="register-title" type="text" autocomplete="off"></label>
+          <label id="register-author-field">저자 <input id="register-author" type="text" autocomplete="off"></label>
+          <label>등록번호 <input id="register-accession" type="text" autocomplete="off"></label>
+          <label>청구기호 <input id="register-call" type="text" autocomplete="off"></label>
+          <label>입수 구분
+            <select id="register-acquisition">
+              <option value="purchased">매입</option>
+              <option value="donated">기증</option>
+            </select>
+          </label>
+          <label id="register-price-field">구입가 <input id="register-price" type="number" min="0" step="1" inputmode="numeric" autocomplete="off"></label>
+          <label id="register-donor-field" hidden>기증처 <input id="register-donor" type="text" autocomplete="off"></label>
+          <div class="entry-wide detail-actions">
+            <button type="submit" id="register-submit" class="primary">등록</button>
+          </div>
+          <p id="register-error" class="entry-wide alert alert-error" role="alert"></p>
+        </form>
+      </dialog>
+      <dialog id="import-dialog" class="dialog dialog-wide" aria-labelledby="import-title-head">
+        <div class="dialog-head">
+          <h2 id="import-title-head">파일로 넣기</h2>
+          <button type="button" id="import-close" class="btn btn-quiet">닫기</button>
+        </div>
+        <form id="import-form" class="pick">
+          <input id="import-file" class="visually-hidden" type="file" accept=".xlsx,.xls,.csv,.txt" aria-label="도서 목록 파일(xlsx, CSV)">
+          <label for="import-file" class="btn">파일 고르기</label>
+          <div class="file-name">
+            <p id="import-file-name">고른 파일이 없어요</p>
+            <p class="muted">대출 프로그램에서 내보낸 엑셀이나 CSV 파일</p>
+          </div>
+          <button type="submit" id="import-submit" class="primary" disabled>올리기</button>
+        </form>
+        <div id="import-columns" class="import-columns"></div>
+        <p id="import-error" class="alert alert-error" role="alert"></p>
+        <div id="import-summary"></div>
+        <h3 class="dialog-sub">지난 가져오기</h3>
+        <ul class="list" id="list-imports"></ul>
+      </dialog>
       <p id="collection-error" class="alert alert-error" role="alert"></p>
       <div id="collection-table" class="table-wrap"></div>
       <button type="button" id="collection-more" class="btn" hidden>더 보기</button>
@@ -159,19 +162,34 @@
           <input id="member-q" type="text" maxlength="100" placeholder="이름·회원번호" aria-label="이름, 회원번호" autocomplete="off">
           <button type="submit" class="primary">찾기</button>
         </form>
-        <select id="member-sort" class="sort-select" aria-label="정렬"></select>
         <button type="button" id="member-open" class="btn">회원 등록</button>
+        <select id="member-sort" class="sort-select" aria-label="정렬"></select>
       </div>
-      <form id="member-form" class="entry-form" autocomplete="off" novalidate hidden>
-        <label>회원번호 <input id="member-number" type="text" maxlength="50" placeholder="비우면 다음 번호" autocomplete="off"></label>
-        <label>이름 <input id="member-name" type="text" autocomplete="off"></label>
-        <label>휴대폰 번호 <input id="member-phone" type="tel" autocomplete="off"></label>
-        <div class="entry-wide detail-actions">
-          <button type="submit" id="member-submit" class="primary">등록</button>
-          <button type="button" id="member-close" class="btn">닫기</button>
+      <dialog id="member-dialog" class="dialog" aria-labelledby="member-title-head">
+        <div class="dialog-head">
+          <h2 id="member-title-head">회원 등록</h2>
+          <button type="button" id="member-close" class="btn btn-quiet">닫기</button>
         </div>
-        <p id="member-form-error" class="entry-wide alert alert-error" role="alert"></p>
-      </form>
+        <form id="member-form" class="entry-form" autocomplete="off" novalidate>
+          <label>회원번호 <input id="member-number" type="text" maxlength="50" placeholder="비우면 다음 번호" autocomplete="off"></label>
+          <label>이름 <input id="member-name" type="text" autocomplete="off"></label>
+          <label>휴대폰 번호 <input id="member-phone" type="tel" autocomplete="off"></label>
+          <div class="entry-wide detail-actions">
+            <button type="submit" id="member-submit" class="primary">등록</button>
+          </div>
+          <p id="member-form-error" class="entry-wide alert alert-error" role="alert"></p>
+        </form>
+      </dialog>
+      <!-- 회원 정보: 줄을 누르면 뜨는 작은 창. 기본 정보와 지금 이용, [수정]·[삭제](change polish-ui-dialogs) -->
+      <dialog id="member-info-dialog" class="dialog" aria-labelledby="member-info-title">
+        <div class="dialog-head">
+          <h2 id="member-info-title">회원 정보</h2>
+          <button type="button" id="member-info-close" class="btn btn-quiet">닫기</button>
+        </div>
+        <div id="member-info-body" class="member-info"></div>
+        <p id="member-info-error" class="alert alert-error" role="alert"></p>
+        <div id="member-info-activity" class="activity"></div>
+      </dialog>
       <p id="member-error" class="alert alert-error" role="alert"></p>
       <p id="member-notice" class="notice-line" role="status"></p>
       <div id="member-table" class="table-wrap"></div>

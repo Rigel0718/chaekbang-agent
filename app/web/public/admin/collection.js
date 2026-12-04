@@ -1,6 +1,9 @@
-// 장서 탭(자체 대출 기관): 서명·저자·등록번호로 사본 찾기, 상태 바꾸기, 반납, 책 등록.
-// 변수 이름 holding은 사본(HoldingRead)에만 쓴다(테스트가 본다). 탭에 들어올 때마다 지난 찾기를 다시 읽는다.
+// [도서 목록] 탭(두 운영 방식): 서명·저자·등록번호로 사본 찾기, [도서 등록] 창.
+// 자체 대출 기관은 상태 바꾸기·반납과 한 권 직접 넣기 창, 외부 대출 기관은 상태 글자와 파일로 넣기 창(가져오기)이다.
+// 운영 방식은 main.js가 넘긴다. 변수 이름 holding은 사본(HoldingRead)에만 쓴다(테스트가 본다).
+// 탭에 들어올 때마다 지난 찾기를 다시 읽는다.
 import { api, GENERIC_ERROR } from "../shared/api.js";
+import { createDialog } from "../shared/dialog.js";
 import { button, el } from "../shared/dom.js";
 import { emptyLine, skeletonTable } from "./ui.js";
 
@@ -26,8 +29,9 @@ function message(error) {
   return error.kind === "invalid" ? INVALID_INPUT : GENERIC_ERROR;
 }
 
-// ui: index.html의 장서 요소들과 onUnauthorized()
+// ui: index.html의 장서 요소들, imports(가져오기 화면), mode(), onUnauthorized()
 export function createCollection(ui) {
+  const internal = ui.mode() === "internal";
   let lastQuery = ""; // 마지막으로 찾은 글자(비면 처음 목록: 최근 등록순). 탭에 돌아오면 다시 읽는다.
   let offset = 0;
   let view = 0; // 새로 찾으면 늘어난다. 늦게 온 응답을 버린다.
@@ -41,11 +45,14 @@ export function createCollection(ui) {
     target.textContent = message(error);
   }
 
+  // 상태 고르기는 두 운영 방식 같다. 대출 중은 공통 대출 상태 배지이고 [반납]은 자체 대출 기관만
+  // (외부 대출 기관의 반납은 이 시스템이 하지 않는다. 서버 409)
   function statusCell(holding) {
     if (holding.status === ON_LOAN) {
-      // 대출 중은 공통 대출 상태 배지와 조용한 [반납]
+      const badge = el("span", { className: "status loan-state", text: "대출 중" });
+      if (!internal) return el("td", { children: [badge] });
       const back = button("반납", () => returnHolding(holding, back), "btn btn-quiet");
-      return el("td", { children: [el("span", { className: "status loan-state", text: "대출 중" }), back] });
+      return el("td", { children: [badge, back] });
     }
     const select = el("select", { attrs: { "aria-label": `${holding.accession_number} 상태` } });
     for (const [value, label] of Object.entries(STATUS_OPTIONS)) {
@@ -139,7 +146,7 @@ export function createCollection(ui) {
     load();
   }
 
-  // ---- 책 등록 ----
+  // ---- 도서 등록 ----
 
   function setBook(value) {
     owned = value;
@@ -245,9 +252,8 @@ export function createCollection(ui) {
       const payload = holdingBody();
       await api.createHolding({ library_book_id: owned.id, ...payload });
       if (mine !== entry) return;
-      // 성공은 알리지 않고 칸을 닫은 뒤 그 등록번호로 찾는다
-      ui.form.hidden = true;
-      resetEntry();
+      // 성공은 알리지 않고 창을 닫은 뒤 그 등록번호로 찾는다
+      registerDialog.close();
       ui.q.value = payload.accession_number;
       search(payload.accession_number);
     } catch (error) {
@@ -269,14 +275,25 @@ export function createCollection(ui) {
     search("");
   });
   ui.more.addEventListener("click", load);
-  ui.open.addEventListener("click", () => {
-    resetEntry();
-    ui.form.hidden = false;
-    ui.isbn.focus();
+
+  // [도서 등록] 창: 자체 대출은 한 권 직접 넣기, 외부 대출은 파일로 넣기. 닫으면 입력을 버린다
+  const registerDialog = createDialog({ dialog: ui.dialog, closeButton: ui.close, onClose: resetEntry });
+  const importer = createDialog({
+    dialog: ui.importDialog,
+    closeButton: ui.importClose,
+    onClose: () => {
+      ui.imports.reset();
+      search(lastQuery); // 적용했으면 가져온 책이 보이게 표를 다시 읽는다
+    },
   });
-  ui.close.addEventListener("click", () => {
-    ui.form.hidden = true;
-    resetEntry();
+  ui.open.addEventListener("click", () => {
+    if (internal) {
+      resetEntry();
+      registerDialog.open(ui.open);
+    } else {
+      ui.imports.show();
+      importer.open(ui.open);
+    }
   });
   ui.isbn.addEventListener("change", checkIsbn);
   // ISBN을 고치면 확인해 둔 책은 버린다
@@ -291,7 +308,8 @@ export function createCollection(ui) {
 
   return {
     show() {
-      ui.form.hidden = true;
+      registerDialog.close();
+      importer.close();
       resetEntry();
       search(lastQuery);
       ui.q.value = lastQuery;
