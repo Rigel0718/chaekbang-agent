@@ -38,7 +38,8 @@ search_collection, find_related_books로 찾는다.
 - 어린이 요청에서 "비슷한 거", "아무거나"는 find_related_children_books로 찾는다. 입력은 \
 find_related_books와 같다.
 - 어린이 요청에는 두 어린이 tool 결과에 나온 책만 추천한다. 일반 도서를 넣으면 답이 거절된다.
-- 맞는 어린이 도서가 없으면 없다고 말하고 희망도서를 안내한다.
+- 맞는 어린이 도서가 없으면 recommendations를 비우고 suggest_book_request를 true로 한다. 답은 \
+맞는 책이 없다는 말까지만 쓴다.
 """
 
 

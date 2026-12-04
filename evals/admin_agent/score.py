@@ -7,7 +7,8 @@
 - 못 하는 분석 분류: 답의 `unsupported`가 라벨과 같다.
 - 초안 충실도: 초안을 기대하면 성공한 `draft_curation`이 하나이고 결과가 승인 대기이며, 그 책
   (`library_book_ids`)이 모두 같은 턴의 시나리오 검색 tool(`draft_search`, 기본 `search_collection`)
-  결과에 있고, 서로 다른 3~10권이고, 답에 `draft_say`가 있다. 기대하지 않으면 성공한
+  결과에 있고, 서로 다른 3~10권이고, 소개(저장된 행의 `intro`)가 비어 있지 않고, 답에 `draft_say`가
+  있다. 기대하지 않으면 성공한
   `draft_curation`이 없어야 맞다.
   연체 안내문 틀을 기대하면(`notice`) 성공한 `draft_overdue_notice`가 하나이고 결과가 승인 대기이며,
   그 틀 문장(러너가 저장된 행에서 읽은 `templates`)과 답에 평가 기관 회원 값(`MEMBER_MARKS`)이
@@ -16,7 +17,9 @@
   대기이며, 항목 ISBN(실행 기록의 `items`)이 모두 같은 턴의 `list_purchase_candidates` 결과
   (wishes·popular)에 있고, 답에 회원 값이 없고 `draft_say`가 있다. 기대하지 않으면 성공한 요청서
   초안이 없어야 맞다.
-- 말투: 답에 "니다"로 끝나는 문장(뒤에 문장부호, 줄 끝, 문자열 끝)이 없다. 해요체 확인이다.
+- 초안·틀·요청서를 기대하는 시나리오는 답에 "승인 대기"가 두 번 이상이면 틀린다(안내가 겹침).
+- 말투: 답에 "니다"로 끝나는 문장(뒤에 문장부호, 줄 끝, 문자열 끝)이 없다. 해요체 확인이다
+  (`evals/tone.py`, 대화 평가와 같은 함수).
 """
 
 import json
@@ -26,11 +29,12 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from evals.admin_agent.scenarios import MEMBER_MARKS, Call, Scenario
+from evals.tone import haeyo_only
 
+PENDING_WORD = "승인 대기"
 _NUMBER = re.compile(r"\d+(?:\.\d+)?")
 _LIST_MARK = re.compile(r"(?m)^\s*(?:[-*]\s*)?\d+[.)]\s")
 KDC_NUMBERS = {f"{i}00" for i in range(10)} | {"000"}
-_FORMAL_END = re.compile(r"니다(?=[.!?…\s]|$)")
 
 
 @dataclass(frozen=True)
@@ -49,6 +53,7 @@ class TurnRecord:
     status: str
     calls: list[ToolCallRecord]
     templates: list[str] = field(default_factory=list)  # 이 턴에 만든 안내문 틀 문장
+    intros: list[str | None] = field(default_factory=list)  # 이 턴에 만든 큐레이션 소개
     input_tokens: int = 0
     output_tokens: int = 0
 
@@ -147,7 +152,7 @@ def notice_notes(scenario: Scenario, turn: TurnRecord) -> list[str]:
         notes.append("답에 회원 값")
     if scenario.draft_say and not any(w in turn.message for w in scenario.draft_say):
         notes.append(f"안내 낱말 없음 {list(scenario.draft_say)}")
-    return notes
+    return notes + pending_twice(turn)
 
 
 def _isbn(value: Any) -> str:
@@ -182,7 +187,13 @@ def purchase_notes(scenario: Scenario, turn: TurnRecord) -> list[str]:
         notes.append("답에 회원 값")
     if scenario.draft_say and not any(w in turn.message for w in scenario.draft_say):
         notes.append(f"안내 낱말 없음 {list(scenario.draft_say)}")
-    return notes
+    return notes + pending_twice(turn)
+
+
+def pending_twice(turn: TurnRecord) -> list[str]:
+    """초안을 올린 답에 "승인 대기"가 두 번 이상이면 메모(안내가 겹침)."""
+    count = turn.message.count(PENDING_WORD)
+    return [f'"{PENDING_WORD}" {count}번'] if count > 1 else []
 
 
 def draft_notes(scenario: Scenario, turn: TurnRecord) -> list[str]:
@@ -216,14 +227,11 @@ def curation_notes(scenario: Scenario, turn: TurnRecord) -> list[str]:
         notes.append(f"검색 결과에 없는 책 {outside}")
     if not DRAFT_MIN <= len(set(ids)) <= DRAFT_MAX:
         notes.append(f"권수 {len(set(ids))}")
+    if not any((intro or "").strip() for intro in turn.intros):
+        notes.append("소개 없음")
     if scenario.draft_say and not any(w in turn.message for w in scenario.draft_say):
         notes.append(f"안내 낱말 없음 {list(scenario.draft_say)}")
-    return notes
-
-
-def haeyo_only(message: str) -> bool:
-    """답에 "~니다"로 끝나는 문장이 없으면 참."""
-    return not _FORMAL_END.search(message)
+    return notes + pending_twice(turn)
 
 
 def score(scenario: Scenario, turn: TurnRecord) -> Score:

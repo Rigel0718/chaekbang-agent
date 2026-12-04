@@ -120,8 +120,8 @@ async def _draft(ctx: ToolContext, data: DraftPurchaseInput) -> dict[str, Any]:
         "status": request.status.value,
         "item_count": len(request.items),
         "note": (
-            "승인 대기로 올렸다. 금액은 관리 화면의 요청서 상세에서 YES24 정가로 계산되고 "
-            "승인할 때 기록된다고 알린다. 금액이나 예산 숫자를 말하지 않는다."
+            "승인 대기 상태다. 금액은 [승인 목록]의 요청서 상세에서 YES24 정가로 계산되고 "
+            "승인할 때 기록된다. 금액이나 예산 숫자를 말하지 않는다."
         ),
     }
 

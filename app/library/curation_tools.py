@@ -36,7 +36,9 @@ NO_CURATION = (
 
 class DraftCurationInput(ToolInput):
     title: str = Field(description=f"큐레이션 제목. {TITLE_LIMIT}자 이내")
-    intro: str | None = Field(description=f"한두 문장 소개. {INTRO_LIMIT}자 이내, 없으면 null")
+    intro: str | None = Field(
+        description=f"주제를 말하는 한 문장 소개. 꼭 쓴다. {INTRO_LIMIT}자 이내"
+    )
     library_book_ids: list[int] = Field(
         description=(
             f"담을 책의 library_book_id. 이번 대화의 search_collection 결과에 나온 책만, "
@@ -80,7 +82,7 @@ async def _draft(ctx: ToolContext, data: DraftCurationInput) -> dict[str, Any]:
         "curation_id": curation.id,
         "status": curation.status.value,
         "book_count": len(curation.items),
-        "note": "승인 대기로 올렸다. 관리자가 승인해야 이용자 화면에 게시된다고 알린다.",
+        "note": "승인 대기 상태다. 관리자가 승인해야 이용자 화면에 게시된다.",
     }
 
 

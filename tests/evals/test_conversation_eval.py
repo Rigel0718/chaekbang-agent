@@ -4,7 +4,7 @@
 """
 
 import json
-from dataclasses import replace
+from dataclasses import asdict, replace
 from decimal import Decimal
 from pathlib import Path
 
@@ -358,6 +358,64 @@ def test_summary_not_pooled_and_cost() -> None:
         runs, {"topic": {"t01": {"a": 2, "z": 0}}, "similar": {}, "history": {}}, [], "gpt-6-luna"
     )
     assert NOT_POOLED not in labeled
+
+
+# --- 답 말투 지표 (polish-agent-prompts) ---
+
+
+def _tone_run(message: str) -> ItemRun:
+    from evals.librarian.checks import ScenarioResult, TurnResult
+
+    chat_item = ChatItem("topic", "t01", Group.KEYWORD, replace(_scenario_stub()))
+    answer = {"message": message, "recommendations": [], "suggest_book_request": False}
+    turn = TurnResult("x", answer, "succeeded", 1, (), False)
+    return item_run(chat_item, ScenarioResult(chat_item.scenario, [turn]), [], {})
+
+
+def test_tone_mixed_style() -> None:
+    """[platform/conversation-recommendation-evals] 답 말투 지표 / 섞인 말투"""
+    run = _tone_run("공룡 책을 골랐어요. 아이와 읽기 좋습니다.")
+    assert run.tone_ok is False and run.tone_hits == ["니다"]
+
+
+def test_tone_off_screen_word() -> None:
+    """[platform/conversation-recommendation-evals] 답 말투 지표 / 화면에 없는 말"""
+    run = _tone_run("소장 도서 중에 골랐어요.")
+    assert run.tone_ok is False and run.tone_hits == ["소장 도서"]
+
+
+def test_tone_haeyo() -> None:
+    """[platform/conversation-recommendation-evals] 답 말투 지표 / 해요체 답"""
+    run = _tone_run("이 도서관에 있는 책 중에 골랐어요.")
+    assert run.tone_ok is True and run.tone_hits == []
+
+
+def test_tone_not_in_exit_code() -> None:
+    """[platform/conversation-recommendation-evals] 답 말투 지표 / 말투는 종료 코드에 넣지 않음"""
+    assert exit_code([_run("t01", Group.KEYWORD, tone_ok=False, tone_hits=["니다"])]) == 0
+
+
+def test_tone_old_saved_run() -> None:
+    """[platform/conversation-recommendation-evals] 답 말투 지표 / 저장된 옛 실행"""
+    old = asdict(_run("t01", Group.KEYWORD))
+    del old["tone_ok"], old["tone_hits"]
+    loaded = ItemRun(**{**old, "group": Group(old["group"])})
+    assert loaded.tone_ok is None and loaded.tone_hits == []
+    text = summary([loaded], {"topic": {}, "similar": {}, "history": {}}, [], "gpt-6-luna")
+    assert "말투 맞음 0/0" in text
+
+
+def test_summary_tone_and_single_card() -> None:
+    """[platform/conversation-recommendation-evals] 묶음별 요약 / 말투와 카드 1장 줄"""
+    runs = [
+        _run("t01", Group.KEYWORD, cards=["a"], tone_ok=True),
+        _run("t02", Group.KEYWORD, cards=["a"], tone_ok=True),
+        _run("t03", Group.KEYWORD, cards=["a", "b"], tone_ok=True),
+        _run("t04", Group.KEYWORD, cards=["a", "b"], tone_ok=False, tone_hits=["소장 도서"]),
+    ]
+    text = summary(runs, {"topic": {}, "similar": {}, "history": {}}, [], "gpt-6-luna")
+    assert "말투 맞음 3/4, topic/t04(소장 도서)" in text
+    assert "카드 1장 2개" in text
 
 
 # --- 규칙 위반 ---

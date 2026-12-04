@@ -77,8 +77,8 @@ async def _draft(ctx: ToolContext, data: DraftOverdueNoticeInput) -> dict[str, A
         "status": template.status.value,
         "overdue_count": len(loans),
         "note": (
-            "승인 대기로 올렸다. 관리자가 승인하면 이 틀로 연체 안내 목록이 만들어진다고 알린다. "
-            "채운 문안과 회원 정보는 관리 화면의 연체 안내 목록에서만 볼 수 있다."
+            "승인 대기 상태다. 관리자가 승인하면 [오늘의 연체]에 회원별 안내 문장이 나온다. "
+            "채운 문안과 회원 정보는 [오늘의 연체]에서만 볼 수 있다."
         ),
     }
 

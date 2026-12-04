@@ -457,7 +457,6 @@ def test_tools_same_for_both_loan_modes() -> None:
 def test_internal_prompt_points_to_screen() -> None:
     """[agent/librarian] 화면 기능 안내 문구 / 자체 대출 기관의 안내 문구"""
     profile = build_librarian_profiles()[LoanMode.INTERNAL]
-    assert profile.version == "v8"
     assert "[대출·반납]" in profile.system_prompt
     assert "[희망도서 신청]" in profile.system_prompt
 
@@ -465,10 +464,46 @@ def test_internal_prompt_points_to_screen() -> None:
 def test_external_prompt_points_to_desk() -> None:
     """[agent/librarian] 화면 기능 안내 문구 / 외부 대출 기관의 안내 문구"""
     profile = build_librarian_profiles()[LoanMode.EXTERNAL]
-    assert profile.version == "v8"
     assert "[대출·반납]" not in profile.system_prompt
     assert "데스크" in profile.system_prompt
     assert "[희망도서 신청]" in profile.system_prompt
+
+
+def test_profile_version() -> None:
+    """[agent/librarian] 화면 기능 안내 문구 / 프로필 버전"""
+    assert {p.version for p in build_librarian_profiles().values()} == {"v9"}
+
+
+# --- 답 말투와 권수, 희망도서 안내 (polish-agent-prompts) ---
+
+
+def test_prompt_tone_rule() -> None:
+    """[agent/librarian] AI 사서 답 말투와 화면 말 / 프롬프트의 말투 규칙"""
+    for profile in build_librarian_profiles().values():
+        prompt = profile.system_prompt
+        assert "답(message)은 해요체로 쓴다" in prompt
+        assert '"~입니다", "~습니다"로 끝나는 문장을 쓰지' in prompt
+        assert '답에는 "소장 도서", "장서", "사본"을 쓰지 않는다' in prompt
+
+
+def test_prompt_several_books_rule() -> None:
+    """[agent/librarian] 맞는 책이 여럿이면 여러 권 / 프롬프트의 권수 규칙"""
+    for profile in build_librarian_profiles().values():
+        assert "둘 이상이면 2권 이상 추천한다. 1권만 내지 않는다" in profile.system_prompt
+
+
+def test_prompt_no_match_message_stops_at_none() -> None:
+    """[agent/librarian] 희망도서 안내의 프롬프트 규칙 / 안내 표시를 켠 답의 문장"""
+    for profile in build_librarian_profiles().values():
+        prompt = profile.system_prompt
+        assert "suggest_book_request를 true로 한다. 이때" in prompt
+        assert "희망도서 신청 방법이나 [희망도서 신청]은 말하지 않는다" in prompt
+
+
+def test_prompt_request_how_turns_off_flag() -> None:
+    """[agent/librarian] 희망도서 안내의 프롬프트 규칙 / 방법 답의 안내 표시"""
+    for profile in build_librarian_profiles().values():
+        assert "방법을 안내하는 답은 suggest_book_request를 false로 한다" in profile.system_prompt
 
 
 async def test_search_tool_official_without_subtitle(

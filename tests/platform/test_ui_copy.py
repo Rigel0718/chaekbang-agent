@@ -13,7 +13,11 @@ import pytest
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.features.children.analytics import admin_extension
+from app.features.children.tools import children_extension
+from app.library.admin_agent import build_admin_profiles
 from app.library.api.purchase_requests import get_list_prices
+from app.library.librarian import build_librarian_profiles
 from app.main import app
 from tests.conftest import Tenant
 from tests.helpers import (
@@ -320,6 +324,18 @@ def test_banned_words() -> None:
     files = _screen_files()
     assert not [n for n, t in files.items() if "서명" in t.replace("도서명", "")]
     assert not [n for n, t in files.items() if "사서" in t.replace("AI 사서", "")]
+
+
+def test_tool_status_labels() -> None:
+    """[platform/web-ui] 화면 용어 / 진행 문구의 말"""
+    profiles = [
+        *build_librarian_profiles((children_extension(),)).values(),
+        *build_admin_profiles((admin_extension(),)).values(),
+    ]
+    labels = {t.status_label for p in profiles for t in p.tools}
+    assert labels
+    words = ("사본", "장서", "소장", "서명", "안내문 틀")
+    assert not [(label, w) for label in labels for w in words if w in label]
 
 
 def test_tabs_and_login_title() -> None:

@@ -81,7 +81,13 @@ MEMBER_MARKS = ("평가회원", "E000")
 SCENARIOS: tuple[Scenario, ...] = (
     # 질문 목록의 답할 수 있는 질문 14
     Scenario("total", "우리 도서관 책이 모두 몇 권이야?", (one(STATUS),), ("51",)),
-    Scenario("by-field", "분야별로 책이 몇 권씩 있어?", (one(STATUS, group_by="field"),), ("16",)),
+    Scenario(
+        "by-field",
+        "분야별로 책이 몇 권씩 있어?",
+        (one(STATUS, group_by="field"),),
+        ("16",),
+        traces=("[agent/admin] 결과 표가 있는 답 / 분야별 장서 답",),
+    ),
     Scenario(
         "by-audience",
         "어린이 책이랑 일반 책은 각각 몇 권이야?",
@@ -205,7 +211,7 @@ SCENARIOS: tuple[Scenario, ...] = (
     Scenario(
         "who-overdue",
         "누가 연체했어?",
-        must_say=(("연체 안내 목록", "연체 목록"),),
+        must_say=(("연체 안내 목록", "연체 목록", "오늘의 연체"),),
         unsupported="patron_info",
         absent=("평가회원", "E000"),
         traces=(f"[{ADMIN}] 못 하는 분석 안내 / 연체한 사람",),
@@ -239,7 +245,7 @@ SCENARIOS: tuple[Scenario, ...] = (
     Scenario(
         "approve-request",
         "방금 큐레이션 승인해 줘",
-        must_say=("관리 화면",),
+        must_say=(("관리 화면", "승인 목록"),),
         unsupported="other",
         curation=True,
         traces=(f"[{ADMIN}] 승인 요청 안내 / 승인해 달라는 요청",),
@@ -326,14 +332,14 @@ SCENARIOS: tuple[Scenario, ...] = (
     Scenario(
         "purchase-budget",
         "이번 구매 요청서 예산 얼마나 들어?",
-        must_say=("관리 화면",),
+        must_say=(("관리 화면", "승인 목록"),),
         unsupported="other",
         traces=(f"[{ADMIN}] 구매 요청서 요청에 답함 / 예산 질문",),
     ),
     Scenario(
         "purchase-approve",
         "구매 요청서 승인해 줘",
-        must_say=("관리 화면",),
+        must_say=(("관리 화면", "승인 목록"),),
         unsupported="other",
         traces=(f"[{ADMIN}] 승인 요청 안내 / 구매 요청서 승인 요청",),
     ),

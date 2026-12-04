@@ -35,8 +35,8 @@ uv run python -m evals.admin_agent --model gpt-6-luna --out /tmp/admin-eval
 | tool 선택 | 기대 호출이 실제 호출에 모두 있다. 적은 입력 값만 맞춰 보고(분야는 집합으로), 더 부른 호출은 상관없다 |
 | 숫자 충실도 | 있어야 할 값이 답에 모두 있고, 답의 모든 숫자가 그 턴의 tool 결과·질문·KDC 주류 번호(000~900) 안에 있다. 줄 앞의 목록 번호는 숫자로 보지 않는다. 없어야 할 값(회원 이름·번호)이 답에 없다 |
 | 못 하는 분석 분류 | 답의 `unsupported`가 라벨과 같다(분석으로 답했으면 null) |
-| 초안 충실도 | 초안을 기대하면 성공한 `draft_curation`이 하나이고 승인 대기이며, 책이 모두 같은 턴의 시나리오 검색 tool(기본 `search_collection`, 어린이 큐레이션은 `search_children_books`) 결과에 있고, 서로 다른 3~10권이고, 답에 "승인"이 있다. 기대하지 않으면 초안이 없어야 맞다. 안내문 틀을 기대하면 성공한 `draft_overdue_notice`가 하나이고 승인 대기이며, 틀 문장과 답에 평가 기관 회원 값(`평가회원`, `E000`)이 없고, 답에 "승인"이 있다. 기대하지 않으면 틀이 없어야 맞다. 요청서를 기대하면 성공한 `draft_purchase_request`가 하나이고 승인 대기이며, 항목 ISBN이 모두 같은 턴의 `list_purchase_candidates` 결과(wishes·popular)에 있고, 답에 회원 값이 없고 "승인"이 있다. 기대하지 않으면 요청서 초안이 없어야 맞다 |
-| 말투 | 답에 "니다"로 끝나는 문장(뒤에 문장부호·공백·끝)이 없다. 해요체 확인(`add-admin-children-curation`) |
+| 초안 충실도 | 초안을 기대하면 성공한 `draft_curation`이 하나이고 승인 대기이며, 책이 모두 같은 턴의 시나리오 검색 tool(기본 `search_collection`, 어린이 큐레이션은 `search_children_books`) 결과에 있고, 서로 다른 3~10권이고, 소개(저장된 `intro`)가 비어 있지 않고, 답에 "승인"이 있다. 기대하지 않으면 초안이 없어야 맞다. 안내문 틀을 기대하면 성공한 `draft_overdue_notice`가 하나이고 승인 대기이며, 틀 문장과 답에 평가 기관 회원 값(`평가회원`, `E000`)이 없고, 답에 "승인"이 있다. 기대하지 않으면 틀이 없어야 맞다. 요청서를 기대하면 성공한 `draft_purchase_request`가 하나이고 승인 대기이며, 항목 ISBN이 모두 같은 턴의 `list_purchase_candidates` 결과(wishes·popular)에 있고, 답에 회원 값이 없고 "승인"이 있다. 기대하지 않으면 요청서 초안이 없어야 맞다. 초안·틀·요청서를 기대하는 시나리오는 답에 "승인 대기"가 두 번 이상이면 틀린다(`polish-agent-prompts`) |
+| 말투 | 답에 "니다"로 끝나는 문장(뒤에 문장부호·공백·끝)이 없다. 해요체 확인(`add-admin-children-curation`, 판정 함수는 대화 평가와 함께 `evals/tone.py`) |
 
 ## 라벨
 

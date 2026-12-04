@@ -5,6 +5,8 @@
   순서보다 나은지(LLM이 고른 효과) 본다.
 - 지표: Hit@5, Recall@5(분모는 라벨 1 이상인 책 수와 5 중 작은 값), nDCG@5(이상적 순위는 그 항목의
   라벨 전체). 라벨 없는 책은 0으로 센다. 카드가 없으면 셋 다 0이다.
+- 말투: 마지막 턴의 답에 "니다"로 끝나는 문장이 없고 "소장 도서"가 없으면 맞다(`evals/tone.py`).
+  답 문장은 저장하지 않고 걸린 표현만 둔다. 종료 코드에는 넣지 않는다(규칙 위반만 본다).
 - 수치는 같은 라벨에서 버전끼리 비교할 때만 쓴다(라벨은 Claude 초안, 사람은 표본만 검수).
 """
 
@@ -17,6 +19,7 @@ from app.core.config import LLM_PRICES
 from evals.conversation.items import GROUP_NAMES, Group
 from evals.recommendation.metrics import TOP, hit, mean, ndcg, recall
 
+TONE_BANNED = ("소장 도서",)  # 답에 쓰지 않는 화면 밖의 말
 RESULTS_VARIANT = "chat"  # 보충 도구가 읽는 results-<세트>.json의 변형 이름
 NOT_POOLED = "라벨 보충 전"
 
@@ -46,6 +49,8 @@ class ItemRun:
     llm_calls: int = 0
     input_tokens: int = 0
     output_tokens: int = 0
+    tone_ok: bool | None = None  # None: 판정하지 않음(말투 지표 전의 저장 실행)
+    tone_hits: list[str] = field(default_factory=list)  # 걸린 표현("니다", 금지 낱말)
 
 
 def score_keys(keys: Sequence[str], labels: Mapping[str, int]) -> Score:
@@ -157,8 +162,14 @@ def summary(
             f"**{NOT_POOLED}**: 라벨 없는 카드 {unlabeled}권(0으로 셈). 보충 뒤 다시 읽는다.",
             "",
         ]
+    judged = [r for r in runs if r.tone_ok is not None]
     lines += [*head, "", *table(rows), ""]
     lines += [
+        f"말투 맞음 {sum(1 for r in judged if r.tone_ok)}/{len(judged)}"
+        + "".join(
+            f", {r.set_name}/{r.id}({'·'.join(r.tone_hits)})" for r in judged if not r.tone_ok
+        ),
+        f"카드 1장 {sum(1 for r in runs if len(r.cards) == 1)}개",
         f"규칙 위반 {violations}건",
         f"턴 {len(runs)}개(LLM 턴), LLM 호출 {sum(r.llm_calls for r in runs)}회, "
         f"입력 토큰 {tokens_in}, 출력 토큰 {tokens_out}, "

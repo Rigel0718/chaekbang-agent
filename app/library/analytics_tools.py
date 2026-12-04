@@ -252,7 +252,7 @@ def _collection_tool(axes: Sequence[AnalysisAxis]) -> Tool:
         "대출 중은 센다. 묶으면 그룹마다 센다(값이 0인 그룹 포함).",
         model,
         handler,
-        "장서 현황을 세고 있어요",
+        "책 수를 세고 있어요",
         record_fields=tuple(model.model_fields),
         present=present_collection(axes),
     )
@@ -286,7 +286,7 @@ def _holdings_tool(axes: Sequence[AnalysisAxis]) -> Tool:
         "맞는 전체 수이고 truncated면 일부만 보인다.",
         model,
         handler,
-        "사본 목록을 찾고 있어요",
+        "상태별 책을 찾고 있어요",
         record_fields=tuple(model.model_fields),
         present=present_holdings(axes),
     )
