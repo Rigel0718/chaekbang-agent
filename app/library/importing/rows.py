@@ -11,7 +11,6 @@ from app.library.importing.normalize import (
     parse_acquisition,
     parse_date,
     parse_price,
-    parse_status,
 )
 from app.library.models.catalog import AcquisitionType
 
@@ -27,7 +26,6 @@ MAX_LENGTHS = {
 }
 
 FLAG_INVALID_ISBN = "invalid_isbn"
-FLAG_UNKNOWN_STATUS = "unknown_status"
 FLAG_NO_ISBN = "purchased_without_isbn"
 FLAG_NO_PRICE = "purchased_without_price"
 
@@ -44,8 +42,7 @@ class ParsedRow:
     call_number: str | None = None
     shelf_location: str | None = None
     kdc: str | None = None
-    status: str | None = None
-    acquisition: str | None = None  # 알 수 없으면 None. 적용 때 기존 값이나 unknown이 된다
+    acquisition: str | None = None  # 알 수 없으면 None. 적용 때 unknown이 된다
     price: int | None = None
     donor: str | None = None
     separate_mark: str | None = None  # 파일 값 그대로. 뜻은 기관 개별 기능이 해석한다
@@ -96,11 +93,6 @@ def parse_row(row_no: int, row: list[Any], match: HeaderMatch) -> ParsedRow:
 
     published: date | None = parse_date(_cell(row, match, "published_date"))
     parsed.published_date = published.isoformat() if published else None
-
-    status, unknown_status = parse_status(clean_text(_cell(row, match, "status")))
-    parsed.status = status.value if status else None
-    if unknown_status:
-        parsed.flags.append(FLAG_UNKNOWN_STATUS)
 
     acquisition = parse_acquisition(clean_text(_cell(row, match, "acquisition")))
     if acquisition is None and parsed.donor is not None:

@@ -24,5 +24,5 @@ class HoldingImportRow(ReadModel):
     title: str | None
     author: str | None
     isbn: str | None
-    status: str | None
+    status: str | None = None  # 예전 기록에만 있다. 지금은 대출 상태 열을 읽지 않는다
     acquisition: str | None

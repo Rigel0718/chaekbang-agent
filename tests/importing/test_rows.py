@@ -5,7 +5,6 @@ from app.library.importing.rows import (
     FLAG_INVALID_ISBN,
     FLAG_NO_ISBN,
     FLAG_NO_PRICE,
-    FLAG_UNKNOWN_STATUS,
     acquisition_flags,
     parse_rows,
 )
@@ -49,7 +48,16 @@ def test_flags_on_row() -> None:
     row = _parse(["EM1", "모모", "엔데", "9780306406158", "", "", "", "수리중"])[0]
     assert row.skip_reason is None
     assert row.isbn is None
-    assert row.flags == [FLAG_INVALID_ISBN, FLAG_UNKNOWN_STATUS]
+    assert row.flags == [FLAG_INVALID_ISBN]  # 대출 상태 열은 읽지 않아 표기도 없다
+
+
+def test_status_column_not_read() -> None:
+    """[catalog/holdings-import] 사본 값 반영 / 대출 상태 반영 (상태 열은 인식하지 않음)"""
+    table = [HEADER, ["EM1", "모모", "엔데", "", "", "", "", "대출중"]]
+    header = find_header(table)
+    assert "status" not in header.mapping
+    row = parse_rows(table, header)[0]
+    assert not hasattr(row, "status")
 
 
 def test_no_acquisition_columns_is_unresolved() -> None:

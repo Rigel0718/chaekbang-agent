@@ -974,7 +974,7 @@ def test_basket_mutations_wait_for_server():
     assert "actions.openLogin()" in handler
 
 
-# 장서 가져오기 화면
+# 파일로 도서 등록 화면(register-books-from-file)
 
 
 def _js_table(code: str, name: str) -> dict[str, str]:
@@ -983,7 +983,7 @@ def _js_table(code: str, name: str) -> dict[str, str]:
 
 
 def test_import_screen_reads_only_schema_fields():
-    """[web-ui] 화면이 읽는 값: 가져오기 화면의 record.·row. 필드는 응답 스키마에 있다."""
+    """[web-ui] 파일로 도서 등록 화면 / 화면이 읽는 값: record.·row. 필드는 응답 스키마에 있다."""
     code = _admin_code("imports.js")
     for name, schema in (("record", HoldingImportRead), ("row", HoldingImportRow)):
         used = set(re.findall(rf"\b{name}\.(\w+)", code))
@@ -993,37 +993,67 @@ def test_import_screen_reads_only_schema_fields():
 
 
 def test_import_screen_labels_match_server():
-    """[web-ui] 열과 표기의 이름: 열 키·이름이 서버와 같고 표기 넷이 모두 있다."""
+    """[web-ui] 파일로 도서 등록 화면 / 열과 표기의 이름: 열 키·이름이 서버와 같고
+    (대출 상태 열은 없음) 표기 셋이 모두 있다."""
     code = _admin_code("imports.js")
     assert _js_table(code, "FIELD_LABELS") == LABELS
+    assert "status" not in LABELS
     flags = {getattr(import_rows, name) for name in dir(import_rows) if name.startswith("FLAG_")}
-    assert len(flags) == 4
+    assert len(flags) == 3
     assert set(_js_table(code, "FLAG_LABELS")) == flags
 
 
-def test_import_apply_confirms_before_each_request():
-    """[web-ui] 적용 취소·대량 제적 확인: 확인 뒤에만 요청한다."""
+def test_import_summary_line():
+    """[web-ui] 파일로 도서 등록 화면 / 요약 문구: create·existing·skipped로 한 줄을 만들고
+    없는 값은 0으로 보며, 제적·빠진 책·missing_count를 쓰지 않는다."""
     code = _admin_code("imports.js")
-    assert code.index("confirm(APPLY_CONFIRM)") < code.index("api.importApply(id)")
-    ask = code.index("confirm(MASS_WITHDRAW_CONFIRM)")
-    assert code.index("if (!massWithdraw) throw error;") < ask
-    assert ask < code.index("api.importApplyConfirmed(id)")
-    assert code.count("api.importApplyConfirmed(") == 1
+    line = _function(code, "summaryLine")
+    for key in ("create", "existing", "skipped"):
+        assert f"summary.{key} || 0" in line, key
+    for word in ("제적", "빠진", "missing_count", "update", "unchanged"):
+        assert word not in code, word
+    # 등록할 도서 목록: create 행만 20줄씩, 이미 등록된 행은 목록이 없다
+    assert '{ outcome: "create" }' in code
+    assert '"existing" }' not in code
+
+
+def test_import_created_list_columns():
+    """[web-ui] 파일로 도서 등록 화면 / 미리 보기 요약: 등록할 도서 목록은
+    등록번호·도서명·저자다."""
+    code = _admin_code("imports.js")
+    assert 'const CREATED_COLUMNS = ["등록번호", "도서명", "저자"];' in code
+    assert "등록할 도서" in code and "등록한 도서" in code
+
+
+def test_import_apply_confirms_once():
+    """[web-ui] 파일 등록의 등록 버튼 / 대량 제적 응답의 구분: 확인창은 하나이고 "까요?"로 끝나며
+    confirm_withdraw와 대량 제적 갈래가 없다(적용 취소: 확인 뒤에만 요청한다)."""
+    code = _admin_code("imports.js")
+    apply = _function(code, "applyRecord")
+    assert apply.count("confirm(") == 1
+    assert re.search(r"confirm\(`\$\{[^}]+\}권을 등록할까요\?`\)", apply), apply
+    assert apply.index("confirm(") < apply.index("api.importApply(id)")
+    assert code.count("api.importApply(") == 1
+    for word in ("confirm_withdraw", "MASS_WITHDRAW", "importApplyConfirmed"):
+        assert word not in code, word
     entries = _api_entries()
-    assert "confirm_withdraw" not in entries["importApply"].split("importApplyConfirmed")[0]
-    assert "confirm_withdraw=true" in entries["importApplyConfirmed"]
+    assert "importApplyConfirmed" not in entries
+    assert "confirm_withdraw" not in _code(SHARED / "api.js")
 
 
 def test_import_apply_button_only_on_latest_preview():
-    """[web-ui] 오래된 미리 보기: [적용]은 가장 최근 기록이 미리 보기일 때만 만든다."""
+    """[web-ui] 파일 등록의 등록 버튼 / 오래된 미리 보기: [등록]은 가장 최근 기록이
+    미리 보기일 때만 만든다."""
     code = _admin_code("imports.js")
     assert 'record.status === "preview" && record.id === latestId' in code
-    assert code.count('button("적용"') == 1
+    assert code.count('button("등록"') == 1 and 'button("적용"' not in code
+    assert 'const STATUS_LABELS = { preview: "미리 보기", applied: "등록함" };' in code
     assert "latestId = page.items.length ? page.items[0].id : null;" in code
 
 
 def test_import_delete_button_only_on_preview():
-    """[web-ui] 삭제 버튼의 자리: 미리 보기에만 만들고 확인 뒤에만 삭제를 요청한다."""
+    """[web-ui] 파일 등록의 파일 선택과 기록 정리 / 삭제 버튼의 자리: 미리 보기에만 만들고
+    확인 뒤에만 삭제를 요청한다."""
     code = _admin_code("imports.js")
     assert code.count('button("삭제"') == 1
     start = code.index('if (record.status === "preview") {')
@@ -2636,7 +2666,7 @@ def test_admin_on_loan_badge():
 
 
 def test_admin_file_picker_markup():
-    """[web-ui] 장서 가져오기의 파일 고르기 모양 / 기본 파일 칸 숨김:
+    """[web-ui] 파일 등록의 파일 고르기 모양 / 기본 파일 칸 숨김:
     숨긴 입력칸과 이름표, 파일 이름 자리,
     꺼진 [올리기]."""
     html = ADMIN_INDEX.read_text(encoding="utf-8")
@@ -2650,7 +2680,7 @@ def test_admin_file_picker_markup():
 
 
 def test_admin_file_picker_sync():
-    """[web-ui] 장서 가져오기의 파일 고르기 모양 / 올리기 켜기:
+    """[web-ui] 파일 등록의 파일 고르기 모양 / 올리기 켜기:
     선택이 바뀌거나 비워질 때 이름과 [올리기]를 고친다."""
     code = _admin_code("imports.js")
     sync = _function(code, "syncFile")
@@ -2669,6 +2699,8 @@ def test_admin_skeleton_rows():
     assert "export const SKELETON_ROWS = 3;" in helper
     for name in ("today.js", "approvals.js", "requests.js", "overdue.js", "imports.js"):
         assert "skeletonItems()" in _admin_code(name), name
+    # 등록할 도서 목록(register-books-from-file)
+    assert "skeletonTable(CREATED_COLUMNS.length)" in _admin_code("imports.js")
     for name in ("collection.js", "members.js", "closures.js"):
         assert "skeletonTable(COLUMNS.length)" in _admin_code(name), name
     # 뼈대 다음에 오는 결과·빈 결과·오류는 그 자리를 바꾼다(표 탭의 실패는 뼈대를 지운다)
@@ -2815,11 +2847,15 @@ ADMIN_DIALOGS = {
     # 창 id: (제목, 창 안에 있어야 하는 요소 id)
     "register-dialog": (
         "도서 등록",
-        ("register-form", "register-isbn", "register-accession", "register-error"),
-    ),
-    "import-dialog": (
-        "파일로 넣기",
         (
+            "register-pick-single",
+            "register-pick-file",
+            "register-single",
+            "register-form",
+            "register-isbn",
+            "register-accession",
+            "register-error",
+            "register-file",
             "import-form",
             "import-file",
             "import-columns",
@@ -2849,9 +2885,9 @@ def _dialog_head_ok(block: str, title: str) -> None:
 
 @pytest.mark.parametrize("dialog_id", list(ADMIN_DIALOGS))
 def test_admin_dialog_elements(dialog_id: str):
-    """[web-ui] 작은 창의 공통 동작 / 창 요소(관리자): 네 창은 창 요소 안에 있다.
+    """[web-ui] 작은 창의 공통 동작 / 창 요소(관리자): 세 창은 창 요소 안에 있다.
 
-    [도서 등록]·파일로 넣기·[회원 등록]·회원 정보다.
+    [도서 등록](한 권·파일)·[회원 등록]·회원 정보다.
 
     창마다 제목과 "닫기" 글자의 조용한 버튼이 있다.
     """
@@ -2866,17 +2902,22 @@ def test_admin_dialog_elements(dialog_id: str):
 
 
 def test_admin_dialog_places():
-    """[web-ui] 장서 가져오기 화면 / 창의 자리: 가져오기는 [책 목록] 칸 안의 넓은 창이다.
+    """[web-ui] 파일로 도서 등록 화면 / 창의 자리: 파일 칸은 [도서 등록] 창 안에 있다.
 
-    따로 된 가져오기 칸이 없다.
-
-    [책 등록]과 파일로 넣기 창은 [책 목록] 칸에, [회원 등록] 창은 [회원] 칸에 있다.
+    따로 된 파일 등록 창이나 칸이 없다. [도서 등록] 창은 [도서 목록] 칸에, [회원 등록] 창은
+    [회원] 칸에 있다. 두 칸 중 "파일" 칸은 숨김으로 시작한다.
     """
     html = ADMIN_INDEX.read_text(encoding="utf-8")
     assert 'id="panel-imports"' not in html and 'data-panel="imports"' not in html
-    assert "dialog-wide" in _classes(_tag(html, "import-dialog"))
+    assert 'id="import-dialog"' not in html
     collection = _block_of(html, "panel-collection")
-    assert 'id="register-dialog"' in collection and 'id="import-dialog"' in collection
+    assert 'id="register-dialog"' in collection
+    assert html.count("<dialog") == 3  # 도서 등록, 회원 등록, 회원 정보
+    assert re.search(r"\bhidden\b", _tag(html, "register-file"))
+    assert not re.search(r"\bhidden\b", _tag(html, "register-single"))
+    single, file = _tag(html, "register-pick-single"), _tag(html, "register-pick-file")
+    assert 'aria-selected="true"' in single and 'aria-selected="false"' in file
+    assert 'role="tab"' in single and 'role="tab"' in file
     members = _block_of(html, "panel-members")
     assert 'id="member-dialog"' in members and 'id="member-info-dialog"' in members
     # 끼어드는 칸은 더 숨김으로 다루지 않는다(창이 연다)
@@ -2894,17 +2935,27 @@ def test_admin_dialogs_use_shared_helper(name: str):
 
 
 def test_collection_mode_decides_dialog_and_row_actions():
-    """[web-ui] 장서 화면의 책 등록 / 운영 방식에 따른 창.
+    """[web-ui] 장서 화면의 책 등록 / 운영 방식에 따른 창: 운영 방식을 보지 않고 같은 창 하나를 열고
+    열 때 "한 권"을 고른다.
 
-    장서 화면의 상태 바꾸기 / 운영 방식에 따른 줄 행동도 본다. 넘겨받은 운영 방식이 internal이면
-    한 권 넣기 창과 [반납], external이면 파일로 넣기 창이다. 상태 고르기는 두 방식 모두다.
+    장서 화면의 상태 바꾸기 / 운영 방식에 따른 줄 행동도 본다. [반납]만 internal이고 상태 고르기는
+    두 방식 모두다.
     """
     code = _admin_code("collection.js")
     assert "loan_mode" not in code
     assert 'const internal = ui.mode() === "internal";' in code
     opening = code[code.index("ui.open.addEventListener") :].split("});")[0]
-    assert "internal" in opening and "registerDialog.open(" in opening
-    assert "importer.open(" in opening
+    assert "internal" not in opening and "registerDialog.open(" in opening
+    assert 'pick("single");' in opening
+    assert opening.index('pick("single");') < opening.index("registerDialog.open(")
+    assert "importer" not in code and "importDialog" not in code
+    # 고르기: 파일 칸은 넓은 창이고 고를 때마다 지난 기록을 다시 읽는다. 입력은 지우지 않는다
+    choose = _function(code, "pick")
+    assert 'ui.dialog.classList.toggle("dialog-wide", file);' in choose
+    assert "ui.imports.show();" in choose
+    assert "resetEntry" not in choose and "reset()" not in choose
+    close = code[code.index("const registerDialog = createDialog({") :].split("});")[0]
+    assert "resetEntry();" in close and "ui.imports.reset();" in close
     status = _function(code, "statusCell")
     # 상태 고르기는 두 방식 같게(polish-ui-dialogs 확인 뒤), [반납]만 자체 대출 기관
     before_loan = status.split('el("select"')[0].split("if (holding.status === ON_LOAN)")[0]
@@ -2918,7 +2969,6 @@ def test_collection_mode_decides_dialog_and_row_actions():
         main.index("collection: createCollection({") : main.index("members: createMembers({")
     ]
     assert "mode: () => libraryMode," in block and "imports: createImports({" in block
-    # 고르는 칸은 없다
     html = ADMIN_INDEX.read_text(encoding="utf-8")
     assert "한 권 직접 넣기" not in _text_of(_block_of(html, "panel-collection"))
 

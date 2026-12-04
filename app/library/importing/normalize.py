@@ -6,28 +6,10 @@ from typing import Any
 
 from app.core.isbn import InvalidIsbnError, isbn10_to_13, normalize_isbn
 from app.core.text import clean_spaces, compact
-from app.library.models.catalog import AcquisitionType, HoldingStatus
+from app.library.models.catalog import AcquisitionType
 
 _NON_DIGIT = re.compile(r"[^\d]")
 _DATE = re.compile(r"^(\d{4})[-./년\s]*(\d{1,2})[-./월\s]*(\d{1,2})일?$")
-
-STATUS_LABELS: dict[str, HoldingStatus] = {
-    "대출가능": HoldingStatus.AVAILABLE,
-    "비치": HoldingStatus.AVAILABLE,
-    "비치중": HoldingStatus.AVAILABLE,
-    "정상": HoldingStatus.AVAILABLE,
-    "소장": HoldingStatus.AVAILABLE,
-    "소장중": HoldingStatus.AVAILABLE,
-    "대출중": HoldingStatus.ON_LOAN,
-    "대출": HoldingStatus.ON_LOAN,
-    "대출됨": HoldingStatus.ON_LOAN,
-    "분실": HoldingStatus.LOST,
-    "망실": HoldingStatus.LOST,
-    "훼손": HoldingStatus.DAMAGED,
-    "파손": HoldingStatus.DAMAGED,
-    "제적": HoldingStatus.WITHDRAWN,
-    "폐기": HoldingStatus.WITHDRAWN,
-}
 
 ACQUISITION_LABELS: dict[str, AcquisitionType] = {
     "구입": AcquisitionType.PURCHASED,
@@ -106,14 +88,6 @@ def parse_date(value: Any) -> date | None:
 
 def _label_key(value: str) -> str:
     return compact(value)
-
-
-def parse_status(value: str | None) -> tuple[HoldingStatus | None, bool]:
-    """(사본 상태 또는 None, 값이 있는데 모르는 표기인지)."""
-    if value is None:
-        return None, False
-    status = STATUS_LABELS.get(_label_key(value))
-    return status, status is None
 
 
 def parse_acquisition(value: str | None) -> AcquisitionType | None:

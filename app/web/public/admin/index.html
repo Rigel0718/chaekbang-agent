@@ -103,52 +103,54 @@
         </form>
         <button type="button" id="register-open" class="btn">도서 등록</button>
       </div>
-      <!-- [도서 등록]: 운영 방식마다 하나. 자체 대출은 한 권 직접 넣기, 외부 대출은 파일로 넣기(change polish-ui-dialogs) -->
+      <!-- [도서 등록]: 두 운영 방식 같은 창 하나. "한 권"(직접 넣기)과 "파일"(엑셀·CSV로 여러 권)을 고른다(change register-books-from-file) -->
       <dialog id="register-dialog" class="dialog" aria-labelledby="register-title-head">
         <div class="dialog-head">
           <h2 id="register-title-head">도서 등록</h2>
           <button type="button" id="register-close" class="btn btn-quiet">닫기</button>
         </div>
-        <form id="register-form" class="entry-form" autocomplete="off" novalidate>
-          <label>ISBN <input id="register-isbn" type="text" maxlength="20" autocomplete="off"></label>
-          <p id="register-found" class="entry-wide muted" hidden></p>
-          <label id="register-title-field">도서명 <input id="register-title" type="text" autocomplete="off"></label>
-          <label id="register-author-field">저자 <input id="register-author" type="text" autocomplete="off"></label>
-          <label>등록번호 <input id="register-accession" type="text" autocomplete="off"></label>
-          <label>청구기호 <input id="register-call" type="text" autocomplete="off"></label>
-          <label>입수 구분
-            <select id="register-acquisition">
-              <option value="purchased">매입</option>
-              <option value="donated">기증</option>
-            </select>
-          </label>
-          <label id="register-price-field">구입가 <input id="register-price" type="number" min="0" step="1" inputmode="numeric" autocomplete="off"></label>
-          <label id="register-donor-field" hidden>기증처 <input id="register-donor" type="text" autocomplete="off"></label>
-          <div class="entry-wide detail-actions">
-            <button type="submit" id="register-submit" class="primary">등록</button>
-          </div>
-          <p id="register-error" class="entry-wide alert alert-error" role="alert"></p>
-        </form>
-      </dialog>
-      <dialog id="import-dialog" class="dialog dialog-wide" aria-labelledby="import-title-head">
-        <div class="dialog-head">
-          <h2 id="import-title-head">파일로 넣기</h2>
-          <button type="button" id="import-close" class="btn btn-quiet">닫기</button>
+        <div class="pick-tabs" role="tablist" aria-label="등록 방법">
+          <button type="button" id="register-pick-single" class="pick-tab" role="tab" aria-selected="true" aria-controls="register-single">한 권</button>
+          <button type="button" id="register-pick-file" class="pick-tab" role="tab" aria-selected="false" aria-controls="register-file">파일</button>
         </div>
-        <form id="import-form" class="pick">
-          <input id="import-file" class="visually-hidden" type="file" accept=".xlsx,.xls,.csv,.txt" aria-label="도서 목록 파일(xlsx, CSV)">
-          <label for="import-file" class="btn">파일 고르기</label>
-          <div class="file-name">
-            <p id="import-file-name">고른 파일이 없어요</p>
-            <p class="muted">대출 프로그램에서 내보낸 엑셀이나 CSV 파일</p>
-          </div>
-          <button type="submit" id="import-submit" class="primary" disabled>올리기</button>
-        </form>
-        <div id="import-columns" class="import-columns"></div>
-        <p id="import-error" class="alert alert-error" role="alert"></p>
-        <div id="import-summary"></div>
-        <h3 class="dialog-sub">지난 가져오기</h3>
-        <ul class="list" id="list-imports"></ul>
+        <div id="register-single" role="tabpanel" aria-labelledby="register-pick-single">
+          <form id="register-form" class="entry-form" autocomplete="off" novalidate>
+            <label>ISBN <input id="register-isbn" type="text" maxlength="20" autocomplete="off"></label>
+            <p id="register-found" class="entry-wide muted" hidden></p>
+            <label id="register-title-field">도서명 <input id="register-title" type="text" autocomplete="off"></label>
+            <label id="register-author-field">저자 <input id="register-author" type="text" autocomplete="off"></label>
+            <label>등록번호 <input id="register-accession" type="text" autocomplete="off"></label>
+            <label>청구기호 <input id="register-call" type="text" autocomplete="off"></label>
+            <label>입수 구분
+              <select id="register-acquisition">
+                <option value="purchased">매입</option>
+                <option value="donated">기증</option>
+              </select>
+            </label>
+            <label id="register-price-field">구입가 <input id="register-price" type="number" min="0" step="1" inputmode="numeric" autocomplete="off"></label>
+            <label id="register-donor-field" hidden>기증처 <input id="register-donor" type="text" autocomplete="off"></label>
+            <div class="entry-wide detail-actions">
+              <button type="submit" id="register-submit" class="primary">등록</button>
+            </div>
+            <p id="register-error" class="entry-wide alert alert-error" role="alert"></p>
+          </form>
+        </div>
+        <div id="register-file" role="tabpanel" aria-labelledby="register-pick-file" hidden>
+          <form id="import-form" class="pick">
+            <input id="import-file" class="visually-hidden" type="file" accept=".xlsx,.xls,.csv,.txt" aria-label="도서 목록 파일(xlsx, CSV)">
+            <label for="import-file" class="btn">파일 고르기</label>
+            <div class="file-name">
+              <p id="import-file-name">고른 파일이 없어요</p>
+              <p class="muted">등록번호·도서명·저자 열이 있는 엑셀이나 CSV 파일</p>
+            </div>
+            <button type="submit" id="import-submit" class="primary" disabled>올리기</button>
+          </form>
+          <div id="import-columns" class="import-columns"></div>
+          <p id="import-error" class="alert alert-error" role="alert"></p>
+          <div id="import-summary"></div>
+          <h3 class="dialog-sub">지난 파일 등록</h3>
+          <ul class="list" id="list-imports"></ul>
+        </div>
       </dialog>
       <p id="collection-error" class="alert alert-error" role="alert"></p>
       <div id="collection-table" class="table-wrap"></div>

@@ -194,9 +194,11 @@ const tabs = {
     submit: $("register-submit"),
     close: $("register-close"),
     formError: $("register-error"),
-    importDialog: $("import-dialog"),
-    importClose: $("import-close"),
-    // 파일로 넣기 창(외부 대출 기관)의 가져오기. 창을 열 때 지난 기록을 읽는다
+    pickSingle: $("register-pick-single"),
+    pickFile: $("register-pick-file"),
+    single: $("register-single"),
+    file: $("register-file"),
+    // [도서 등록] 창의 "파일" 칸. "파일"을 고를 때마다 지난 파일 등록을 읽는다
     imports: createImports({
       form: $("import-form"),
       file: $("import-file"),
