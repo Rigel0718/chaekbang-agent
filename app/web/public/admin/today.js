@@ -1,5 +1,6 @@
 // [오늘] 탭: 할 일 줄 셋과 오늘 운영. 탭에 들어올 때마다 서버에서 다시 읽는다.
-// 회원 값이 든 응답(희망도서, 오늘의 연체)에서는 수와 신청 날짜만 읽는다(테스트가 본다).
+// 회원 값이 든 응답(희망도서, 대출 목록)에서는 수와 신청 날짜만 읽는다(테스트가 본다).
+// 오늘의 연체 목록은 승인한 양식이 있는지(409인지)만 본다.
 // 운영 방식은 main.js가 한 번 읽어 넘긴다. 이 파일은 기관 정보의 운영 방식 필드를 읽지 않는다.
 import { api, GENERIC_ERROR } from "../shared/api.js";
 import { button, el } from "../shared/dom.js";
@@ -88,16 +89,28 @@ export function createToday(ui) {
     });
   }
 
-  async function overdueRow() {
+  // 승인한 연체 안내 양식이 없으면(409) 서버 문구와 [AI 도우미]의 경고 줄. 있거나 다른 실패면 줄 없음.
+  async function templateNote() {
     try {
-      const overdue = await api.overdueToday();
-      return todoRow({ count: overdue.total, title: "오늘 연체", empty: "연체 중인 대출이 없어요.", tab: "overdue", label: "오늘의 연체" });
+      await api.overdueToday();
+      return null;
     } catch (error) {
-      if (error.kind !== "conflict") throw error;
-      // 승인한 연체 안내 양식이 없다: 서버 문구와 [AI 도우미]
+      if (error.kind === "unauthorized") throw error;
+      if (error.kind !== "conflict") return null; // 연체 수는 이미 보였다
       const chat = button("AI 도우미", () => go("chat"));
       return noteRow(alertBox(error.detail || GENERIC_ERROR, { warn: true, action: chat }));
     }
+  }
+
+  // 연체 수는 대출 목록의 total(양식과 상관없이). 연체가 있을 때만 양식을 확인해 경고 줄을 따로 더한다.
+  async function overdueRow() {
+    const loans = await api.overdueLoanCount();
+    const row = todoRow({ count: loans.total, title: "오늘 연체", empty: "연체 중인 대출이 없어요.", tab: "overdue", label: "오늘의 연체" });
+    if (loans.total > 0) {
+      const note = await templateNote();
+      if (note) return [row, note];
+    }
+    return row;
   }
 
   async function importsRow() {
@@ -172,7 +185,8 @@ export function createToday(ui) {
     if (mine !== view) return;
     const failures = [...results, ...guide].filter((result) => result.status === "rejected");
     if (failures.some((result) => result.reason.kind === "unauthorized")) return ui.onUnauthorized();
-    const rows = results.map((result) =>
+    // 연체 줄은 경고 줄과 함께 둘일 수 있다
+    const rows = results.flatMap((result) =>
       result.status === "fulfilled" ? result.value : noteRow(alertBox(result.reason.detail || GENERIC_ERROR)),
     );
     markPrimary(rows);

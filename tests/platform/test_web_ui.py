@@ -27,7 +27,14 @@ from app.library.schemas.catalog import (
     LibraryBookCreate,
     RelatedBook,
 )
-from app.library.schemas.circulation import MemberCreate, MemberRead, MemberUpdate
+from app.library.schemas.circulation import (
+    MemberActivity,
+    MemberActivityLoan,
+    MemberActivityRequest,
+    MemberCreate,
+    MemberListRead,
+    MemberUpdate,
+)
 from app.library.schemas.guide import (
     MAX_ENTRIES,
     MAX_SPANS_PER_DAY,
@@ -45,7 +52,9 @@ from app.library.schemas.guide import (
 )
 from app.library.schemas.holding_imports import HoldingImportRead, HoldingImportRow
 from app.library.schemas.librarian import BookCard
+from app.library.schemas.library import LibraryRead, LibraryUpdate
 from app.library.schemas.overdue_notice import NoticeList
+from app.library.services.members import MemberSort
 from app.main import app
 
 WEB = Path(__file__).resolve().parents[2] / "app" / "web"
@@ -167,7 +176,7 @@ ALLOWED_CALLS = {
     "/librarian/messages": {"POST"},
     "/librarian/sessions/{id}": {"DELETE"},
     "/librarian/curations": {"GET"},
-    "/library": {"GET"},
+    "/library": {"GET", "PATCH"},
     "/library/guide": {"GET", "PUT"},
     "/library/closures": {"GET", "POST"},
     "/library/closures/{id}": {"DELETE"},
@@ -176,9 +185,10 @@ ALLOWED_CALLS = {
     "/library-books": {"GET", "POST"},
     "/members": {"GET", "POST"},
     "/members/{id}": {"PATCH", "DELETE"},
+    "/members/{id}/activity": {"GET"},
     "/basket": {"GET", "DELETE"},
     "/basket/{id}": {"PUT", "DELETE"},
-    "/loans": {"POST"},
+    "/loans": {"GET", "POST"},
     "/loans/return": {"POST"},
     "/book-requests": {"GET", "POST"},
     "/book-requests/{id}": {"PATCH"},
@@ -787,9 +797,9 @@ def test_admin_approval_actions_guarded():
     # 승인 목록의 고치기 없음: PUT은 담은 책 담기와 도서관 안내 바꾸기뿐
     putting = {name for name, src in _api_entries().items() if 'method: "PUT"' in src}
     assert api_text.count('method: "PUT"') == 2 and putting == {"addBasket", "updateGuide"}
-    # PATCH는 희망도서 닫기, 사본 상태, 회원 고치기뿐(승인 목록의 초안은 고치지 않는다)
+    # PATCH는 희망도서 닫기, 사본 상태, 회원 고치기, 대출 기간뿐(승인 목록의 초안은 고치지 않는다)
     patching = {name for name, src in _api_entries().items() if 'method: "PATCH"' in src}
-    assert patching == {"closeBookRequest", "updateHolding", "updateMember"}
+    assert patching == {"closeBookRequest", "updateHolding", "updateMember", "updateLibrary"}
     # 상태별 동작: 게시 내리기는 큐레이션의 게시 상태에서만
     assert 'kind === "curations" && row.status === "published"' in code
     assert 'row.status === "pending_approval"' in code
@@ -1104,19 +1114,71 @@ def test_member_screen_body_keys_exist_in_schemas():
     assert updated == {"name", "phone"} and updated <= set(MemberUpdate.model_fields)
     assert "api.updateMember(member.id, payload)" in code
     used = set(re.findall(r"\bmember\.(\w+)", code))
-    assert used <= set(MemberRead.model_fields)
+    assert used <= set(MemberListRead.model_fields)
+    assert {"active_loans", "overdue_loans", "created_at"} <= used
 
 
 def test_member_phone_is_required():
     """[web-ui] 회원 화면 / 번호는 필수."""
     code = _admin_code("members.js")
     create = _function(code, "create")
-    guard = create.index("if (!memberNumber || !name || !phone) {")
+    guard = create.index("if (!name || !phone) {")
     assert guard < create.index("api.createMember(")
     save = _function(code, "saveRow")
     refuse = save.index("if (member.phone && !phone.value.trim()) {")
     assert refuse < save.index("api.updateMember(")
     assert "null" not in save
+
+
+def test_member_create_without_number():
+    """[web-ui] 회원 화면 / 회원번호를 비운 등록: 비우면 member_number를 보내지 않고, 성공 뒤
+    찾기를 비우고 최근 등록 순으로 다시 읽으며 매긴 번호를 알린다."""
+    code = _admin_code("members.js")
+    create = _function(code, "create")
+    assert "const payload = { name, phone };" in create
+    assert "if (memberNumber) payload.member_number = memberNumber;" in create
+    after = create[create.index("api.createMember(payload)") :]
+    assert after.index('ui.q.value = "";') < after.index("reload();")
+    assert after.index('ui.sort.value = "recent";') < after.index("reload();")
+    assert "created.member_number" in after and "registered(" in after
+    assert "const REGISTERED = (number) => `회원번호 ${number}로 등록했어요.`;" in code
+    html = ADMIN_INDEX.read_text(encoding="utf-8")
+    assert 'placeholder="비우면 다음 번호"' in _tag(html, "member-number")
+
+
+def test_member_sort_values():
+    """[web-ui] 회원 화면 / 정렬 값: 보내는 정렬 값은 서버의 정렬 값이고 연체 먼저는 자체 대출
+    기관만 고를 수 있다."""
+    code = _admin_code("members.js")
+    sorts = dict(re.findall(r'\["(\w+)", "([^"]+)"\]', code[code.index("const SORTS") :]))
+    assert sorts == {"number": "회원번호 순", "recent": "최근 등록 순", "overdue": "연체 먼저"}
+    assert set(sorts) == {str(value) for value in MemberSort}
+    assert 'SORTS.filter(([value]) => value !== "overdue" || internal)' in code
+    assert "api.members(query, offset, PAGE, ui.sort.value)" in code
+    assert "listQuery({ q, offset, limit, sort })" in _api_entries()["members"]
+    # 운영 방식은 조립 스크립트가 넘긴다
+    assert "loan_mode" not in code
+    assert 'const internal = ui.mode() === "internal";' in code
+    main = _admin_code("main.js")
+    members = main[main.index("members: createMembers({") :].split("}),")[0]
+    assert "mode: () => libraryMode," in members and 'sort: $("member-sort"),' in members
+    html = ADMIN_INDEX.read_text(encoding="utf-8")
+    assert "<select" in _tag(html, "member-sort")
+
+
+def test_member_activity_reads_schema_fields():
+    """[web-ui] 회원 화면 / 회원 한 명 보기가 읽는 값: 지금 이용 응답 스키마의 필드만 읽는다."""
+    code = _admin_code("members.js")
+    assert code.count("api.memberActivity(member.id)") == 1
+    assert _reads(code, "activity") == set(MemberActivity.model_fields)
+    assert _reads(code, "loan") <= set(MemberActivityLoan.model_fields) and _reads(code, "loan")
+    assert _reads(code, "request") <= set(MemberActivityRequest.model_fields)
+    assert _reads(code, "request")
+    assert "memberActivity" in _api_entries()
+    # 외부 대출 기관은 대출 칸을 그리지 않는다, 빈 문구
+    show = _function(code, "drawActivity")
+    assert "if (internal)" in show
+    assert '"대출 중인 책이 없어요."' in code and '"처리 전 희망도서가 없어요."' in code
 
 
 # 휴대폰 번호의 하이픈
@@ -1331,6 +1393,55 @@ def test_guide_save_waits_for_load():
     assert load.index("fill(") < load.index("ui.submit.disabled = false;")
     html = ADMIN_INDEX.read_text(encoding="utf-8")
     assert re.search(r"\bdisabled\b", _tag(html, "guide-submit"))
+
+
+def test_guide_loan_days_reads():
+    """[web-ui] 도서관 안내의 대출 기간 / 읽는 값: 기관 정보에서 default_loan_days만 읽고,
+    안내와 기관 정보를 모두 읽은 뒤 [저장]을 켠다."""
+    code = _code(GUIDE_JS)
+    assert _reads(code, "library") == {"default_loan_days"}
+    assert "default_loan_days" in LibraryRead.model_fields
+    load = _function(code, "load")
+    assert "Promise.all([api.guide(), api.library()])" in load
+    assert load.index("Promise.all(") < load.index("ui.submit.disabled = false;")
+    html = ADMIN_INDEX.read_text(encoding="utf-8")
+    tag = _tag(html, "guide-loan-days")
+    assert 'type="number"' in tag and 'min="1"' in tag and 'step="1"' in tag
+    assert "대출 기간(일)" in _text_of(_block_of(html, "guide-form"))
+    assert 'loanDays: $("guide-loan-days"),' in _admin_code("main.js")
+
+
+def test_guide_loan_days_send_order():
+    """[web-ui] 도서관 안내의 대출 기간 / 보내는 값과 순서: PATCH 본문 키는 default_loan_days
+    하나이고 안내 저장 뒤, 읽은 값과 다를 때만 보낸다. 안내가 실패하면 보내지 않는다."""
+    code = _code(GUIDE_JS)
+    save = _function(code, "save")
+    assert code.count("api.updateLibrary(") == 1
+    assert "api.updateLibrary({ default_loan_days: loanDays })" in save
+    assert {"default_loan_days"} <= set(LibraryUpdate.model_fields)
+    guide_at = save.index("api.updateGuide(body)")
+    changed = save.index("if (loanDays !== savedLoanDays)")
+    assert guide_at < changed < save.index("api.updateLibrary(")
+    # 안내 실패는 catch에서 끝난다(대출 기간 요청 앞에서 return)
+    guide_try = save[guide_at : save.index("api.updateLibrary(")]
+    assert "catch (error)" in guide_try and "return;" in guide_try
+    assert 'const GUIDE_ONLY_SAVED = "안내는 저장했어요.";' in code
+    failed = "대출 기간은 저장하지 못했어요. 잠시 뒤 다시 해 주세요."
+    assert f'const LOAN_DAYS_FAILED = "{failed}";' in code
+    after = save[save.index("api.updateLibrary(") :]
+    assert "GUIDE_ONLY_SAVED" in after and "LOAN_DAYS_FAILED" in after
+
+
+def test_guide_loan_days_checked_before_send():
+    """[web-ui] 도서관 안내의 대출 기간 / 화면이 막는 값: 1 이상의 정수가 아니면 안내와 대출
+    기간 모두 보내지 않는다."""
+    code = _code(GUIDE_JS)
+    assert 'const LOAN_DAYS_ERROR = "대출 기간은 1 이상의 날수로 넣어 주세요.";' in code
+    save = _function(code, "save")
+    check = save.index("LOAN_DAYS_ERROR")
+    assert check < save.index("api.updateGuide(body)")
+    assert "return;" in save[check : save.index("api.updateGuide(body)")]
+    assert "Number.isInteger(loanDays) && loanDays >= 1" in code
 
 
 def test_guide_panel_has_form_then_closures():
@@ -2127,7 +2238,11 @@ def test_today_reads_only_counts():
     assert _reads(code, "requests") == {"items", "total"}
     assert "requests.items[0].created_at" in code
     assert re.findall(r"requests\.items\[0\]\.(\w+)", code) == ["created_at"]
-    assert _reads(code, "overdue") == {"total"}
+    assert _reads(code, "loans") == {"total"}
+    assert "loans" not in {m for m in re.findall(r"loans\.items", code)}
+    # 오늘의 연체 목록은 409인지만 본다(응답을 받지 않는다)
+    assert "await api.overdueToday();" in code
+    assert not re.search(r"=\s*await api\.overdueToday\(", code)
     assert {"total", "items"} <= set(Page.model_fields)
     assert "created_at" in BookRequestAdminRead.model_fields and "total" in NoticeList.model_fields
     for field in ("member_number", "phone", "lines", "message", ".name"):
@@ -2138,15 +2253,36 @@ def test_today_rows_and_buttons():
     """[web-ui] 관리자 화면의 [오늘] 할 일 / 줄과 버튼: 부르는 목록과 줄 버튼이 가는 탭."""
     code = _code(TODAY_JS)
     calls = set(re.findall(r"\bapi\.(\w+)\(", code))
-    assert calls == {"approvalPending", "bookRequests", "overdueToday", "importList", "guide"}
+    assert calls == {
+        "approvalPending",
+        "bookRequests",
+        "overdueLoanCount",
+        "overdueToday",
+        "importList",
+        "guide",
+    }
     assert "location.hash = tab;" in code
     tabs = set(re.findall(r'tab: "(\w+)"', code)) | set(re.findall(r'go\("(\w+)"\)', code))
     assert tabs == {"approvals", "requests", "overdue", "imports", "chat", "guide"}
     assert _reads(code, "record") <= set(HoldingImportRead.model_fields)
     # 연체 409(양식 없음)는 경고 띠와 [AI 도우미]
+    note = _function(code, "templateNote")
+    assert 'error.kind !== "conflict"' in note and 'button("AI 도우미"' in note
+    assert "warn: true" in note
+
+
+def test_today_overdue_count_from_loans():
+    """[web-ui] 관리자 화면의 [오늘] 할 일 / 연체 수는 대출 목록에서: 수는 status=overdue 대출
+    목록의 total이고 오늘의 연체 목록은 수가 1 이상일 때만 부른다."""
+    code = _code(TODAY_JS)
+    entry = _api_entries()["overdueLoanCount"]
+    assert '"/loans?status=overdue&limit=1"' in entry
     overdue = _function(code, "overdueRow")
-    assert 'error.kind !== "conflict"' in overdue and 'button("AI 도우미"' in overdue
-    assert "warn: true" in overdue
+    count = overdue.index("await api.overdueLoanCount()")
+    guard = overdue.index("if (loans.total > 0)")
+    assert count < guard < overdue.index("templateNote()")
+    assert "count: loans.total" in overdue
+    assert "api.overdueToday()" in _function(code, "templateNote")
 
 
 def test_today_one_primary_button():
