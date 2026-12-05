@@ -393,7 +393,7 @@ def test_staff_login_link():
 
 
 def test_member_status_shows_no_member_value():
-    """[web-ui] 이용자 화면의 회원 로그인: 위 띠에는 이름·번호 없이 "로그인 중"만 보인다."""
+    """[web-ui] 이용자 화면의 번호 로그인: 위 띠에는 이름·번호 없이 "로그인 중"만 보인다."""
     main = _code(LIBRARIAN_MAIN)
     assert 'id="member-status"' in INDEX.read_text(encoding="utf-8")
     render = main[main.index("function renderMember") :].split("\n}\n")[0]
@@ -411,28 +411,27 @@ def test_chat_request_body_keys():
     assert "openMessages" in _api_entries()
 
 
-# 운영 방식에 따른 대출 버튼
+# 대출·반납 버튼
 
 
 def test_loan_button_starts_hidden_and_request_button_is_shown():
-    """[web-ui] 처음 그린 화면: [대출·반납]은 숨김으로 시작하고 [희망도서 신청]은 숨김이 아니다."""
+    """[web-ui] 대출·반납 버튼 / 처음 그린 화면: [대출·반납]과 [희망도서 신청]이 모두
+    숨김이 아니다."""
     html = INDEX.read_text(encoding="utf-8")
     loan = re.search(r"<button\b[^>]*\bid=\"open-loan\"[^>]*>", html)
     request = re.search(r"<button\b[^>]*\bid=\"open-request\"[^>]*>", html)
-    assert loan and re.search(r"\bhidden\b", loan.group(0))
+    assert loan and not re.search(r"\bhidden\b", loan.group(0))
     assert request and not re.search(r"\bhidden\b", request.group(0))
 
 
 def test_loan_button_shown_only_for_internal_library():
-    """[web-ui] 버튼을 보이는 조건: [대출·반납]은 `loan_mode`가 internal인 한 곳에서만 보인다."""
-    uses: list[str] = []
-    assignments: list[str] = []
-    for path in sorted((PUBLIC / "librarian").glob("*.js")):
+    """[web-ui] 대출·반납 버튼 / 운영 방식을 읽지 않음: loan_mode·due_is_estimate를 읽는 곳과
+    [대출·반납]을 숨기는 곳이 없다."""
+    for path in sorted((PUBLIC / "librarian").glob("*.js")) + [PUBLIC / "shared" / "card.js"]:
         text = _code(path)
-        uses += re.findall(r"[^\n]*\bloan_mode\b[^\n]*", text)
-        assignments += re.findall(r"loanButton\.hidden\s*=[^;]*;", text)
-    assert len(uses) == 1 and re.search(r'loan_mode === "internal"', uses[0])
-    assert assignments == ["loanButton.hidden = !available;"]
+        assert "loan_mode" not in text and "due_is_estimate" not in text, path
+        assert not re.search(r"loanButton\.hidden\s*=", text), path
+        assert "setLoanAvailable" not in text, path
 
 
 def test_desk_inputs_disable_autocomplete():
@@ -644,65 +643,37 @@ def test_admin_screen_requires_admin_role():
     assert "persisted" in code and 'requireRole("admin")' in code.split("persisted")[1]
 
 
-ADMIN_MODE_SHOWS = {
-    "internal": (
-        '$("tab-overdue").hidden = false;',
-        '$("overdue-template").hidden = false;',
-    ),
-}
-# [책 목록]은 운영 방식을 읽으면 두 방식 모두 보인다(polish-ui-dialogs)
-COLLECTION_SHOW = '$("tab-collection").hidden = false;'
-
-
 def test_admin_mode_tabs_start_hidden():
-    """[web-ui] 관리자 화면의 탭과 운영 방식 / 처음 그린 화면: 첫 탭은 [오늘]이다.
-
-    [책 가져오기] 탭이 없다.
-
-    연체 탭·연체 안내 양식 칸·[책 목록] 탭은 숨김으로 시작하고 오늘·회원·도서관 안내 탭은
-    숨기지 않는다.
-    """
+    """[web-ui] 관리자 화면의 탭 / 처음 그린 화면: 첫 탭은 [오늘]이고 [책 가져오기] 탭이 없으며,
+    여덟 탭과 연체 안내 양식 칸이 모두 숨김이 아니다."""
     html = ADMIN_INDEX.read_text(encoding="utf-8")
     tabs = re.findall(r'<button\b[^>]*\bclass="tab"[^>]*\bdata-tab="(\w+)"', html)
     assert len(tabs) == 8 and tabs[0] == "today", tabs
     assert "imports" not in tabs and 'id="tab-imports"' not in html
-    for element_id in ("tab-overdue", "overdue-template", "tab-collection"):
-        tag = re.search(rf"<\w+\b[^>]*\bid=\"{element_id}\"[^>]*>", html)
-        assert tag and re.search(r"\bhidden\b", tag.group(0)), element_id
-    for element_id in ("tab-today", "tab-members", "tab-guide"):
-        tag = re.search(rf"<\w+\b[^>]*\bid=\"{element_id}\"[^>]*>", html)
-        assert tag and not re.search(r"\bhidden\b", tag.group(0)), element_id
+    for tag in re.findall(r'<button\b[^>]*\bclass="tab"[^>]*>', html):
+        assert not re.search(r"\bhidden\b", tag), tag
+    assert not re.search(r"\bhidden\b", _tag(html, "overdue-template"))
 
 
 def test_admin_mode_tabs_shown_in_one_place():
-    """[web-ui] 관리자 화면의 탭과 운영 방식 / 보이는 조건: 운영 방식은 한 곳에서 읽는다.
-
-    연체 탭·연체 안내 양식 칸은 internal일 때만, [책 목록] 탭은 internal·external 모두에서 보인다.
-    """
-    code = _admin_code("main.js")
-    assert len(re.findall(r"loan_mode", code)) == 1
-    for mode, shows in ADMIN_MODE_SHOWS.items():
-        condition = f'if (mode === "{mode}")'
-        assert code.count(condition) == 1, condition
-        block = code[code.index(condition) :].split("}")[0]
-        for show in shows:
-            assert block.count(show) == 1, (mode, show)
-            assert code.count(show) == 1, show
-    assert code.count(COLLECTION_SHOW) == 1
-    both = code[: code.index(COLLECTION_SHOW)].rsplit("if (", 1)[1]
-    assert 'mode === "internal"' in both and 'mode === "external"' in both, both
+    """[web-ui] 관리자 화면의 탭 / 운영 방식을 읽지 않음: loan_mode를 읽는 곳과 운영 방식 값을
+    넘기는 함수(mode)가 없다."""
+    for path in sorted(ADMIN.glob("*.js")):
+        code = _code(path)
+        assert "loan_mode" not in code, path
+        assert not re.search(r"\bmode: \(\) =>|\bui\.mode\(\)", code), path
+    main = _admin_code("main.js")
+    for name in ("libraryMode", "overdueEnabled", "collectionEnabled", "loadLibrary"):
+        assert name not in main, name
 
 
 def test_admin_hidden_tab_hash_opens_today():
-    """[web-ui] 관리자 화면의 탭과 운영 방식 / 기본 탭:
-    기본 탭은 [오늘]이고 숨긴 탭의 주소도 그리로 간다."""
+    """[web-ui] 관리자 화면의 탭 / 기본 탭: 기본 탭은 [오늘]이고 없는 탭의 주소는 그리로 간다."""
     code = _admin_code("main.js")
     block = code[code.index("function tabName()") :].split("\n}")[0]
-    assert 'if (name === "overdue" && !overdueEnabled) return DEFAULT_TAB;' in block
-    assert "imports" not in block and "importsEnabled" not in code
-    assert 'if (name === "collection" && !collectionEnabled) return DEFAULT_TAB;' in block
     assert 'const DEFAULT_TAB = "today";' in code
     assert "if (!(name in tabs)) return DEFAULT_TAB;" in block
+    assert block.count("return DEFAULT_TAB;") == 1
     # 예전 [휴관일] 주소(#closures)는 없는 탭이라 [오늘]로 간다
     tabs = code[code.index("const tabs = {") :].split("\n};")[0]
     assert "guide:" in tabs and not re.search(r"(?m)^  closures:", tabs)
@@ -931,11 +902,11 @@ def test_two_step_enter_flow_and_no_session():
     assert "chat.busy || chat.searching" in _code(LIBRARIAN_MAIN)
 
 
-# 담은 책 화면
+# 담은 책 칸
 
 
 def test_basket_add_button_follows_login_class():
-    """[web-ui] 담은 책 화면: 로그인 전에는 [담기]가 없고 바깥 클래스 하나로 바로 바뀐다."""
+    """[web-ui] 담은 책 칸: 로그인 전에는 [담기]가 없고 바깥 클래스 하나로 바로 바뀐다."""
     css = (PUBLIC / "librarian" / "librarian.css").read_text(encoding="utf-8")
     assert re.search(r"\.btn-basket\s*\{\s*display:\s*none", css)
     assert re.search(r"\.app\.logged-in \.btn-basket\s*\{\s*display:\s*inline-block", css)
@@ -948,7 +919,7 @@ def test_basket_add_button_follows_login_class():
 
 
 def test_basket_loads_after_login_and_logout_keeps_server_copy():
-    """[web-ui] 담은 책 화면: 로그인하면 불러오고, 로그아웃·403은 화면의 사본만 비운다."""
+    """[web-ui] 담은 책 칸: 로그인하면 불러오고, 로그아웃·403은 화면의 사본만 비운다."""
     code = _code(LIBRARIAN_MAIN)
     login = code[code.index("onChange(loggedIn)") :].split("\n  },\n")[0]
     assert "basket.load()" in login
@@ -962,7 +933,7 @@ def test_basket_loads_after_login_and_logout_keeps_server_copy():
 
 
 def test_basket_mutations_wait_for_server():
-    """[web-ui] 담은 책 화면: 서버가 성공한 뒤에 사본을 바꾸고, 실패 문구는 둘뿐이다."""
+    """[web-ui] 담은 책 칸: 서버가 성공한 뒤에 사본을 바꾸고, 실패 문구는 둘뿐이다."""
     basket_js = _code(PUBLIC / "librarian" / "basket.js")
     change = basket_js[basket_js.index("async function change(") :].split("\n  }\n")[0]
     assert change.index("await api.") < change.index("entries.set(") < change.index("catch")
@@ -972,6 +943,19 @@ def test_basket_mutations_wait_for_server():
     handler = code[code.index("function basketError(") :].split("\n}\n")[0]
     assert "onUnauthorized()" in handler and "memberLost()" in handler
     assert "actions.openLogin()" in handler
+
+
+def test_basket_has_no_synced_time():
+    """[web-ui] 담은 책 칸 / 기준 시각 없음: 담은 책 줄과 책 카드는 갱신 시각을 읽지 않는다."""
+    for path in (PUBLIC / "librarian" / "basket.js", PUBLIC / "shared" / "card.js"):
+        code = _code(path)
+        assert "status_synced_at" not in code and "formatSynced" not in code, path
+        assert "기준" not in code, path
+    css = "".join(
+        (PUBLIC / name).read_text(encoding="utf-8")
+        for name in ("shared/base.css", "librarian/librarian.css")
+    )
+    assert ".synced" not in css
 
 
 # 파일로 도서 등록 화면(register-books-from-file)
@@ -1082,7 +1066,7 @@ def _object_keys(source: str) -> set[str]:
 
 
 def test_collection_search_sends_only_query_and_page():
-    """[web-ui] 장서 화면의 사본 찾기 / 찾기 요청: q, limit, offset만 보내고 status는 없다."""
+    """[web-ui] 도서 목록 찾기 / 찾기 요청: q, limit, offset만 보내고 status는 없다."""
     entry = _api_entries()["holdings"]
     assert "listQuery({ q, offset, limit })" in entry and "status" not in entry
     code = _admin_code("collection.js")
@@ -1090,7 +1074,7 @@ def test_collection_search_sends_only_query_and_page():
 
 
 def test_collection_first_list_and_show_all():
-    """[web-ui] 장서 화면의 사본 찾기 / 처음 목록과 전체 보기: 들어오면 목록을 읽고, [전체 보기]는
+    """[web-ui] 도서 목록 찾기 / 처음 목록과 전체 보기: 들어오면 목록을 읽고, [전체 보기]는
     찾은 동안에만 있으며 처음 목록으로 돌아간다."""
     code = _admin_code("collection.js")
     search = _function(code, "search")
@@ -1102,13 +1086,14 @@ def test_collection_first_list_and_show_all():
 
 
 def test_collection_reads_only_holding_fields():
-    """[web-ui] 장서 화면의 사본 찾기 / 읽는 필드: holding.·updated. 필드는 HoldingRead에 있다."""
+    """[web-ui] 도서 목록 찾기 / 읽는 필드: holding.·updated. 필드는 HoldingRead에 있다."""
     used = set(re.findall(r"\bholding\.(\w+)", _admin_code("collection.js")))
     assert used and used <= set(HoldingRead.model_fields), used - set(HoldingRead.model_fields)
 
 
 def test_collection_status_options_match_server():
-    """[web-ui] 장서 화면의 상태 바꾸기 / 고를 수 있는 상태: 서버 상태에서 on_loan을 뺀 넷이다."""
+    """[web-ui] 도서 목록의 상태 바꾸기와 반납 / 고를 수 있는 상태: 서버 상태에서 on_loan을 뺀
+    넷이다."""
     block = _admin_code("collection.js")
     block = block[block.index("const STATUS_OPTIONS = {") :].split("};")[0]
     options = set(re.findall(r"(?m)^  (\w+):", block))
@@ -1116,7 +1101,7 @@ def test_collection_status_options_match_server():
 
 
 def test_collection_confirms_only_withdraw_before_patch():
-    """[web-ui] 장서 화면의 상태 바꾸기 / 제적만 한 번 더 묻기: 취소하면 요청하지 않는다."""
+    """[web-ui] 도서 목록의 상태 바꾸기와 반납 / 제적만 한 번 더 묻기: 취소하면 요청하지 않는다."""
     change = _function(_admin_code("collection.js"), "changeStatus")
     assert change.count("confirm(") == 1
     ask = 'if (next === "withdrawn" && !confirm(WITHDRAW_CONFIRM)) {'
@@ -1128,7 +1113,7 @@ def test_collection_confirms_only_withdraw_before_patch():
 
 
 def test_collection_register_checks_isbn_and_reuses_book():
-    """[web-ui] 장서 화면의 책 등록 / 이미 있는 책, 사본 등록이 실패한 뒤 다시 누르기."""
+    """[web-ui] 도서 등록 창 / 이미 있는 책, 사본 등록이 실패한 뒤 다시 누르기."""
     code = _admin_code("collection.js")
     register = _function(code, "register")
     find = register.index("await findByIsbn(isbn)")
@@ -1145,7 +1130,7 @@ def test_collection_register_checks_isbn_and_reuses_book():
 
 
 def test_collection_register_body_keys_exist_in_schemas():
-    """[web-ui] 장서 화면의 책 등록 / 보내는 값: 키는 요청 스키마에 있다."""
+    """[web-ui] 도서 등록 창 / 보내는 값: 키는 요청 스키마에 있다."""
     code = _admin_code("collection.js")
     book_keys = _object_keys(_function(code, "createBook"))
     assert book_keys == {"title", "author", "isbn"}
@@ -1210,21 +1195,18 @@ def test_member_create_without_number():
 
 
 def test_member_sort_values():
-    """[web-ui] 회원 화면 / 정렬 값: 보내는 정렬 값은 서버의 정렬 값이고 연체 순은 자체 대출
-    기관만 고를 수 있다."""
+    """[web-ui] 회원 화면 / 정렬 값: 보내는 정렬 값은 서버의 정렬 값이고 셋 모두 늘 고를 수 있다."""
     code = _admin_code("members.js")
     sorts = dict(re.findall(r'\["(\w+)", "([^"]+)"\]', code[code.index("const SORTS") :]))
     assert sorts == {"number": "회원번호 순", "recent": "최근 등록 순", "overdue": "연체 순"}
     assert set(sorts) == {str(value) for value in MemberSort}
-    assert 'SORTS.filter(([value]) => value !== "overdue" || internal)' in code
+    assert "...SORTS.map(([value, label])" in code and "SORTS.filter" not in code
     assert "api.members(query, offset, PAGE, ui.sort.value)" in code
     assert "listQuery({ q, offset, limit, sort })" in _api_entries()["members"]
-    # 운영 방식은 조립 스크립트가 넘긴다
-    assert "loan_mode" not in code
-    assert 'const internal = ui.mode() === "internal";' in code
-    main = _admin_code("main.js")
-    members = main[main.index("members: createMembers({") :].split("}),")[0]
-    assert "mode: () => libraryMode," in members and 'sort: $("member-sort"),' in members
+    # 대출 중 열은 모든 기관에 있다
+    assert 'const COLUMNS = ["회원번호", "이름", "휴대폰 번호", "대출 중", "등록일"];' in code
+    assert "row.append(loanCell(member));" in code
+    assert "internal" not in code
     html = ADMIN_INDEX.read_text(encoding="utf-8")
     assert "<select" in _tag(html, "member-sort")
 
@@ -1299,9 +1281,9 @@ def test_member_activity_reads_schema_fields():
     assert _reads(code, "request") <= set(MemberActivityRequest.model_fields)
     assert _reads(code, "request")
     assert "memberActivity" in _api_entries()
-    # 외부 대출 기관은 대출 칸을 그리지 않는다, 빈 문구
+    # 대출 칸과 희망도서 칸을 늘 그린다, 빈 문구
     show = _function(code, "drawActivity")
-    assert "if (internal)" in show
+    assert "internal" not in show and show.count("parts.push(") == 2
     assert '"대출 중인 책이 없어요."' in code and '"처리 전 희망도서가 없어요."' in code
 
 
@@ -1604,7 +1586,7 @@ OVERDUE_TEMPLATE_JS = ADMIN / "overdue-template.js"
 
 
 def test_overdue_template_reads_and_limit():
-    """[web-ui] 연체 안내 양식 고치기 / 읽는 필드와 상한: 읽는 필드는 body, is_default뿐이고
+    """[web-ui] 연체 안내 양식 칸 / 읽는 필드와 상한: 읽는 필드는 body, is_default뿐이고
     입력칸 최대 길이 300이 서버 상한과 같다."""
     code = _code(OVERDUE_TEMPLATE_JS)
     assert _reads(code, "template") == {"body", "is_default"}
@@ -1618,14 +1600,13 @@ def test_overdue_template_reads_and_limit():
 
 
 def test_overdue_template_box_in_guide_panel():
-    """[web-ui] 연체 안내 양식 고치기: [도서관 안내] 맨 아래(임시 휴관일 아래)에 따로 있는
-    칸이고 자리표시 안내, 기본 양식 표시, 두 버튼이 있다. [도서관 안내] 진입에서 자체 대출일
-    때만 읽는다."""
+    """[web-ui] 연체 안내 양식 칸: [도서관 안내] 맨 아래(임시 휴관일 아래)에 따로 있는 칸이고
+    자리표시 안내, 기본 양식 표시, 두 버튼이 있다. [도서관 안내]에 들어올 때마다 읽는다."""
     html = ADMIN_INDEX.read_text(encoding="utf-8")
     panel = _block_of(html, "panel-guide")
     box = _block_of(html, "overdue-template")
     assert panel.index('id="closure-table"') < panel.index(box)
-    assert re.search(r"\bhidden\b", _tag(html, "overdue-template"))
+    assert not re.search(r"\bhidden\b", _tag(html, "overdue-template"))
     assert re.search(r"<h2>연체 안내 양식\b", box) and "guide-form" not in box
     for word in ("{이름}", "{서명}", "{반납예정일}", "{연체일수}", "{도서관}"):
         assert word in box, word
@@ -1636,7 +1617,7 @@ def test_overdue_template_box_in_guide_panel():
     main = _admin_code("main.js")
     tabs = main[main.index("const tabs = {") :].split("\n};")[0]
     guide = tabs[tabs.index("guide:") :]
-    assert "if (overdueEnabled) overdueTemplate.show();" in guide
+    assert "      overdueTemplate.show();" in guide and "if (" not in guide
     assert 'import { createOverdueTemplate } from "./overdue-template.js";' in main
 
 
@@ -1963,12 +1944,12 @@ START_CARDS = {
     "책 찾기": "책 제목이나 저자로 있는 곳을 찾아요",
     "추천 받기": "읽고 싶은 것을 말하면 AI 사서가 골라 드려요",
     "빌리기·반납": "휴대폰 번호로 로그인하고 빌려요",
-    "희망도서 신청": "없는 책은 신청해 주세요",
 }
 
 
 def test_start_screen_cards():
-    """[web-ui] 시작 화면의 할 수 있는 일 / 카드 셋: 카드 넷(셋째 둘), 안에 버튼·링크 없음."""
+    """[web-ui] 시작 화면 카드 셋 / 카드 셋: 책 찾기·추천 받기·빌리기·반납이 숨김 없이 있고
+    희망도서 신청 카드가 없으며, 안에 버튼·링크가 없다."""
     html = INDEX.read_text(encoding="utf-8")
     start = _block_of(html, "start-screen")
     inner = start[start.index(">") + 1 :]
@@ -1977,31 +1958,21 @@ def test_start_screen_cards():
     for title, line in START_CARDS.items():
         assert title in text and line in text, title
     assert text.index("책 찾기") < text.index("추천 받기") < text.index("빌리기·반납")
-    # 셋째 자리: 빌리기·반납은 숨김으로, 희망도서 신청은 보이게 시작한다
-    loan = _tag(html, "start-loan")
-    request = _tag(html, "start-request")
-    assert re.search(r"\bhidden\b", loan) and not re.search(r"\bhidden\b", request)
-    assert "빌리기·반납" in _text_of(_block_of(html, "start-loan"))
-    assert "희망도서 신청" in _text_of(_block_of(html, "start-request"))
-    # 카드 문구는 고정 문구다(스크립트가 글자를 넣지 않는다)
-    code = _code(LIBRARIAN_MAIN)
-    assert not re.search(r"start(?:Loan|Request)\.(?:textContent|innerHTML)", code)
+    assert "희망도서 신청" not in text
+    cards = re.findall(r'<span\b[^>]*\bclass="start-card"[^>]*>', start)
+    assert len(cards) == 3 and not [c for c in cards if re.search(r"\bhidden\b", c)]
+    assert 'id="start-loan"' not in html and 'id="start-request"' not in html
 
 
 def test_third_start_card_follows_loan_mode():
-    """[web-ui] 시작 화면의 할 수 있는 일 / 셋째 카드를 고르는 곳: [대출·반납]과 같은 판단 한 곳."""
+    """[web-ui] 시작 화면 카드 셋 / 카드를 바꾸는 곳 없음: 시작 화면 카드를 숨기거나 바꾸는 곳이
+    없다."""
+    for path in sorted((PUBLIC / "librarian").glob("*.js")):
+        code = _code(path)
+        assert not re.search(r"start(?:Loan|Request)\b|setStartCard|start-card", code), path
     code = _code(LIBRARIAN_MAIN)
     guide = code[code.index("async function loadGuide(") :].split("\n}\n")[0]
-    tried, caught = guide.split("} catch (error) {")
-    assert 'const internal = guide.loan_mode === "internal";' in tried
-    assert "actions.setLoanAvailable(internal);" in tried
-    assert "setStartCard(internal);" in tried
-    # 안내를 읽지 못하면 희망도서 신청 카드
-    assert "setStartCard(false);" in caught
-    # 카드를 바꾸는 곳은 setStartCard 하나다
-    body = code[code.index("function setStartCard(internal)") :].split("\n}\n")[0]
-    assert "startLoan.hidden = !internal;" in body and "startRequest.hidden = internal;" in body
-    assert len(re.findall(r"start(?:Loan|Request)\.hidden\s*=", code)) == 2
+    assert "internal" not in guide
 
 
 def _example_questions() -> list[str]:
@@ -2181,7 +2152,7 @@ def test_top_buttons_one_set():
     menu = _block_of(html, "menu")
     member = _block_of(html, "member")
     assert menu in top and member in top
-    for element_id in ("open-loan", "open-request", "new-chat", "staff-login", "due", "loan-note"):
+    for element_id in ("open-loan", "open-request", "new-chat", "staff-login", "due"):
         assert f'id="{element_id}"' in menu, element_id
     for element_id in ("open-login", "basket-toggle", "member-status", "member-logout"):
         assert f'id="{element_id}"' in member, element_id
@@ -2353,28 +2324,6 @@ def test_card_and_basket_show_publisher():
     assert _card_fields_read(basket) <= set(BookSummary.model_fields)
 
 
-def test_external_loan_note_markup():
-    """[web-ui] 외부 대출 안내 / 처음 그린 화면: 숨김으로 시작하고 문구가 정해져 있다."""
-    html = INDEX.read_text(encoding="utf-8")
-    note = _tag(html, "loan-note")
-    assert re.search(r"\bhidden\b", note)
-    assert _text_of(_block_of(html, "loan-note")) == "대출·반납은 데스크에서 해 주세요."
-    # 운영 시간 바로 아래, 한 묶음
-    start = html.index('class="top-info"')
-    info = html[start : html.index("<button", start)]
-    assert info.index('id="due"') < info.index('id="loan-note"')
-
-
-def test_external_loan_note_condition():
-    """[web-ui] 외부 대출 안내 / 보이는 조건: 읽은 뒤 internal이 아닐 때만, 못 읽으면 숨김."""
-    code = _code(LIBRARIAN_MAIN)
-    guide = code[code.index("async function loadGuide(") :].split("\n}\n")[0]
-    tried, caught = guide.split("} catch (error) {")
-    assert "loanNote.hidden = internal;" in tried
-    assert "loanNote.hidden = true;" in caught
-    assert len(re.findall(r"loanNote\.hidden\s*=", code)) == 2
-
-
 def test_motion_only_on_dots():
     """[web-ui] 움직임 줄이기 / 움직임이 있는 곳: animation과 @keyframes는 점 세 개에만."""
     found_animation = False
@@ -2480,29 +2429,22 @@ def test_today_reads_only_counts():
 
 
 def test_today_rows_and_buttons():
-    """[web-ui] 관리자 화면의 [오늘] 할 일 / 줄과 버튼: 부르는 목록과 줄 버튼이 가는 탭."""
+    """[web-ui] [오늘]의 할 일 줄 / 줄과 버튼: 부르는 목록과 줄 버튼이 가는 탭. 가져오기 기록
+    목록은 부르지 않고 imports 주소로 가는 버튼이 없다."""
     code = _code(TODAY_JS)
     calls = set(re.findall(r"\bapi\.(\w+)\(", code))
-    assert calls == {
-        "approvalPending",
-        "bookRequests",
-        "overdueLoanCount",
-        "importList",
-        "guide",
-    }
+    assert calls == {"approvalPending", "bookRequests", "overdueLoanCount", "guide"}
     assert "location.hash = tab;" in code
     tabs = set(re.findall(r'tab: "(\w+)"', code)) | set(re.findall(r'go\("(\w+)"\)', code))
-    # 마지막 가져오기 줄은 [책 목록]으로 간다. imports 주소로 가는 버튼은 없다(polish-ui-dialogs)
-    assert tabs == {"approvals", "requests", "overdue", "collection", "chat", "guide"}
-    rows = _function(code, "importsRow")
-    assert rows.count('tab: "collection"') == 2 and rows.count('label: "도서 목록"') == 2
-    assert _reads(code, "record") <= set(HoldingImportRead.model_fields)
+    assert tabs == {"approvals", "requests", "overdue", "chat", "guide"}
+    assert "importsRow" not in code and "thirdRow" not in code
+    assert "const jobs = [approvalsRow(), requestsRow(), overdueRow()];" in code
     # 연체 줄은 수만 보인다(양식 없음 경고가 없다)
     assert "templateNote" not in code and "templates" not in code
 
 
 def test_today_overdue_count_from_loans():
-    """[web-ui] 관리자 화면의 [오늘] 할 일 / 연체 수는 대출 목록에서: 수는 status=overdue 대출
+    """[web-ui] [오늘]의 할 일 줄 / 연체 수는 대출 목록에서: 수는 status=overdue 대출
     목록의 total이고 오늘의 연체 목록·연체 안내 양식은 부르지 않는다."""
     code = _code(TODAY_JS)
     entry = _api_entries()["overdueLoanCount"]
@@ -2514,7 +2456,7 @@ def test_today_overdue_count_from_loans():
 
 
 def test_today_one_primary_button():
-    """[web-ui] 관리자 화면의 [오늘] 할 일 / 채운 버튼 하나: 수가 1 이상인 첫 줄만 채운 버튼이다."""
+    """[web-ui] [오늘]의 할 일 줄 / 채운 버튼 하나: 수가 1 이상인 첫 줄만 채운 버튼이다."""
     code = _code(TODAY_JS)
     mark = _function(code, "markPrimary")
     assert "rows.find((row) => row.action && row.count !== null && row.count > 0)" in mark
@@ -2524,17 +2466,14 @@ def test_today_one_primary_button():
 
 
 def test_today_mode_passed_in():
-    """[web-ui] 관리자 화면의 [오늘] 할 일 / 운영 방식은 한 곳에서: [오늘]은 운영 방식 필드를 읽지
-    않고 조립 스크립트가 넘긴 값을 쓴다."""
-    assert "loan_mode" not in _code(TODAY_JS)
+    """[web-ui] [오늘]의 할 일 줄 / 가져오기 문구 없음: 주석을 뺀 글자에 "가져오기"·"가져온"과
+    운영 방식 값(mode)이 없다."""
+    code = _code(TODAY_JS)
+    for word in ("가져오기", "가져온", "mode", "loan_mode"):
+        assert word not in code, word
     main = _admin_code("main.js")
-    assert "mode: () => libraryMode," in main
-    # 두 방식일 때만 그 값을 넘긴다(못 읽으면 null)
-    assert main.count("libraryMode = mode;") == 1
-    both = main[: main.index("libraryMode = mode;")].rsplit("if (", 1)[1]
-    assert 'mode === "internal"' in both and 'mode === "external"' in both
-    third = _function(_code(TODAY_JS), "thirdRow")
-    assert 'mode === "internal"' in third and 'mode === "external"' in third
+    today = main[main.index("today: createToday({") :].split("}),")[0]
+    assert "mode" not in today
 
 
 def test_today_guide_fields():
@@ -2562,32 +2501,23 @@ def test_today_edit_goes_to_guide():
     assert 'edit: $("today-guide"),' in _admin_code("main.js")
 
 
-def _admin_examples() -> dict[str, list[str]]:
-    code = _admin_code("chat.js")
-    body = code[code.index("export const EXAMPLE_QUESTIONS = {") :].split("\n};")[0]
-    sets = {}
-    for name, items in re.findall(r"(\w+): \[(.*?)\]", body, flags=re.S):
-        sets[name] = re.findall(r'"([^"]+)"', items)
-    return sets
-
-
 def test_admin_example_question_sets():
-    """[web-ui] 운영 대화의 빈 화면과 예시 질문 / 예시 질문 상수:
-    두 벌, 각 4개, other에는 대출 질문이 없다. 이번 달(진행 중인 기간)을 묻지 않는다."""
-    sets = _admin_examples()
-    assert set(sets) == {"internal", "other"}
-    assert all(len(items) == 4 for items in sets.values())
-    assert not [text for text in sets["other"] if "대출" in text]
-    assert not [text for items in sets.values() for text in items if "이번 달" in text]
-    assert "지난달 대출이 많았던 분야 알려 주세요" in sets["internal"]
-    assert not [text for items in sets.values() for text in items if text.endswith(".")]
-    main = _admin_code("main.js")
-    assert 'exampleSet: () => (overdueEnabled ? "internal" : "other"),' in main
+    """[web-ui] 운영 대화의 빈 화면과 예시 질문 / 예시 질문 상수: 한 벌 4개, "이번 달"이 없고
+    지난달 대출 질문이 있다."""
+    code = _admin_code("chat.js")
+    block = re.search(r"export const EXAMPLE_QUESTIONS = \[(.*?)\];", code, re.S)
+    assert block
+    items = re.findall(r'"([^"]+)"', block.group(1))
+    assert len(items) == 4
+    assert not [text for text in items if "이번 달" in text]
+    assert "지난달 대출이 많았던 분야 알려 주세요" in items
+    assert not [text for text in items if text.endswith(".")]
+    assert "exampleSet" not in code and "exampleSet" not in _admin_code("main.js")
 
 
 def test_admin_chat_input_placeholder():
     """[web-ui] 운영 대화의 빈 화면과 예시 질문 / 입력칸 안내:
-    해요체이고 두 운영 방식에서 답할 수 있는 질문(대출 아님)."""
+    해요체이고 대출 기록이 없어도 답할 수 있는 질문(대출 아님)."""
     html = ADMIN_INDEX.read_text(encoding="utf-8")
     [placeholder] = re.findall(r'<input id="chat-input"[^>]*placeholder="([^"]+)"', html)
     assert placeholder == "예: 분야별로 책이 몇 권인지 알려 주세요"
@@ -2615,7 +2545,7 @@ def test_admin_example_question_sends():
     보조 버튼이고 기다리는 중에는 보내지 않는다."""
     code = _admin_code("chat.js")
     build = _function(code, "buildExamples")
-    assert "EXAMPLE_QUESTIONS[ui.exampleSet()]" in build
+    assert "EXAMPLE_QUESTIONS.map(" in build
     assert "button(text, () => {" in build and "primary" not in build
     assert build.index("if (busy) return;") < build.index("send(text);")
     assert "show: buildExamples" in code
@@ -2935,17 +2865,16 @@ def test_admin_dialogs_use_shared_helper(name: str):
 
 
 def test_collection_mode_decides_dialog_and_row_actions():
-    """[web-ui] 장서 화면의 책 등록 / 운영 방식에 따른 창: 운영 방식을 보지 않고 같은 창 하나를 열고
-    열 때 "한 권"을 고른다.
+    """[web-ui] 도서 등록 창 / 창 하나: 운영 방식을 보지 않고 같은 창 하나를 열고 열 때 "한 권"을
+    고른다.
 
-    장서 화면의 상태 바꾸기 / 운영 방식에 따른 줄 행동도 본다. [반납]만 internal이고 상태 고르기는
-    두 방식 모두다.
+    도서 목록의 상태 바꾸기와 반납 / 반납 버튼은 늘 있음도 본다. 대출 중 줄은 배지와 [반납]이고
+    그 밖은 상태 고르기다.
     """
     code = _admin_code("collection.js")
-    assert "loan_mode" not in code
-    assert 'const internal = ui.mode() === "internal";' in code
+    assert "loan_mode" not in code and "internal" not in code and "ui.mode" not in code
     opening = code[code.index("ui.open.addEventListener") :].split("});")[0]
-    assert "internal" not in opening and "registerDialog.open(" in opening
+    assert "registerDialog.open(" in opening
     assert 'pick("single");' in opening
     assert opening.index('pick("single");') < opening.index("registerDialog.open(")
     assert "importer" not in code and "importDialog" not in code
@@ -2957,18 +2886,17 @@ def test_collection_mode_decides_dialog_and_row_actions():
     close = code[code.index("const registerDialog = createDialog({") :].split("});")[0]
     assert "resetEntry();" in close and "ui.imports.reset();" in close
     status = _function(code, "statusCell")
-    # 상태 고르기는 두 방식 같게(polish-ui-dialogs 확인 뒤), [반납]만 자체 대출 기관
     before_loan = status.split('el("select"')[0].split("if (holding.status === ON_LOAN)")[0]
     assert "return" not in before_loan
     loan = status[status.index("if (holding.status === ON_LOAN)") : status.index('el("select"')]
-    assert "if (!internal)" in loan or "internal ?" in loan, loan
-    assert loan.index("internal") < loan.index('button("반납"')
+    assert loan.count("return el(") == 1 and 'button("반납"' in loan
+    assert loan.index('button("반납"') < loan.index("return el(")
     assert "statusText" not in code
     main = _admin_code("main.js")
     block = main[
         main.index("collection: createCollection({") : main.index("members: createMembers({")
     ]
-    assert "mode: () => libraryMode," in block and "imports: createImports({" in block
+    assert "mode" not in block and "imports: createImports({" in block
     html = ADMIN_INDEX.read_text(encoding="utf-8")
     assert "한 권 직접 넣기" not in _text_of(_block_of(html, "panel-collection"))
 
@@ -2990,7 +2918,7 @@ def test_kiosk_login_dialog_element():
 
 
 def test_kiosk_login_dialog_flow():
-    """[web-ui] 이용자 화면의 회원 로그인 / 로그인 창: 로그인은 공통 창 도우미로 열고 닫는다.
+    """[web-ui] 이용자 화면의 번호 로그인 / 로그인 창: 로그인은 공통 창 도우미로 열고 닫는다.
 
     성공하면 번호를 지우고 창을 닫은 뒤 기다리는 동작을 잇는다. 닫으면 기다리는 동작을 버린다.
     화면을 비우는 reset은 로그인 창도 닫는다.

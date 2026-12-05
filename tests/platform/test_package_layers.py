@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from app.agent.models import RunStatus
 from app.library import hooks
-from app.library.librarian import build_librarian_profiles
+from app.library.librarian import build_librarian_profile
 from app.main import app
 from tests.agent.fakes import (
     FakeLlm,
@@ -165,18 +165,18 @@ async def test_common_response_has_no_audience(admin_client: AsyncClient) -> Non
 
 def test_librarian_profile_without_features() -> None:
     """[platform/package-layers] 기관 개별 기능 없는 AI 사서 / 기능 없는 프로필"""
-    for prof in build_librarian_profiles().values():
-        assert [t.name for t in prof.tools] == [
-            "search_collection",
-            "find_book",
-            "find_related_books",
-            "get_book_detail",
-            "get_library_guide",
-            "get_curations",
-        ]
-        assert [c.name for c in prof.final_checks] == ["holdings"]
-        assert "어린이" not in prof.system_prompt
-        assert "children" not in prof.system_prompt
+    prof = build_librarian_profile()
+    assert [t.name for t in prof.tools] == [
+        "search_collection",
+        "find_book",
+        "find_related_books",
+        "get_book_detail",
+        "get_library_guide",
+        "get_curations",
+    ]
+    assert [c.name for c in prof.final_checks] == ["holdings"]
+    assert "어린이" not in prof.system_prompt
+    assert "children" not in prof.system_prompt
 
 
 def test_library_names_no_feature() -> None:
@@ -211,7 +211,7 @@ async def test_librarian_without_features(
 
 def test_server_assembles_children() -> None:
     """[platform/package-layers] 기관 개별 기능 없는 AI 사서 / 서버 조립"""
-    for prof in app.state.librarian_profiles.values():
-        assert "search_children_books" in [t.name for t in prof.tools]
-        assert "children" in [c.name for c in prof.final_checks]
-        assert "search_children_books" in prof.system_prompt
+    prof = app.state.librarian_profile
+    assert "search_children_books" in [t.name for t in prof.tools]
+    assert "children" in [c.name for c in prof.final_checks]
+    assert "search_children_books" in prof.system_prompt

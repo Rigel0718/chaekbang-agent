@@ -14,25 +14,13 @@ from app.core import clock
 from app.core.errors import ConflictError, NotFoundError
 from app.library.models.catalog import Holding, HoldingStatus
 from app.library.models.circulation import Loan
-from app.library.models.library import Library, LoanMode
 from app.library.services.guide import compute_due_date
-
-DESK_ONLY = "이 도서관의 대출·반납은 데스크에서 해 주세요."
 
 
 class LoanFilter(StrEnum):
     ACTIVE = "active"  # 반납 안 됨
     OVERDUE = "overdue"  # 반납 안 됐고 반납 예정일이 오늘보다 앞
     RETURNED = "returned"
-
-
-async def _library_for_circulation(session: AsyncSession, library_id: int) -> Library:
-    """외부 대출 기관은 기존 대출 프로그램에서 대출하므로 여기서 처리하지 않는다."""
-    library = await session.get(Library, library_id)
-    assert library is not None
-    if library.loan_mode == LoanMode.EXTERNAL:
-        raise ConflictError(DESK_ONLY)
-    return library
 
 
 async def _lock_holding(session: AsyncSession, library_id: int, accession_number: str) -> Holding:
@@ -50,7 +38,6 @@ async def create_loan(
     session: AsyncSession, library_id: int, accession_number: str, member_id: int
 ) -> Loan:
     """member_id는 회원 세션이 정한 값이다(요청 본문 값이 아니다)."""
-    await _library_for_circulation(session, library_id)
     holding = await _lock_holding(session, library_id, accession_number)
     if holding.status != HoldingStatus.AVAILABLE:
         raise ConflictError("지금 빌릴 수 없는 책이에요.")
@@ -78,7 +65,6 @@ async def create_loan(
 
 async def return_loan(session: AsyncSession, library_id: int, accession_number: str) -> Loan:
     """등록번호로 그 사본의 반납 안 된 대출을 반납한다. 회원번호는 받지 않는다."""
-    await _library_for_circulation(session, library_id)
     holding = await _lock_holding(session, library_id, accession_number)
     loan = await session.scalar(
         select(Loan)

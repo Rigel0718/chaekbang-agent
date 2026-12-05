@@ -19,8 +19,8 @@
     <button type="button" class="tab" data-tab="chat" id="tab-chat">AI 도우미</button>
     <button type="button" class="tab" data-tab="approvals" id="tab-approvals">승인 목록 <span id="pending-count" class="badge" hidden></span></button>
     <button type="button" class="tab" data-tab="requests" id="tab-requests">희망도서</button>
-    <button type="button" class="tab" data-tab="overdue" id="tab-overdue" hidden>오늘의 연체</button>
-    <button type="button" class="tab" data-tab="collection" id="tab-collection" hidden>도서 목록</button>
+    <button type="button" class="tab" data-tab="overdue" id="tab-overdue">오늘의 연체</button>
+    <button type="button" class="tab" data-tab="collection" id="tab-collection">도서 목록</button>
     <button type="button" class="tab" data-tab="members" id="tab-members">회원</button>
     <button type="button" class="tab" data-tab="guide" id="tab-guide">도서관 안내</button>
   </nav>
@@ -103,7 +103,7 @@
         </form>
         <button type="button" id="register-open" class="btn">도서 등록</button>
       </div>
-      <!-- [도서 등록]: 두 운영 방식 같은 창 하나. "한 권"(직접 넣기)과 "파일"(엑셀·CSV로 여러 권)을 고른다(change register-books-from-file) -->
+      <!-- [도서 등록]: 창 하나. "한 권"(직접 넣기)과 "파일"(엑셀·CSV로 여러 권)을 고른다(change register-books-from-file) -->
       <dialog id="register-dialog" class="dialog" aria-labelledby="register-title-head">
         <div class="dialog-head">
           <h2 id="register-title-head">도서 등록</h2>
@@ -237,7 +237,7 @@
       </form>
       <p id="closure-error" class="alert alert-error" role="alert"></p>
       <div id="closure-table" class="table-wrap"></div>
-      <section id="overdue-template" class="overdue-template" hidden>
+      <section id="overdue-template" class="overdue-template">
         <h2>연체 안내 양식 <span id="overdue-template-default" class="status-badge" hidden>기본 양식 사용 중</span></h2>
         <form id="overdue-template-form" autocomplete="off">
           <textarea id="overdue-template-body" maxlength="300" rows="4" aria-label="연체 안내 양식" autocomplete="off"></textarea>

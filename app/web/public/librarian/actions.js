@@ -246,11 +246,6 @@ export function createActions(ui) {
   });
 
   return {
-    // 자체 대출 기관만 [대출·반납]을 보인다. 서버의 409가 최종 방어선이다.
-    setLoanAvailable(available) {
-      ui.loanButton.hidden = !available;
-      if (!available && mode !== null && MODES[mode].group === "loan") close();
-    },
     openRequest: () => open("request"),
     // 로그인 칸을 연다(담은 책의 회원 세션 오류 뒤처럼 이어서 할 일이 없을 때).
     openLogin: () => askLogin(null),

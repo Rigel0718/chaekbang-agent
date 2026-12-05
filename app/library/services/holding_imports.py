@@ -1,6 +1,6 @@
 """파일 등록(장서 가져오기) service: 미리 보기, 적용, 기록 조회, 미리 보기 삭제.
 
-엑셀·CSV 목록으로 도서 여러 권을 한 번에 등록한다. 운영 방식과 관계없이 쓴다.
+엑셀·CSV 목록으로 도서 여러 권을 한 번에 등록한다.
 파일의 행 중 그 기관에 아직 없는 등록번호만 새 사본(대출 가능)으로 등록하고, 이미 있는
 등록번호의 행은 건너뛴다. 있는 사본과 파일에 없는 사본은 바꾸지 않는다.
 """
@@ -224,7 +224,6 @@ def _apply_row(
     holding.library_book = book
     for name, value in plan.values.items():
         setattr(holding, name, value)
-    holding.last_synced_at = clock.now()
     return book
 
 

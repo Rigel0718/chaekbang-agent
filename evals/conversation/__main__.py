@@ -31,7 +31,7 @@ from app.core.migrations import alembic_config
 from app.features.children.service import related_scope as children_related_scope
 from app.features.children.tools import children_extension
 from app.library.hooks import register_related_scope
-from app.library.librarian import PROFILE_VERSION, build_librarian_profiles
+from app.library.librarian import PROFILE_VERSION, build_librarian_profile
 from app.seed.experiment import CollectionMissingError
 from evals.collection.fetch import DATA_FILE as COLLECTION_FILE
 from evals.conversation.capture import Capture, ToolCall, capturing
@@ -179,7 +179,7 @@ async def evaluate(
             )
             register_related_scope(children_related_scope)
             capture = Capture()
-            base = build_librarian_profiles((children_extension(),))[catalog.loan_mode]
+            base = build_librarian_profile((children_extension(),))
             profile = capturing(base, capture)
             items = build_items(topics, seeds, histories, catalog.keys, catalog.children)
             items = [i for i in items if only is None or i.id in only]

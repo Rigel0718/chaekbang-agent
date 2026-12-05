@@ -15,9 +15,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.features.children.analytics import admin_extension
 from app.features.children.tools import children_extension
-from app.library.admin_agent import build_admin_profiles
+from app.library.admin_agent import build_admin_profile
 from app.library.api.purchase_requests import get_list_prices
-from app.library.librarian import build_librarian_profiles
+from app.library.librarian import build_librarian_profile
 from app.main import app
 from tests.conftest import Tenant
 from tests.helpers import (
@@ -334,8 +334,8 @@ def test_banned_words() -> None:
 def test_tool_status_labels() -> None:
     """[platform/web-ui] 화면 용어 / 진행 문구의 말"""
     profiles = [
-        *build_librarian_profiles((children_extension(),)).values(),
-        *build_admin_profiles((admin_extension(),)).values(),
+        build_librarian_profile((children_extension(),)),
+        build_admin_profile((admin_extension(),)),
     ]
     labels = {t.status_label for p in profiles for t in p.tools}
     assert labels
@@ -370,11 +370,9 @@ def test_admin_labels_use_doseo() -> None:
     admin = {name: text for name, text in _screen_files().items() if name.startswith("admin/")}
     old = ("책 목록", "책 등록", "책 가져오기")
     assert not [(name, w) for name, text in admin.items() for w in old if w in text]
-    # 파일 등록은 도서 등록의 한 방법이다(register-books-from-file). [오늘]의 외부 대출 기관
-    # "마지막 가져오기" 줄은 운영 방식을 없애는 change remove-loan-mode에서 줄째 정리한다.
+    # 파일 등록은 도서 등록의 한 방법이다(register-books-from-file)
     filed = ("가져오기", "파일로 넣기", "적용")
-    files = {n: t for n, t in admin.items() if n != "admin/today.js"}
-    assert not [(name, w) for name, text in files.items() for w in filed if w in text]
+    assert not [(name, w) for name, text in admin.items() for w in filed if w in text]
     html = admin["admin/index.html"]
     assert ">도서 목록<" in html and ">도서 등록<" in html
     assert "찾은 책이 없어요." in admin["admin/collection.js"]

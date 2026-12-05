@@ -4,10 +4,10 @@
 
 VM 없이 내 PC에서 할 때는 README 4~5만 하고 `deploy/.env`의 `DOMAIN`을 `localhost`로 둔다. 주소는 `https://localhost/`이고, Caddy의 내부 인증서라 브라우저 경고가 처음에 한 번 나온다. 아래 명령은 내 PC의 저장소 루트에서 그대로 쓴다. 개발용 `docker compose up -d db`와 함께 켜 두지 않는다(같은 PC에서 메모리를 나눠 쓴다).
 
-| 기관 | 운영 방식 | 책 | 보여 주는 것 |
-| --- | --- | --- | --- |
-| 데모 작은도서관 (`demo-admin`, `demo-kiosk`) | 외부 대출 | 실제 ISBN 장서 파일(100~200권) | 추천, 찾기, 희망도서, 분석, 큐레이션, 구매 요청서 |
-| 햇살 작은도서관 (`sunny-admin`, `sunny-kiosk`) | 자체 대출 | 시드의 가짜 책 | 회원 로그인, 대출·반납, 연체 안내, 대출 분석 |
+| 기관 | 책 | 보여 주는 것 |
+| --- | --- | --- |
+| 데모 작은도서관 (`demo-admin`, `demo-kiosk`) | 실제 ISBN 장서 파일(100~200권) | 추천, 찾기, 희망도서, 분석, 큐레이션, 구매 요청서 |
+| 햇살 작은도서관 (`sunny-admin`, `sunny-kiosk`) | 시드의 가짜 책 | 회원 로그인, 대출·반납, 연체 안내, 대출 분석 |
 
 - 햇살의 책·회원은 만들어 낸 가짜 데이터다. 영상에서 햇살의 서지를 실제 책처럼 말하지 않는다.
 - 장서 파일은 직접 마련한다. 실험 장서(525권)는 쓰지 않는다([data-sources.md](data-sources.md)). 파일은 저장소에 넣지 않는다.
@@ -20,10 +20,10 @@ VM 없이 내 PC에서 할 때는 README 4~5만 하고 `deploy/.env`의 `DOMAIN`
 1. **데모 기관 만들기** ([README 6](../deploy/README.md))
 
 ```bash
-docker compose -f deploy/docker-compose.yml exec app python scripts/create_library.py --name "데모 작은도서관" --loan-mode external --prefix demo
+docker compose -f deploy/docker-compose.yml exec app python scripts/create_library.py --name "데모 작은도서관" --prefix demo
 ```
 
-2. **장서 가져오기**: `demo-admin`으로 로그인 → [책 가져오기] → 파일 [올리기] → 미리 보기 확인 → [적용].
+2. **장서 등록**: `demo-admin`으로 로그인 → [도서 목록] → [도서 등록] → "파일" → 파일 [올리기] → 요약 확인 → [등록].
 
 3. **시드와 겹치는 ISBN 수 확인** (0이면 걱정할 것이 없다)
 
@@ -78,7 +78,7 @@ docker compose -f deploy/docker-compose.yml exec app python scripts/embed_books.
 - 6번과 11번의 희망도서에는 **데모 장서에 없는 실제 ISBN**을 적는다. 구매 요청서의 정가는 YES24를 그때 조회하므로 햇살의 가짜 ISBN으로는 안 된다.
 - 6번의 회원은 데모 기관 [회원] 탭에서 먼저 등록한다(영상용 가상 이름·번호. 실제 사람 번호를 쓰지 않는다).
 - 7번의 회원 번호는 햇살 관리자 [회원] 탭에서, 빌릴 책의 등록번호는 [책 목록]에서 확인해 둔다.
-- 대출·반납 버튼은 데모 기관(외부 대출)에는 없다.
+- 대출·반납은 두 기관 모두 된다. 데모 기관에서 보이려면 [회원]에서 회원을 먼저 등록한다.
 - 영상 전에 8번까지 한 번 돌려 본다. 실행 수 상한(기관마다 하루 AI 사서 500, AI 도우미 200) 안이다.
 
 ## 끝난 뒤

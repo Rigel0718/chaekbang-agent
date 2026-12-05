@@ -8,22 +8,13 @@ import { alertBox } from "./ui.js";
 const WAITING = "살펴보는 중…";
 const UNSUPPORTED_NOTE = "지금은 못 하는 분석이에요.";
 const SESSION_ENDED = "대화가 끝나 새 대화로 시작해요. 보낸 문장은 입력칸에 되돌려 놨어요.";
-// 빈 화면의 예시 질문. 누르면 그 문장을 한 번 보낸다(LLM 1회). 외부 대출 기관(과 운영 방식을 모를 때)은
-// 대출 분석을 못 하므로 other 벌에는 대출 질문이 없다.
-export const EXAMPLE_QUESTIONS = {
-  internal: [
-    "지난달 대출이 많았던 분야 알려 주세요",
-    "1년 동안 한 번도 안 빌린 책 알려 주세요",
-    "어린이 책으로 큐레이션 만들어 주세요",
-    "희망도서로 구매 요청서 만들어 주세요",
-  ],
-  other: [
-    "어린이 책이랑 일반 책은 각각 몇 권이에요?",
-    "분실되거나 훼손된 책 보여 주세요",
-    "어린이 책으로 큐레이션 만들어 주세요",
-    "희망도서로 구매 요청서 만들어 주세요",
-  ],
-};
+// 빈 화면의 예시 질문. 누르면 그 문장을 한 번 보낸다(LLM 1회).
+export const EXAMPLE_QUESTIONS = [
+  "지난달 대출이 많았던 분야 알려 주세요",
+  "1년 동안 한 번도 안 빌린 책 알려 주세요",
+  "어린이 책으로 큐레이션 만들어 주세요",
+  "희망도서로 구매 요청서 만들어 주세요",
+];
 // 초안 결과의 종류 → 승인 목록의 묶음
 const DRAFT_KINDS = { curation: "curations", purchase: "purchases" };
 
@@ -66,7 +57,7 @@ function dots() {
   return el("span", { className: "dots", attrs: { "aria-hidden": "true" }, children: [el("span"), el("span"), el("span")] });
 }
 
-// ui: { panel, empty, examples, exampleSet(), thread, form, input, send, newChat, onDone(), onOpenDraft(kind, id),
+// ui: { panel, empty, examples, thread, form, input, send, newChat, onDone(), onOpenDraft(kind, id),
 //       onUnauthorized() }
 export function createChat(ui) {
   let sessionId = null;
@@ -163,11 +154,11 @@ export function createChat(ui) {
     ui.panel.classList.add("is-empty");
   }
 
-  // 예시 질문 버튼은 운영 방식을 읽은 뒤(처음 show) 한 번 만든다
+  // 예시 질문 버튼은 처음 show에서 한 번 만든다
   function buildExamples() {
     if (examplesBuilt) return;
     examplesBuilt = true;
-    const buttons = EXAMPLE_QUESTIONS[ui.exampleSet()].map((text) =>
+    const buttons = EXAMPLE_QUESTIONS.map((text) =>
       button(text, () => {
         if (busy) return;
         send(text);

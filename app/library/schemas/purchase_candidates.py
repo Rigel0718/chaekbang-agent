@@ -4,7 +4,6 @@
 어디에도 없다. 희망도서는 ISBN별로 묶어 신청 건수만 낸다.
 """
 
-from datetime import datetime
 from enum import StrEnum
 
 from pydantic import BaseModel
@@ -13,8 +12,7 @@ from app.library.analytics.periods import Period
 
 
 class PopularBasis(StrEnum):
-    LOAN_COUNT = "loan_count"  # 자체 대출 기관: 기간 대출 수 순위
-    IMPORTED_STATUS = "imported_status"  # 외부 대출 기관: 가져온 파일의 대출 중 상태
+    LOAN_COUNT = "loan_count"  # 기간 대출 수 순위
 
 
 class WishCandidate(BaseModel):
@@ -25,7 +23,7 @@ class WishCandidate(BaseModel):
 
 
 class LoanPopular(BaseModel):
-    """자체 대출 기관의 인기 후보. 기간의 대출 수와 지금 사본 수·대출 중 수."""
+    """인기 후보. 기간의 대출 수와 지금 사본 수·대출 중 수."""
 
     isbn: str
     title: str
@@ -35,31 +33,20 @@ class LoanPopular(BaseModel):
     on_loan: int
 
 
-class ImportedPopular(BaseModel):
-    """외부 대출 기관의 인기 후보. 기간 대출 수는 없고 마지막으로 가져온 파일 기준 상태다."""
-
-    isbn: str
-    title: str
-    author: str | None
-    copies: int
-    on_loan: int
-    synced_at: datetime | None  # 그 책 사본의 가장 늦은 가져오기 시각
-
-
 class FieldFigure(BaseModel):
     """분야별 숫자. 책은 없고 숫자만이다(살 책은 관리자가 ISBN으로 넣는다)."""
 
     field: str
     titles: int
     copies: int
-    loans: int | None  # 자체 대출 기관만
+    loans: int
     loans_per_copy: float | None
 
 
 class PurchaseCandidates(BaseModel):
     basis: PopularBasis
-    period: Period | None  # 자체 대출 기관만
+    period: Period
     wishes: list[WishCandidate]
     wishes_without_isbn: int
-    popular: list[LoanPopular] | list[ImportedPopular]
+    popular: list[LoanPopular]
     fields: list[FieldFigure]

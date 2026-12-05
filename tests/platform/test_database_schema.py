@@ -21,7 +21,9 @@ from tests.conftest import Tenant
 from tests.helpers import (
     add_book,
     add_holding,
+    add_library,
     add_library_book,
+    add_loan,
     add_member,
     assert_rejected,
     assert_sql_rejected,
@@ -135,8 +137,8 @@ async def test_chat_messages_book_ids_column(engine: AsyncEngine, migrated_db: s
         async with engine.begin() as conn:
             library_id = await conn.scalar(
                 text(
-                    "INSERT INTO libraries (name, type, loan_mode, default_loan_days) "
-                    "VALUES ('책 id 칸 도서관', 'small_library', 'internal', 14) RETURNING id"
+                    "INSERT INTO libraries (name, type, default_loan_days) "
+                    "VALUES ('책 id 칸 도서관', 'small_library', 14) RETURNING id"
                 )
             )
             session_id = uuid.uuid4()
@@ -182,8 +184,8 @@ async def test_members_phone_column(engine: AsyncEngine, migrated_db: str) -> No
         async with engine.begin() as conn:
             library_id = await conn.scalar(
                 text(
-                    "INSERT INTO libraries (name, type, loan_mode, default_loan_days) "
-                    "VALUES ('전화번호 칸 도서관', 'small_library', 'internal', 14) RETURNING id"
+                    "INSERT INTO libraries (name, type, default_loan_days) "
+                    "VALUES ('전화번호 칸 도서관', 'small_library', 14) RETURNING id"
                 )
             )
             await conn.execute(
@@ -293,11 +295,15 @@ async def test_overdue_notice_template_rules(session: AsyncSession, library_a: T
     await session.execute(text(sql), {"body": "{서명} {반납예정일}", "id": library_a.id})
 
 
+# 연체 안내 양식 칸을 만든 마이그레이션(47a98d1cd8dd) 바로 앞 revision
+BEFORE_OVERDUE_BODY = "5faa8215618f"
+
+
 async def _insert_library(conn, name: str) -> int:
     return await conn.scalar(
         text(
-            "INSERT INTO libraries (name, type, loan_mode, default_loan_days) "
-            "VALUES (:name, 'small_library', 'internal', 14) RETURNING id"
+            "INSERT INTO libraries (name, type, default_loan_days) "
+            "VALUES (:name, 'small_library', 14) RETURNING id"
         ),
         {"name": name},
     )
@@ -320,7 +326,7 @@ async def test_overdue_templates_move_to_library_column(
 ) -> None:
     """[platform/database-schema] 마이그레이션으로 스키마 생성 / 확정 틀을 양식으로 옮김"""
     config = alembic_config(migrated_db)
-    await asyncio.to_thread(command.downgrade, config, "-1")
+    await asyncio.to_thread(command.downgrade, config, BEFORE_OVERDUE_BODY)
     try:
         async with engine.begin() as conn:
             library_a = await _insert_library(conn, "틀 옮기기 가 도서관")
@@ -368,7 +374,7 @@ async def test_overdue_template_migration_downgrade(engine: AsyncEngine, migrate
             text("UPDATE libraries SET overdue_notice_body = :body WHERE id = :id"),
             {"body": "고친 {서명} {반납예정일}", "id": library_id},
         )
-    await asyncio.to_thread(command.downgrade, config, "-1")
+    await asyncio.to_thread(command.downgrade, config, BEFORE_OVERDUE_BODY)
     try:
         async with engine.begin() as conn:
             rows = (
@@ -462,8 +468,8 @@ async def test_book_requests_purchase_request_column(engine: AsyncEngine, migrat
         async with engine.begin() as conn:
             library_id = await conn.scalar(
                 text(
-                    "INSERT INTO libraries (name, type, loan_mode, default_loan_days) "
-                    "VALUES ('요청서 칸 도서관', 'small_library', 'internal', 14) RETURNING id"
+                    "INSERT INTO libraries (name, type, default_loan_days) "
+                    "VALUES ('요청서 칸 도서관', 'small_library', 14) RETURNING id"
                 )
             )
             await conn.execute(
@@ -1172,3 +1178,68 @@ async def test_lookup_keys_with_empty_search_path(session: AsyncSession) -> None
     ).one()
     assert tuple(keys) == tuple(expected)
     assert list(keys[0]) == jamo_starts(title)
+
+
+# 운영 방식을 없앤 마이그레이션(remove-loan-mode) 바로 앞 revision
+BEFORE_REMOVE_LOAN_MODE = "47a98d1cd8dd"
+
+
+async def _library_columns(engine: AsyncEngine, table: str) -> set[str]:
+    async with engine.connect() as conn:
+        return await conn.run_sync(lambda c: {col["name"] for col in inspect(c).get_columns(table)})
+
+
+async def test_loan_mode_columns_removed(engine: AsyncEngine) -> None:
+    """[library/libraries] 기관 정보 (운영 방식 칸과 사본의 대출 상태 갱신 시각 칸이 없다)"""
+    assert "loan_mode" not in await _library_columns(engine, "libraries")
+    assert "last_synced_at" not in await _library_columns(engine, "holdings")
+
+
+async def test_remove_loan_mode_releases_orphan_loans(
+    engine: AsyncEngine, migrated_db: str
+) -> None:
+    """[library/libraries] 기관 정보 (마이그레이션: 갈 곳 없는 대출 중 사본만 대출 가능)
+
+    예전 외부 대출 기관에서 반납 안 된 대출 행이 없는 대출 중 사본만 바꾼다.
+
+    design D1. 대출 행이 있는 사본과 자체 대출 기관(실험 장서처럼)의 사본은 그대로다.
+    """
+    config = alembic_config(migrated_db)
+    await asyncio.to_thread(command.downgrade, config, BEFORE_REMOVE_LOAN_MODE)
+    try:
+        async with engine.begin() as conn:
+            external = await add_library(conn, name="옛 외부 대출 도서관", loan_mode="external")
+            internal = await add_library(conn, name="옛 자체 대출 도서관", loan_mode="internal")
+            ids = {}
+            for library, keys in ((external, ("orphan", "loaned", "lost")), (internal, ("own",))):
+                book = await add_library_book(conn, library["id"], None)
+                for key in keys:
+                    status = "lost" if key == "lost" else "on_loan"
+                    holding = await add_holding(
+                        conn, library["id"], book["id"], f"MIG-{key}", status=status
+                    )
+                    ids[key] = holding
+            member = await add_member(conn, external["id"], "MIG-1")
+            await add_loan(conn, ids["loaned"], member)
+    finally:
+        await asyncio.to_thread(command.upgrade, config, "head")
+
+    async with engine.begin() as conn:
+        rows = await conn.execute(
+            text(
+                "SELECT accession_number, status FROM holdings WHERE accession_number LIKE 'MIG-%'"
+            )
+        )
+        statuses = {row.accession_number: row.status for row in rows}
+        library_ids = {"a": external["id"], "b": internal["id"]}
+        for table in ("loans", "members", "holdings", "library_books"):
+            await conn.execute(
+                text(f"DELETE FROM {table} WHERE library_id IN (:a, :b)"), library_ids
+            )
+        await conn.execute(text("DELETE FROM libraries WHERE id IN (:a, :b)"), library_ids)
+    assert statuses == {
+        "MIG-orphan": "available",
+        "MIG-loaned": "on_loan",
+        "MIG-lost": "lost",
+        "MIG-own": "on_loan",
+    }

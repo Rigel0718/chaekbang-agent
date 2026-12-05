@@ -5,8 +5,6 @@
 목록부터 바로 쓰이고, 지우면 코드의 기본 양식(`overdue_template.DEFAULT_BODY`)으로 돌아간다. 연체
 안내 목록은 요청할 때마다 지금의 연체 대출과 쓰는 양식으로 계산하고 저장하지 않는다. 회원 값은 이
 service 밖(LLM)으로 나가지 않는다: tool은 `OverdueLoan`에서 회원 칸을 빼고 쓴다.
-
-외부 대출 기관은 이 시스템에 대출 기록이 없어 모든 함수가 409로 막는다.
 """
 
 from dataclasses import dataclass
@@ -17,15 +15,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.central.models import Book
 from app.core import clock
-from app.core.errors import ConflictError, InvalidRequestError
+from app.core.errors import InvalidRequestError
 from app.library import overdue_template as tpl
 from app.library.models.catalog import Holding, LibraryBook
 from app.library.models.circulation import Loan, Member
-from app.library.models.library import Library, LoanMode
+from app.library.models.library import Library
 from app.library.privacy import mask_personal
 from app.library.schemas.overdue_notice import NoticeLine, NoticeList, TemplateRead, TemplateWrite
 
-EXTERNAL_LOANS = "이 도서관의 대출은 기존 대출 프로그램에서 관리해서 연체 안내를 만들 수 없어요."
 PERSONAL_IN_BODY = (
     "양식에 전화번호·이메일·회원번호 같은 개인정보가 있어요. 회원 값은 자리표시로만 써 주세요."
 )
@@ -46,11 +43,8 @@ class OverdueLoan:
 
 
 async def _library(session: AsyncSession, library_id: int) -> Library:
-    """대출을 이 시스템에서 하는 기관만 통과시킨다. 외부 대출 기관은 409."""
     library = await session.get(Library, library_id)
     assert library is not None
-    if library.loan_mode == LoanMode.EXTERNAL:
-        raise ConflictError(EXTERNAL_LOANS)
     return library
 
 
@@ -101,7 +95,6 @@ async def overdue_loans(
 
     서명은 공식 서지를 먼저 쓴다. 미반납 대출은 저장 계층이 회원을 요구하므로 회원은 늘 있다.
     """
-    await _library(session, library_id)
     today = today or clock.today()
     rows = await session.execute(
         select(

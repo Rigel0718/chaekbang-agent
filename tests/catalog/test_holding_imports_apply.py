@@ -52,7 +52,6 @@ async def test_apply(admin_client_b: AsyncClient, session: AsyncSession, library
     assert (row["isbn"], row["title"]) == (VALID_ISBN, "모모")
     assert (row["call_number"], row["shelf_location"]) == ("853-엔222ㅁ", "일반 자료실")
     assert (row["status"], row["source"]) == ("available", "imported")
-    assert row["last_synced_at"] is not None
 
 
 async def test_apply_twice(admin_client_b: AsyncClient, session: AsyncSession) -> None:
@@ -128,7 +127,6 @@ async def test_existing_accession(admin_client_b: AsyncClient, session: AsyncSes
     """[catalog/holdings-import] 행 분류 / 이미 등록된 등록번호"""
     header = [*HEADER, "ISBN", "청구기호"]
     await import_file(admin_client_b, header, ["EM1", "모모", "엔데", VALID_ISBN, "A"])
-    before = await _holding(session, "EM1")
     applied = await import_file(
         admin_client_b,
         header,
@@ -143,7 +141,6 @@ async def test_existing_accession(admin_client_b: AsyncClient, session: AsyncSes
     assert rows["EM9"]["outcome"] == "create"
     after = await _holding(session, "EM1")
     assert (after["title"], after["call_number"]) == ("모모", "A")
-    assert after["last_synced_at"] == before["last_synced_at"]
     assert (await _holding(session, "EM9"))["call_number"] == "C"
 
 
@@ -319,12 +316,10 @@ async def test_absent_column_keeps_value(
 ) -> None:
     """[catalog/holdings-import] 사본 값 반영 / 없는 열의 기존 값 유지 (이미 등록된 등록번호)"""
     await import_file(admin_client_b, [*HEADER, "청구기호"], ["EM1", "모모", "엔데", "853-엔"])
-    first = await _holding(session, "EM1")
     applied = await import_file(admin_client_b, HEADER, ["EM1", "모모", "엔데"])
     assert applied["summary"]["existing"] == 1
     second = await _holding(session, "EM1")
     assert second["call_number"] == "853-엔"
-    assert second["last_synced_at"] == first["last_synced_at"]
 
 
 async def test_unknown_status_keeps_state(admin_client_b: AsyncClient) -> None:

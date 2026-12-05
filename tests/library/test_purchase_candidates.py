@@ -1,9 +1,9 @@
-"""[library/purchase-requests] 구매 후보: 희망도서, 인기(자체·외부 대출), 분야 숫자, 기관 분리.
+"""[library/purchase-requests] 구매 후보: 희망도서, 인기(기간 대출 수), 분야 숫자, 기관 분리.
 
 오늘은 2026-11-19로 고정한다. 응답 필드는 허용 목록이고 회원 값과 가격은 어디에도 없다.
 """
 
-from datetime import UTC, date, datetime
+from datetime import date
 
 import pytest
 from httpx import AsyncClient
@@ -27,7 +27,6 @@ from tests.purchase_helpers import add_book_request
 
 URL = "/purchase-requests/candidates"
 TODAY = date(2026, 11, 19)
-SYNCED = datetime(2026, 11, 18, 9, 0, tzinfo=UTC)
 
 
 @pytest.fixture(autouse=True)
@@ -152,10 +151,10 @@ async def test_candidates_have_no_member_values_or_price(
 # --- 인기 후보 ---
 
 
-async def test_internal_popular_by_loan_count(
+async def test_popular_by_loan_count(
     admin_client: AsyncClient, session: AsyncSession, library_a: Tenant
 ) -> None:
-    """[library/purchase-requests] 인기 후보 / 자체 대출 기관의 인기 후보"""
+    """[library/purchase-requests] 대출 수 인기 후보 / 인기 후보"""
     (member,) = await _members(session, library_a.id, 1)
     await _loaned_book(session, library_a.id, member, isbn=VALID_ISBN, loans=5, title="가장 인기")
     await _loaned_book(session, library_a.id, member, isbn=VALID_ISBN_2, loans=2, title="그다음")
@@ -176,7 +175,7 @@ async def test_internal_popular_by_loan_count(
 async def test_popular_period_preset_is_applied(
     admin_client: AsyncClient, session: AsyncSession, library_a: Tenant
 ) -> None:
-    """[library/purchase-requests] 인기 후보 / 자체 대출 기관의 인기 후보 (기간)"""
+    """[library/purchase-requests] 대출 수 인기 후보 / 인기 후보 (기간)"""
     (member,) = await _members(session, library_a.id, 1)
     await _loaned_book(session, library_a.id, member, isbn=VALID_ISBN, loans=3)
     assert (await _get(admin_client, period="last_30_days"))["popular"][0]["loans"] == 3
@@ -186,7 +185,7 @@ async def test_popular_period_preset_is_applied(
 async def test_popular_skips_books_without_isbn(
     admin_client: AsyncClient, session: AsyncSession, library_a: Tenant
 ) -> None:
-    """[library/purchase-requests] 인기 후보 / ISBN 없는 인기 책"""
+    """[library/purchase-requests] 대출 수 인기 후보 / ISBN 없는 인기 책"""
     (member,) = await _members(session, library_a.id, 1)
     await _loaned_book(session, library_a.id, member, isbn=None, loans=9, title="ISBN 없음")
     await _loaned_book(session, library_a.id, member, isbn=VALID_ISBN, loans=1, title="ISBN 있음")
@@ -194,31 +193,15 @@ async def test_popular_skips_books_without_isbn(
     assert [p["title"] for p in body["popular"]] == ["ISBN 있음"]
 
 
-async def test_external_popular_uses_imported_status(
+async def test_library_without_loans(
     admin_client_b: AsyncClient, session: AsyncSession, library_b: Tenant
 ) -> None:
-    """[library/purchase-requests] 인기 후보 / 외부 대출 기관의 인기 후보"""
-    await add_held_book(
-        session,
-        library_b.id,
-        "on_loan",
-        "on_loan",
-        isbn=VALID_ISBN,
-        synced=[SYNCED, SYNCED],
-        title="모두 대출 중",
-    )
-    await add_held_book(
-        session, library_b.id, "on_loan", "available", isbn=VALID_ISBN_2, synced=[SYNCED] * 2
-    )
-    await add_held_book(session, library_b.id, "available", isbn=VALID_ISBN_3)
+    """[library/purchase-requests] 대출 수 인기 후보 / 대출 없는 기관"""
+    await add_held_book(session, library_b.id, "on_loan", "on_loan", isbn=VALID_ISBN)
     body = await _get(admin_client_b)
-    assert body["basis"] == "imported_status" and body["period"] is None
-    first, second = body["popular"]
-    assert first["isbn"] == VALID_ISBN and (first["copies"], first["on_loan"]) == (2, 2)
-    assert first["synced_at"].startswith("2026-11-18")
-    assert "loans" not in first  # 대출 수는 말하지 않는다
-    assert (second["copies"], second["on_loan"]) == (2, 1)
-    assert len(body["popular"]) == 2  # 대출 중이 없는 책은 없다
+    assert body["popular"] == []
+    assert body["basis"] == "loan_count" and body["period"]["label"]
+    assert "synced_at" not in str(body)  # 마지막 가져오기 시각 없음
 
 
 async def test_field_figures(
@@ -228,7 +211,7 @@ async def test_field_figures(
     library_a: Tenant,
     library_b: Tenant,
 ) -> None:
-    """[library/purchase-requests] 인기 후보 / 분야별 장서 권수와 권당 대출"""
+    """[library/purchase-requests] 대출 수 인기 후보 / 분야별 장서 권수와 권당 대출"""
     (member,) = await _members(session, library_a.id, 1)
     await _loaned_book(session, library_a.id, member, isbn=VALID_ISBN, loans=4, kdc="813.7")
     await add_held_book(
@@ -239,14 +222,14 @@ async def test_field_figures(
     assert (literature["titles"], literature["copies"], literature["loans"]) == (1, 2, 4)
     assert literature["loans_per_copy"] == 2.0
     theirs = {f["field"]: f for f in (await _get(admin_client_b))["fields"]}
-    assert theirs["문학"]["copies"] == 2 and theirs["문학"]["loans"] is None
+    assert theirs["문학"]["copies"] == 2 and theirs["문학"]["loans"] == 0
 
 
 # --- 권한과 기관 분리 ---
 
 
 async def test_kiosk_cannot_read_candidates(kiosk_client: AsyncClient) -> None:
-    """[library/purchase-requests] 요청서 만들기 / 키오스크 (후보)"""
+    """[library/purchase-requests] 구매 요청서 초안 만들기 / 키오스크 (후보)"""
     assert (await kiosk_client.get(URL)).status_code == 403
 
 

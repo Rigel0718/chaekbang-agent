@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import ConflictError
 from app.core.security import hash_password
-from app.library.models.library import Library, LibraryType, LoanMode, StaffRole, StaffUser
+from app.library.models.library import Library, LibraryType, StaffRole, StaffUser
 from app.library.schemas.guide import GuideUpdate, SpanIn
 from app.library.schemas.staff import StaffCreate
 from app.library.services.guide import replace_guide
@@ -69,7 +69,6 @@ async def create_library(
     session: AsyncSession,
     *,
     name: str,
-    loan_mode: LoanMode,
     prefix: str,
     admin_password: str,
     kiosk_password: str,
@@ -88,9 +87,7 @@ async def create_library(
     await ensure_available(session, name=name, prefix=prefix)
 
     # 기관·계정은 flush만 한다. 안내 바꾸기 service가 마지막에 한 번 커밋해 셋이 한 트랜잭션이다.
-    library = Library(
-        name=name, type=LibraryType.SMALL_LIBRARY, loan_mode=loan_mode, default_loan_days=loan_days
-    )
+    library = Library(name=name, type=LibraryType.SMALL_LIBRARY, default_loan_days=loan_days)
     session.add(library)
     try:
         await session.flush()

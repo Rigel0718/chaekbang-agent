@@ -5,7 +5,6 @@ from typing import Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from app.library.models.library import LoanMode
 from app.library.schemas.catalog import BookSummary
 
 MAX_MESSAGE_LENGTH = 500
@@ -39,4 +38,3 @@ class AnswerPayload(BaseModel):
     message: str
     recommendations: list[BookCard]
     suggest_book_request: bool
-    loan_mode: LoanMode

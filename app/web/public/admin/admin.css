@@ -176,7 +176,6 @@ table.grid input { min-width: 140px; }
 .todo-list .row { margin: 0; }
 .todo-row { display: flex; align-items: center; gap: var(--s-4); min-height: 72px; padding: var(--s-3) var(--s-4); background: var(--card); border: 1px solid var(--line); border-radius: var(--r-md); }
 .todo-n { flex: 0 0 72px; text-align: center; font-size: var(--t-xl); font-weight: 700; line-height: 1; color: var(--accent); }
-.todo-n-text { font-size: var(--t-body); color: var(--muted); }
 .todo-what { flex: 1; min-width: 0; }
 .todo-what p { margin: 0; }
 .todo-title { font-weight: 600; }

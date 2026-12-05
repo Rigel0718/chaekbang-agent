@@ -563,8 +563,8 @@ async def test_running_record_is_committed(engine: AsyncEngine) -> None:
     async with maker() as setup:
         library_id = await setup.scalar(
             text(
-                "INSERT INTO libraries (name, type, loan_mode)"
-                " VALUES ('실행 기록 시험 기관', 'small_library', 'internal') RETURNING id"
+                "INSERT INTO libraries (name, type)"
+                " VALUES ('실행 기록 시험 기관', 'small_library') RETURNING id"
             )
         )
         await setup.commit()

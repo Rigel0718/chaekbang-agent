@@ -128,8 +128,8 @@ class Tenant:
         return self.library["id"]
 
 
-async def _tenant(session: AsyncSession, name: str, loan_mode: str, prefix: str) -> Tenant:
-    library = await add_library(session, name=name, loan_mode=loan_mode)
+async def _tenant(session: AsyncSession, name: str, prefix: str) -> Tenant:
+    library = await add_library(session, name=name)
     admin = await add_staff(session, library["id"], f"{prefix}-admin", role="admin")
     kiosk = await add_staff(session, library["id"], f"{prefix}-kiosk", role="kiosk")
     return Tenant(
@@ -143,14 +143,14 @@ async def _tenant(session: AsyncSession, name: str, loan_mode: str, prefix: str)
 
 @pytest.fixture
 async def library_a(session: AsyncSession) -> Tenant:
-    """자체 대출 기관 (loan_mode=internal, 기본 대출 기간 14일)."""
-    return await _tenant(session, "A 작은도서관", "internal", "a")
+    """기관 A (기본 대출 기간 14일)."""
+    return await _tenant(session, "A 작은도서관", "a")
 
 
 @pytest.fixture
 async def library_b(session: AsyncSession) -> Tenant:
-    """외부 대출 기관 (loan_mode=external)."""
-    return await _tenant(session, "B 작은도서관", "external", "b")
+    """기관 B (기관 분리 확인용 두 번째 기관)."""
+    return await _tenant(session, "B 작은도서관", "b")
 
 
 @pytest.fixture

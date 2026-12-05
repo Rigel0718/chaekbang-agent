@@ -37,7 +37,7 @@ async def test_approve_from_new_connection(migrated_db: str) -> None:
     """[library/approval-flow] 재시작 뒤 이어짐 / 새 연결에서 승인"""
     first = create_async_engine(migrated_db, poolclass=NullPool)
     async with AsyncSession(first, expire_on_commit=False) as session:
-        tenant = await _tenant(session, "재시작 도서관", "internal", "restart")
+        tenant = await _tenant(session, "재시작 도서관", "restart")
         ids = [
             (await add_held_book(session, tenant.id, title=f"재시작 책 {i}"))["id"]
             for i in range(3)

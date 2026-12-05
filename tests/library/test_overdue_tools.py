@@ -13,8 +13,7 @@ from app.agent.llm import ToolResult
 from app.agent.runner import run
 from app.core import clock
 from app.features.children.analytics import admin_extension
-from app.library.admin_agent import build_admin_profiles
-from app.library.models.library import LoanMode
+from app.library.admin_agent import build_admin_profile
 from app.library.overdue_tools import LIST_OVERDUE_LOANS
 from app.library.schemas.overdue_notice import OverdueLoanList, TemplateWrite
 from app.library.services import overdue_notices as svc
@@ -87,7 +86,7 @@ def listing() -> Any:
 
 
 async def _run_admin(session: AsyncSession, llm: FakeLlm, library_id: int) -> list[Any]:
-    profile = build_admin_profiles([admin_extension()])[LoanMode.INTERNAL]
+    profile = build_admin_profile([admin_extension()])
     return [
         e
         async for e in run(
@@ -166,11 +165,11 @@ async def test_list_without_template(session: AsyncSession, library_a: Tenant) -
 
 
 def test_no_template_tool() -> None:
-    """[agent/admin] 운영 방식별 tool / 양식 tool 없음"""
-    for profile in build_admin_profiles([admin_extension()]).values():
-        names = {tool.name for tool in profile.tools}
-        assert "draft_overdue_notice" not in names
-        assert not any("template" in name or "notice" in name for name in names)
+    """[agent/admin] 운영 에이전트 tool / 양식 tool 없음"""
+    profile = build_admin_profile([admin_extension()])
+    names = {tool.name for tool in profile.tools}
+    assert "draft_overdue_notice" not in names
+    assert not any("template" in name or "notice" in name for name in names)
 
 
 # --- 카나리아 ---

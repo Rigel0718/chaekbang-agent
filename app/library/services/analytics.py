@@ -167,7 +167,6 @@ async def holdings_by_status(
             Holding.call_number,
             Holding.status,
             Holding.updated_at,
-            Holding.last_synced_at,
         )
         .where(where)
         .order_by(korean_order(facts.c.title), Holding.id)

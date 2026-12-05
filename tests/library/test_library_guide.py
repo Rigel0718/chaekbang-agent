@@ -183,7 +183,7 @@ async def test_guides_are_separated(
     assert (a.contact_phone, b.contact_phone) == ("031-000-0000", "02-111-2222")
     assert a.next_days[1].status == DayStatus.OPEN  # B의 임시 휴관은 A에 없다
     assert await svc.list_closures(session, library_a.id) == []
-    assert b.due_is_estimate is True and a.due_is_estimate is False
+    assert not {"loan_mode", "due_is_estimate"} & set(b.model_dump())  # 운영 방식 없음
 
 
 async def test_closure_conflict_and_owner(

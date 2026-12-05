@@ -1,4 +1,4 @@
-"""회원(기관마다 10명)과 대출(자체 대출 기관만) 시드.
+"""회원(기관마다 10명)과 대출(기관마다) 시드.
 
 대출 날짜는 시드를 실행한 날 기준으로 만든다. 연체 대출이 항상 연체로 보이게 하기 위해서다.
 """
@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.library.models.catalog import Holding, HoldingStatus
 from app.library.models.circulation import Loan, Member
-from app.seed.library import LIBRARIES, SUNNY
+from app.seed.library import LIBRARIES, SeedLibrary
 
 MEMBERS_PER_LIBRARY = 10
 # 앞의 회원에게만 가상의 휴대폰 번호를 준다(회원 로그인 확인용). 나머지는 번호가 없다.
@@ -54,10 +54,21 @@ async def seed_members(
 async def seed_loans(
     session: AsyncSession, seed: int, library_ids: dict[str, int], today: date
 ) -> dict[str, tuple[int, int]]:
-    """자체 대출 기관에 대출이 하나도 없을 때만 만든다: 반납 5, 대출 중 5, 연체 3."""
-    library_id = library_ids[SUNNY.key]
+    """기관마다 대출이 하나도 없을 때만 만든다: 반납 5, 대출 중 5, 연체 3."""
+    created = skipped = 0
+    for index, lib in enumerate(LIBRARIES):
+        made = await _seed_library_loans(session, seed + index, lib, library_ids[lib.key], today)
+        created += made
+        skipped += RETURNED + ACTIVE + OVERDUE - made
+    return {"loans": (created, skipped)}
+
+
+async def _seed_library_loans(
+    session: AsyncSession, seed: int, lib: SeedLibrary, library_id: int, today: date
+) -> int:
+    """만든 대출 수. 그 기관에 대출이 이미 있으면 0."""
     if await session.scalar(select(exists().where(Loan.library_id == library_id))):
-        return {"loans": (0, RETURNED + ACTIVE + OVERDUE)}
+        return 0
 
     rng = random.Random(seed + 200)
     holdings = list(
@@ -78,7 +89,7 @@ async def seed_loans(
         picked[RETURNED : RETURNED + ACTIVE],
         picked[RETURNED + ACTIVE :],
     )
-    days = SUNNY.default_loan_days
+    days = lib.default_loan_days
 
     rows = []
     for holding_id in returned:
@@ -116,4 +127,4 @@ async def seed_loans(
     await session.execute(
         update(Holding).where(Holding.id.in_(active + overdue)).values(status=HoldingStatus.ON_LOAN)
     )
-    return {"loans": (len(rows), 0)}
+    return len(rows)

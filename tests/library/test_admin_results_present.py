@@ -153,7 +153,7 @@ async def test_filter_caption(session: AsyncSession, library_a) -> None:
 
 
 async def test_lost_holdings(session: AsyncSession, library_a) -> None:
-    """[agent/admin] 사본·서명 목록 표 / 분실 사본"""
+    """[agent/admin] 상태별 사본·안 빌린 책 표 / 분실 사본"""
     await book(session, library_a.id, "lost", title="잃은 책", call_number="813-가")
     table = await _present(session, library_a.id, LIST_HOLDINGS_BY_STATUS, status="lost", limit=20)
     assert table.title == "분실 사본"
@@ -165,7 +165,7 @@ async def test_lost_holdings(session: AsyncSession, library_a) -> None:
 
 
 async def test_truncated_unborrowed(session: AsyncSession, library_a) -> None:
-    """[agent/admin] 사본·서명 목록 표 / 잘린 목록"""
+    """[agent/admin] 상태별 사본·안 빌린 책 표 / 잘린 목록"""
     for n in range(3):
         await book(session, library_a.id, title=f"안 빌린 {n}")
     table = await _present(
@@ -183,32 +183,22 @@ async def test_truncated_unborrowed(session: AsyncSession, library_a) -> None:
     assert table.caption == "2026년 1월 1일~11월 19일, 진행 중"
 
 
-def test_external_on_loan_caption() -> None:
-    """[agent/admin] 사본·서명 목록 표 / 외부 대출 기관의 대출 중 사본"""
+def test_on_loan_caption() -> None:
+    """[agent/admin] 상태별 사본·안 빌린 책 표 / 대출 중 사본의 설명 줄"""
     tool = _tools()[LIST_HOLDINGS_BY_STATUS]
     data = tool.input_model.model_validate({**EMPTY_FILTERS, "status": "on_loan", "limit": 20})
-
-    def item(n: int, synced: datetime) -> HoldingItem:
-        return HoldingItem(
-            library_book_id=n,
-            title=f"책 {n}",
-            author="저자",
-            accession_number=f"E{n}",
-            call_number=None,
-            status="on_loan",
-            updated_at=synced,
-            last_synced_at=synced,
-        )
-
-    # 11월 19일 16시 UTC는 기관 시간대(서울)로 11월 20일이다
-    late = datetime(2026, 11, 19, 16, 0, tzinfo=UTC)
-    output = HoldingList(
+    item = HoldingItem(
+        library_book_id=1,
+        title="책 1",
+        author="저자",
+        accession_number="E1",
+        call_number=None,
         status="on_loan",
-        total=2,
-        shown=2,
-        truncated=False,
-        items=[item(1, datetime(2026, 11, 2, tzinfo=UTC)), item(2, late)],
+        updated_at=datetime(2026, 11, 19, 16, 0, tzinfo=UTC),
+    )
+    output = HoldingList(
+        status="on_loan", total=1, shown=1, truncated=False, items=[item]
     ).model_dump(mode="json")
     table = tool.present(data, output)
     assert table.title == "대출 중 사본"
-    assert table.caption == "11월 20일 가져온 파일 기준"
+    assert not table.caption or ("기준" not in table.caption and "가져온" not in table.caption)

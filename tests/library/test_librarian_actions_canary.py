@@ -32,7 +32,7 @@ async def test_member_number_canary_never_reaches_llm_or_records(
     session: AsyncSession,
     library_a: Tenant,
 ) -> None:
-    """[agent/librarian] 쓰기 tool 없음 / 대화 후 데이터 변화 없음 (카나리아 회원번호)
+    """[agent/librarian] 대화로는 쓰지 않음 / 대화 후 데이터 변화 없음 (카나리아 회원번호)
 
     [agent/chat-sessions] 개인정보 가리기 / 전화번호, 이메일과 주민등록번호, 회원번호 (문장에 적은
     회원번호도 가린다)

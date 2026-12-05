@@ -1,12 +1,9 @@
 """[catalog/collection-search] 소장 도서 후보 검색."""
 
-from datetime import timedelta
-
 import pytest
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core import clock
 from app.core.errors import NotFoundError
 from app.library.models.catalog import LibraryBook
 from app.library.recommendation.search import (
@@ -199,36 +196,6 @@ async def test_other_library_excluded(
     await add_held_book(session, library_b.id, title="공룡 백과")
     assert await _ids(session, library_a.id, ["공룡"]) == []
     assert await _ids(session, library_a.id, []) == []
-
-
-# --- 대출 상태 시각 ---
-
-
-async def test_imported_synced_at(session: AsyncSession, library_b: Tenant) -> None:
-    """[catalog/collection-search] 대출 상태 시각 / 외부 대출 기관"""
-    old = clock.now() - timedelta(days=3)
-    new = clock.now() - timedelta(hours=1)
-    await add_held_book(
-        session, library_b.id, "available", "on_loan", title="공룡", synced=[new, old]
-    )
-    [found] = await search_collection(session, library_b.id, ["공룡"])
-    assert found.status_synced_at == old
-
-
-async def test_imported_synced_missing(session: AsyncSession, library_b: Tenant) -> None:
-    """[catalog/collection-search] 대출 상태 시각 / 시각 없는 사본이 있으면 비어 있음"""
-    await add_held_book(
-        session, library_b.id, "available", "available", title="공룡", synced=[clock.now(), None]
-    )
-    [found] = await search_collection(session, library_b.id, ["공룡"])
-    assert found.status_synced_at is None
-
-
-async def test_internal_synced_empty(session: AsyncSession, library_a: Tenant) -> None:
-    """[catalog/collection-search] 대출 상태 시각 / 자체 대출 기관"""
-    await add_held_book(session, library_a.id, title="공룡", synced=[clock.now()])
-    [found] = await search_collection(session, library_a.id, ["공룡"])
-    assert found.status_synced_at is None
 
 
 async def test_get_candidate_other_library(

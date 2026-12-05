@@ -72,6 +72,16 @@ async def test_event_order(admin_client: AsyncClient, fake_llm: LlmSlot) -> None
     assert event(events, "done")["status"] == "completed"
 
 
+async def test_former_external_library_gets_loan_tools(
+    admin_client_b: AsyncClient, fake_llm: LlmSlot
+) -> None:
+    """[agent/admin] 운영 에이전트 tool / 예전 외부 대출 기관"""
+    llm = fake_llm.script(answer("이번 달 대출은 0건이에요"))
+    await talk(admin_client_b, "이번 달 대출 몇 건이야?")
+    names = {tool.name for tool in llm.requests[0]["tools"]}
+    assert {"get_loan_stats", "list_unborrowed_books", "list_overdue_loans"} <= names
+
+
 def grouped_status_call() -> Any:
     return tool_turn(
         call("get_collection_status", {"group_by": "field", "fields": None, "audience": None})

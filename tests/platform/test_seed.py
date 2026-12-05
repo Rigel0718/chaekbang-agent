@@ -62,19 +62,18 @@ async def test_seed_creates_expected_rows(session: AsyncSession) -> None:
     report = await _seed(session)
     assert report["books"] == (45, 0)
     assert await _count(session, "libraries") == 2
-    modes = set(await session.scalars(text("SELECT loan_mode FROM libraries")))
-    assert modes == {"internal", "external"}
-
     staff = (
         await session.execute(
-            text(
-                "SELECT l.loan_mode, s.role FROM staff_users s"
-                " JOIN libraries l ON l.id = s.library_id"
-            )
+            text("SELECT l.name, s.role FROM staff_users s JOIN libraries l ON l.id = s.library_id")
         )
     ).all()
     assert sorted(staff) == sorted(
-        [("internal", "admin"), ("internal", "kiosk"), ("external", "admin"), ("external", "kiosk")]
+        [
+            ("햇살 작은도서관", "admin"),
+            ("햇살 작은도서관", "kiosk"),
+            ("푸른숲 작은도서관", "admin"),
+            ("푸른숲 작은도서관", "kiosk"),
+        ]
     )
 
     assert await _count(session, "books") == 45
@@ -110,16 +109,16 @@ async def test_seed_creates_expected_rows(session: AsyncSession) -> None:
     per_library = (
         await session.execute(
             text(
-                "SELECT l.loan_mode,"
+                "SELECT h.library_id,"
                 " count(*) FILTER (WHERE h.acquisition_type = 'purchased'),"
                 " count(*) FILTER (WHERE h.acquisition_type = 'donated'),"
                 " count(DISTINCT h.library_book_id)"
-                " FROM holdings h JOIN libraries l ON l.id = h.library_id GROUP BY l.loan_mode"
+                " FROM holdings h GROUP BY h.library_id"
             )
         )
     ).all()
     assert len(per_library) == 2
-    for _mode, purchased, donated, books in per_library:
+    for _library, purchased, donated, books in per_library:
         assert purchased >= 1 and donated >= 1
         assert books < 50  # 소장하지 않은 책이 있다
     # 같은 책 여러 권, 분실·훼손 사본
@@ -140,41 +139,31 @@ async def test_seed_creates_expected_rows(session: AsyncSession) -> None:
         )
     ).all()
     assert len(phone_counts) == 2 and all(a >= 1 and b >= 1 for a, b in phone_counts)
-    loans = (
-        (
-            await session.execute(
-                text(
-                    "SELECT DISTINCT l.loan_mode FROM loans"
-                    " JOIN libraries l ON l.id = loans.library_id"
-                )
-            )
+    # 두 기관 모두 대출 시드가 있다: 기관마다 반납 5, 대출 중 5, 연체 3
+    per_library_loans = (
+        await session.execute(
+            text(
+                "SELECT library_id,"
+                " count(*) FILTER (WHERE returned_on IS NOT NULL),"
+                " count(*) FILTER (WHERE returned_on IS NULL AND due_on >= :t),"
+                " count(*) FILTER (WHERE returned_on IS NULL AND due_on < :t)"
+                " FROM loans GROUP BY library_id"
+            ),
+            {"t": clock.today()},
         )
-        .scalars()
-        .all()
-    )
-    assert loans == ["internal"]
-    today = clock.today()
-    overdue = await session.scalar(
-        text("SELECT count(*) FROM loans WHERE returned_on IS NULL AND due_on < :t"), {"t": today}
-    )
-    active = await session.scalar(
-        text("SELECT count(*) FROM loans WHERE returned_on IS NULL AND due_on >= :t"), {"t": today}
-    )
-    returned = await session.scalar(
-        text("SELECT count(*) FROM loans WHERE returned_on IS NOT NULL")
-    )
-    assert (returned, active, overdue) == (5, 5, 3)
+    ).all()
+    assert len(per_library_loans) == 2
+    assert all(tuple(counts) == (5, 5, 3) for _library, *counts in per_library_loans)
 
     for table in GUIDE_TABLES:
         modes = (
             await session.scalars(
                 text(
-                    f"SELECT DISTINCT l.loan_mode FROM {table} t"
-                    " JOIN libraries l ON l.id = t.library_id"
+                    f"SELECT DISTINCT l.name FROM {table} t JOIN libraries l ON l.id = t.library_id"
                 )
             )
         ).all()
-        assert modes == ["internal"], table
+        assert modes == ["햇살 작은도서관"], table  # 푸른숲은 처음 쓰는 기관처럼 비워 둔다
 
 
 async def test_seed_respects_domain_rules(session: AsyncSession) -> None:
@@ -386,7 +375,7 @@ async def test_script_success_and_rerun(empty_db_url: str) -> None:
     assert first.returncode == 0, first.stderr
     assert "books: 생성 45건, 건너뜀 0건" in first.stdout
     assert "libraries: 생성 2건, 건너뜀 0건" in first.stdout
-    assert "loans: 생성 13건, 건너뜀 0건" in first.stdout
+    assert "loans: 생성 26건, 건너뜀 0건" in first.stdout
 
     second = await asyncio.to_thread(_run_script, empty_db_url)
     assert second.returncode == 0, second.stderr

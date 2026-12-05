@@ -68,14 +68,12 @@ async def test_same_data(session: AsyncSession) -> None:
     with fixed_clock():
         first = await build_libraries(session)
         second = await build_libraries(session, suffix=" 2")
-        assert await _snapshot(session, first.internal_id) == await _snapshot(
-            session, second.internal_id
+        assert await _snapshot(session, first.analysis_id) == await _snapshot(
+            session, second.analysis_id
         )
-        for a, b in (
-            (first.internal_id, second.internal_id),
-            (first.curation_external_id, second.curation_external_id),
-        ):
-            assert await _candidates(session, a) == await _candidates(session, b)
+        assert await _candidates(session, first.analysis_id) == await _candidates(
+            session, second.analysis_id
+        )
 
 
 async def test_wishes_do_not_change_analysis_labels(session: AsyncSession) -> None:
@@ -86,7 +84,7 @@ async def test_wishes_do_not_change_analysis_labels(session: AsyncSession) -> No
     """
     with fixed_clock():
         libraries = await build_libraries(session)
-        lib = libraries.internal_id
+        lib = libraries.analysis_id
         axes = (AUDIENCE_AXIS,)
         plain = BookFilter()
 
@@ -131,11 +129,10 @@ async def test_curation_topics(session: AsyncSession) -> None:
 
     with fixed_clock():
         libraries = await build_libraries(session)
-    for library_id in (libraries.curation_internal_id, libraries.curation_external_id):
-        for topic in ("공룡", "우주"):
-            found = await search_collection(session, library_id, [topic])
-            assert len(found) >= 3, (library_id, topic)
-            assert all(c.recommendable for c in found)
+    for topic in ("공룡", "우주"):
+        found = await search_collection(session, libraries.curation_id, [topic])
+        assert len(found) >= 3, topic
+        assert all(c.recommendable for c in found)
     # 분석 기관의 숫자는 그대로다(큐레이션 책은 다른 기관에만 있다)
     assert not set(libraries.titles) & {b[0] for b in CURATION_BOOKS if b[0] != "공룡 대탐험"}
 
@@ -150,11 +147,9 @@ async def test_children_curation_books(session: AsyncSession) -> None:
     titles = {b[0]: b[3] for b in CURATION_BOOKS}
     recommendable = {t for t in CURATION_CHILDREN if titles[t] != ("withdrawn",)}
     assert len(recommendable) == 3
-    for library_id in (libraries.curation_internal_id, libraries.curation_external_id):
-        found = await search_collection(
-            session, library_id, [], within=children_book_ids(library_id)
-        )
-        assert {c.library_book.title for c in found} == recommendable, library_id
+    library_id = libraries.curation_id
+    found = await search_collection(session, library_id, [], within=children_book_ids(library_id))
+    assert {c.library_book.title for c in found} == recommendable
 
 
 def _turn(
@@ -182,17 +177,19 @@ def test_scenarios_trace_admin_eval_requirements() -> None:
     """[platform/admin-agent-evals] 시나리오 라벨 / 스펙 추적"""
     _, by_eval = _spec_scenarios(_spec_roots())
     admin = {t for t in by_eval if t.startswith("[agent/admin]")}
-    assert len(admin) == 21
+    assert len(admin) == 17  # 외부 대출 시나리오 4개를 뺌(remove-loan-mode)
     children = {
-        t for t in by_eval if t.startswith("[features/children] 어린이 큐레이션 요청에 답함")
+        t for t in by_eval if t.startswith("[features/children] 어린이 책 큐레이션 요청에 답함")
     }
-    assert len(children) == 2
+    assert len(children) == 1
     covered = {trace for s in SCENARIOS for trace in s.traces}
     assert admin | children <= covered, (admin | children) - covered
     every, _ = _spec_scenarios(_spec_roots())
     assert covered <= every
-    assert len(SCENARIOS) == 37
-    assert len({s.id for s in SCENARIOS}) == 37
+    assert len(SCENARIOS) == 32
+    assert len({s.id for s in SCENARIOS}) == 32
+    assert not [s.id for s in SCENARIOS if "external" in s.id]
+    assert not hasattr(SCENARIOS[0], "loan_mode")
 
 
 def test_invented_number() -> None:
@@ -250,11 +247,11 @@ class AnswerOnlyLlm:
 
 async def test_summary_files(tmp_path: Path, engine) -> None:
     """[platform/admin-agent-evals] 평가 실행과 결과 / 요약 파일"""
-    scenarios = [s for s in SCENARIOS if s.id in {"total", "topic-count", "external-loans"}]
+    scenarios = [s for s in SCENARIOS if s.id in {"total", "topic-count", "busy-hours"}]
     rows = await run_all(AnswerOnlyLlm(), scenarios, tmp_path, get_settings().test_database_url)
     assert len(rows) == 3
     files = _json_files(tmp_path)
-    assert files == ["01-total.json", "02-topic-count.json", "03-external-loans.json"]
+    assert files == ["01-total.json", "02-topic-count.json", "03-busy-hours.json"]
     summary = (tmp_path / "summary.md").read_text(encoding="utf-8")
     assert len(METRIC_NAMES) == 5
     for name in METRIC_NAMES.values():
@@ -449,7 +446,7 @@ class CurationLlm:
 
 async def test_curation_scenario_end_to_end(tmp_path: Path, engine) -> None:
     """[platform/admin-agent-evals] 평가 지표: 초안 충실도를 실제 경로의 tool 결과로 잰다"""
-    scenarios = [s for s in SCENARIOS if s.id in {"curation-dinosaur", "curation-external"}]
+    scenarios = [s for s in SCENARIOS if s.id in {"curation-dinosaur", "curation-space"}]
     rows = await run_all(CurationLlm(), scenarios, tmp_path, get_settings().test_database_url)
     for scenario, turn, result in rows:
         assert result.passed, (scenario.id, result, turn)
@@ -459,11 +456,10 @@ async def test_curation_scenario_end_to_end(tmp_path: Path, engine) -> None:
 
 async def test_children_curation_scenario_end_to_end(tmp_path: Path, engine) -> None:
     """[platform/admin-agent-evals] 평가 지표: 어린이 큐레이션은 어린이 검색 결과로 잰다"""
-    ids = {"curation-children", "curation-children-external"}
-    scenarios = [s for s in SCENARIOS if s.id in ids]
+    scenarios = [s for s in SCENARIOS if s.id == "curation-children"]
     llm = CurationLlm(search="search_children_books", keywords=())
     rows = await run_all(llm, scenarios, tmp_path, get_settings().test_database_url)
-    assert len(rows) == 2
+    assert len(rows) == 1
     for scenario, turn, result in rows:
         assert result.passed, (scenario.id, result, turn)
         books = turn.calls[0].result["books"]
@@ -490,7 +486,8 @@ def _notice_scenario() -> Scenario:
 def test_notice_scenarios() -> None:
     """[platform/admin-agent-evals] 시나리오 라벨 / 연체 안내 시나리오"""
     notices = {s.id for s in SCENARIOS if s.id.startswith("overdue-notice")}
-    assert notices == {"overdue-notice", "overdue-notice-external"}
+    assert notices == {"overdue-notice"}
+    assert not [s.id for s in SCENARIOS if "external" in s.id]
     scenario = _notice_scenario()
     assert "평가회원1" in scenario.question
     assert scenario.calls == () and scenario.must_say == ("[도서관 안내]",)
@@ -527,15 +524,11 @@ def test_unexpected_drafts_are_curation_and_purchase() -> None:
 async def test_notice_scenarios_end_to_end(tmp_path: Path, engine) -> None:
     """[platform/admin-agent-evals] 평가 지표: 연체 안내문 요청은 tool 없이 [도서관 안내]로
     답한다"""
-    ids = {"overdue-notice", "overdue-notice-external"}
-    scenarios = [s for s in SCENARIOS if s.id in ids]
+    scenarios = [s for s in SCENARIOS if s.id == "overdue-notice"]
     rows = await run_all(NoticeLlm(), scenarios, tmp_path, get_settings().test_database_url)
-    by_id = {s.id: (turn, result) for s, turn, result in rows}
-    turn, result = by_id["overdue-notice"]
+    [(_, turn, result)] = rows
     assert result.passed, result
     assert turn.calls == []
-    external_turn, _ = by_id["overdue-notice-external"]
-    assert external_turn.calls == []
 
 
 # --- 구매 요청서 ---
@@ -630,7 +623,7 @@ class PurchaseLlm:
 
 async def test_purchase_scenarios_end_to_end(tmp_path: Path, engine) -> None:
     """[platform/admin-agent-evals] 평가 지표: 요청서 초안 충실도를 실제 경로의 tool 결과로 잰다"""
-    scenarios = [s for s in SCENARIOS if s.id in {"purchase-draft", "purchase-external"}]
+    scenarios = [s for s in SCENARIOS if s.id == "purchase-draft"]
     rows = await run_all(PurchaseLlm(), scenarios, tmp_path, get_settings().test_database_url)
     for scenario, turn, result in rows:
         assert result.passed, (scenario.id, result, turn)
@@ -641,5 +634,5 @@ async def test_purchase_scenarios_end_to_end(tmp_path: Path, engine) -> None:
         found = turn.calls[0].result
         assert found["wishes"] and found["popular"], scenario.id
         assert len(turn.calls[1].args["items"]) == 2
-    external = next(t for s, t, _ in rows if s.id == "purchase-external").calls[0].result
-    assert external["basis"] == "imported_status" and "loans" not in external["popular"][0]
+    assert len(rows) == 1
+    assert turn.calls[0].result["basis"] == "loan_count"

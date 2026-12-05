@@ -420,13 +420,7 @@ async def test_library_info_has_no_template(
         assert not any("overdue" in key for key in response.json())
 
 
-# --- 기관 분리와 외부 대출 ---
-
-
-async def _make_b_internal(session: AsyncSession, library_b: Tenant) -> None:
-    await session.execute(
-        text("UPDATE libraries SET loan_mode = 'internal' WHERE id = :id"), {"id": library_b.id}
-    )
+# --- 기관 분리 ---
 
 
 async def test_other_library_template(
@@ -437,7 +431,6 @@ async def test_other_library_template(
     library_b: Tenant,
 ) -> None:
     """[library/overdue-notices] 연체 안내 양식과 목록의 기관 분리 / 다른 기관의 양식"""
-    await _make_b_internal(session, library_b)
     await _save(admin_client_b, "나기관 양식 {서명} {반납예정일}")
     await _overdue(session, library_a.id, "M0001", "김이용", "공룡", date(2026, 11, 10))
     assert (await admin_client.get(URL)).json()["is_default"] is True
@@ -453,7 +446,6 @@ async def test_reset_only_own_library(
     library_b: Tenant,
 ) -> None:
     """[library/overdue-notices] 연체 안내 양식과 목록의 기관 분리 / 되돌리기는 내 기관만"""
-    await _make_b_internal(session, library_b)
     await _save(admin_client)
     await _save(admin_client_b, "나기관 양식 {서명} {반납예정일}")
     assert (await admin_client.delete(URL)).status_code == 204
@@ -468,25 +460,8 @@ async def test_other_library_overdue_not_listed(
     library_b: Tenant,
 ) -> None:
     """[library/overdue-notices] 연체 안내 양식과 목록의 기관 분리 / 다른 기관의 연체"""
-    await _make_b_internal(session, library_b)
     await _overdue(session, library_a.id, "M0001", "가기관회원", "A의 책", date(2026, 11, 10))
     await _overdue(session, library_b.id, "M0001", "나기관회원", "B의 책", date(2026, 11, 10))
     body = (await admin_client.get("/overdue-notices/today")).json()
     assert [line["title"] for line in body["lines"]] == ["A의 책"]
     assert "나기관회원" not in str(body)
-
-
-async def test_external_library_is_blocked(
-    admin_client_b: AsyncClient, session: AsyncSession, library_b: Tenant
-) -> None:
-    """[library/overdue-notices] 외부 대출 기관의 연체 안내 / 틀 만들기, 양식 읽기, 목록"""
-    saved = await admin_client_b.put(URL, json={"body": BODY})
-    assert saved.status_code == 409
-    assert "기존 대출 프로그램" in saved.json()["detail"]
-    assert (await admin_client_b.get(URL)).status_code == 409
-    assert (await admin_client_b.delete(URL)).status_code == 409
-    assert (await admin_client_b.get("/overdue-notices/today")).status_code == 409
-    stored = await session.scalar(
-        text("SELECT overdue_notice_body FROM libraries WHERE id = :id"), {"id": library_b.id}
-    )
-    assert stored is None

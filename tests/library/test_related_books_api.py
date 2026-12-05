@@ -22,7 +22,6 @@ FIELDS = {
     "cover_url",
     "cover_source",
     "product_url",
-    "status_synced_at",
     "basis",
     "basis_text",
 }

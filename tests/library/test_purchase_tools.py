@@ -1,10 +1,10 @@
-"""[agent/admin] 구매 후보 tool, 구매 요청서 초안 tool, 구매 요청서 tool의 회원 값(카나리아).
+"""[agent/admin] 구매 후보 조회 tool, 구매 요청서 초안 tool, 구매 요청서 tool의 회원 값(카나리아).
 
 가짜 LLM으로 운영 에이전트 실행을 돌린다. 정가 조회기는 가짜로 바꿔 끼우고 호출이 없는지 본다.
 """
 
 import json
-from datetime import UTC, date, datetime
+from datetime import date
 from typing import Any
 
 import pytest
@@ -17,12 +17,11 @@ from app.agent.models import AgentStep
 from app.agent.runner import ResultEvent, run
 from app.core import clock
 from app.features.children.analytics import admin_extension
-from app.library.admin_agent import build_admin_profiles
+from app.library.admin_agent import build_admin_profile
 from app.library.api.purchase_requests import get_list_prices
 from app.library.approval import ApprovalStatus
-from app.library.models.library import LoanMode
 from app.library.purchase_tools import DRAFT_PURCHASE_REQUEST, LIST_PURCHASE_CANDIDATES
-from app.library.schemas.purchase_candidates import ImportedPopular, LoanPopular, WishCandidate
+from app.library.schemas.purchase_candidates import LoanPopular, WishCandidate
 from app.library.services import purchase_requests as svc
 from app.main import app
 from tests.agent.fakes import FakeLlm, call, tool_turn
@@ -39,7 +38,6 @@ from tests.library.chat_helpers import LlmSlot, parse_sse
 from tests.purchase_helpers import FakeListPrices, add_book_request
 
 TODAY = date(2026, 11, 19)
-SYNCED = datetime(2026, 11, 18, 9, 0, tzinfo=UTC)
 CANARY = {"name": "카나리아회원", "member_number": "CANARY0001"}
 
 
@@ -72,10 +70,8 @@ def draft(*items: tuple[str, int], period: str | None = None, id: str = "c2") ->
     return tool_turn(call("draft_purchase_request", body, id))
 
 
-async def _run(
-    session: AsyncSession, llm: FakeLlm, library_id: int, mode: LoanMode = LoanMode.INTERNAL
-) -> list[Any]:
-    profile = build_admin_profiles([admin_extension()])[mode]
+async def _run(session: AsyncSession, llm: FakeLlm, library_id: int) -> list[Any]:
+    profile = build_admin_profile([admin_extension()])
     return [
         e
         async for e in run(
@@ -120,11 +116,14 @@ async def _setup(session: AsyncSession, library_id: int) -> Any:
     return canary
 
 
-# --- 구매 후보 tool ---
+# --- 구매 후보 조회 tool ---
 
 
 def test_candidate_row_fields_allowlist() -> None:
-    """[agent/admin] 구매 후보 tool / 결과 필드 (허용 목록. 더할 때는 회원 값·가격이 아닌지 본다)"""
+    """[agent/admin] 구매 후보 조회 tool / 결과 필드
+
+    허용 목록이다. 더할 때는 회원 값·가격이 아닌지 본다.
+    """
     assert set(WishCandidate.model_fields) == {"isbn", "title", "author", "request_count"}
     assert set(LoanPopular.model_fields) == {
         "isbn",
@@ -134,19 +133,11 @@ def test_candidate_row_fields_allowlist() -> None:
         "copies",
         "on_loan",
     }
-    assert set(ImportedPopular.model_fields) == {
-        "isbn",
-        "title",
-        "author",
-        "copies",
-        "on_loan",
-        "synced_at",
-    }
     assert LIST_PURCHASE_CANDIDATES.record_fields == ("period",)
 
 
 async def test_candidates_tool_result(session: AsyncSession, library_a: Tenant) -> None:
-    """[agent/admin] 구매 후보 tool / 결과 필드"""
+    """[agent/admin] 구매 후보 조회 tool / 결과 필드"""
     await _setup(session, library_a.id)
     llm = FakeLlm([candidates(), answer("희망도서 1종이에요.")])
     await _run(session, llm, library_a.id)
@@ -162,17 +153,17 @@ async def test_candidates_tool_result(session: AsyncSession, library_a: Tenant) 
         assert value not in result.content
 
 
-async def test_candidates_tool_external(session: AsyncSession, library_b: Tenant) -> None:
-    """[agent/admin] 구매 후보 tool / 외부 대출 기관"""
-    await add_held_book(
-        session, library_b.id, "on_loan", "on_loan", isbn=VALID_ISBN_3, synced=[SYNCED, SYNCED]
-    )
-    llm = FakeLlm([candidates(), answer("가져온 파일 기준이에요.")])
-    await _run(session, llm, library_b.id, LoanMode.EXTERNAL)
+async def test_candidates_tool_popular_basis(session: AsyncSession, library_b: Tenant) -> None:
+    """[agent/admin] 구매 후보 조회 tool / 인기 근거"""
+    member = await add_member(session, library_b.id, "M0001")
+    await _popular_book(session, library_b.id, member, VALID_ISBN_3)
+    llm = FakeLlm([candidates(), answer("최근 90일에 2번 빌린 책이 있어요.")])
+    await _run(session, llm, library_b.id)
     [result] = _results(llm)
-    [row] = json.loads(result.content)["popular"]
-    assert "loans" not in row
-    assert (row["copies"], row["on_loan"]) == (2, 2) and row["synced_at"].startswith("2026-11-18")
+    body = json.loads(result.content)
+    assert body["basis"] == "loan_count"
+    [row] = body["popular"]
+    assert row["loans"] == 2 and "synced_at" not in row
 
 
 # --- 구매 요청서 초안 tool ---

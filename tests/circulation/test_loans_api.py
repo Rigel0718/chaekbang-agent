@@ -33,7 +33,7 @@ def fixed_today(monkeypatch: pytest.MonkeyPatch) -> date:
 
 @pytest.fixture
 async def shelf(session: AsyncSession, library_a: Tenant) -> dict:
-    """A 기관(자체 대출)의 사본 하나와 회원 하나."""
+    """A 기관의 사본 하나와 회원 하나."""
     book = await add_library_book(session, library_a.id, title="모모")
     holding = await add_holding(session, library_a.id, book["id"], "EM0001")
     member = await add_member(session, library_a.id, "M0001", phone=PHONE)
@@ -57,7 +57,7 @@ async def _return(client: AsyncClient, accession: str = "EM0001"):
 
 
 async def test_borrow(kiosk_client: AsyncClient, session: AsyncSession, shelf: dict) -> None:
-    """[circulation/loans] 대출하기 / 정상 대출 (키오스크 대출 허용)"""
+    """[circulation/loans] 회원 세션으로 대출하기 / 정상 대출 (키오스크 대출 허용)"""
     res = await _borrow(kiosk_client)
     assert res.status_code == 201
     body = res.json()
@@ -75,7 +75,7 @@ async def test_borrow(kiosk_client: AsyncClient, session: AsyncSession, shelf: d
 async def test_due_date_skips_closed_day(
     kiosk_client: AsyncClient, session: AsyncSession, library_a: Tenant, shelf: dict
 ) -> None:
-    """[circulation/loans] 대출하기 / 휴관일로 떨어진 반납 예정일
+    """[circulation/loans] 회원 세션으로 대출하기 / 휴관일로 떨어진 반납 예정일
 
     14일 뒤(11-19)가 임시 휴관이고 규칙은 기본값 next_open_day다. 운영 시간이 없어 11-20은 휴관이
     아니다.
@@ -90,7 +90,7 @@ async def test_due_date_skips_closed_day(
 async def test_due_date_uses_library_loan_days(
     admin_client: AsyncClient, kiosk_client: AsyncClient, shelf: dict
 ) -> None:
-    """[library/libraries] 기관 정보와 운영 방식 / 기본 대출 기간 수정 (반납 예정일 계산에 쓰임)"""
+    """[library/libraries] 기관 정보 / 기본 대출 기간 수정 (반납 예정일 계산에 쓰임)"""
     await admin_client.patch("/library", json={"default_loan_days": 21})
     body = (await _borrow(kiosk_client)).json()
     assert body["due_on"] == (TODAY + timedelta(days=21)).isoformat()
@@ -99,7 +99,10 @@ async def test_due_date_uses_library_loan_days(
 async def test_unknown_member(
     kiosk_client: AsyncClient, session: AsyncSession, shelf: dict
 ) -> None:
-    """[circulation/loans] 대출하기 / 없는 회원번호 (회원 토큰 없이 본문 회원번호만)"""
+    """[circulation/loans] 회원 세션으로 대출하기 / 없는 회원번호
+
+    (회원 토큰 없이 본문 회원번호만)
+    """
     res = await _borrow(kiosk_client, login=False, member_number="M0001")
     assert res.status_code == 403
     assert (await fetch(session, "holdings", shelf["holding"]["id"]))["status"] == "available"
@@ -108,7 +111,10 @@ async def test_unknown_member(
 async def test_borrow_member_is_session_member(
     kiosk_client: AsyncClient, session: AsyncSession, library_a: Tenant, shelf: dict
 ) -> None:
-    """[circulation/loans] 대출하기 / 본문의 회원번호는 쓰지 않음 (대출의 회원은 로그인한 회원)"""
+    """[circulation/loans] 회원 세션으로 대출하기 / 본문의 회원번호는 쓰지 않음
+
+    (대출의 회원은 로그인한 회원)
+    """
     other = await add_member(session, library_a.id, "M0002", phone="01033334444")
     res = await _borrow(kiosk_client, member_number="M0002")
     assert res.status_code == 201
@@ -122,7 +128,7 @@ async def test_borrow_expired_member_session(
     shelf: dict,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """[circulation/loans] 대출하기 / 끝난 회원 세션"""
+    """[circulation/loans] 회원 세션으로 대출하기 / 끝난 회원 세션"""
     await login_member(kiosk_client, PHONE)
     later = clock.now() + timedelta(minutes=3, seconds=1)
     monkeypatch.setattr(clock, "now", lambda: later)
@@ -134,7 +140,7 @@ async def test_borrow_expired_member_session(
 async def test_other_library_accession(
     kiosk_client: AsyncClient, session: AsyncSession, shelf: dict, library_b: Tenant
 ) -> None:
-    """[circulation/loans] 대출하기 / 다른 기관의 등록번호"""
+    """[circulation/loans] 회원 세션으로 대출하기 / 다른 기관의 등록번호"""
     book = await add_library_book(session, library_b.id, None, title="B 기관 책")
     await add_holding(
         session, library_b.id, book["id"], "B-ONLY", acquisition_type="donated", purchase_price=None
@@ -178,34 +184,20 @@ async def test_two_active_loans_rejected_by_db(
     )
 
 
-# --- 운영 방식 ---
+# --- 예전 외부 대출 기관 ---
 
 
-async def _imported_shelf(session: AsyncSession, library_b: Tenant) -> None:
+async def test_former_external_library_borrow_and_return(
+    kiosk_client_b: AsyncClient, session: AsyncSession, library_b: Tenant
+) -> None:
+    """[circulation/loans] 회원 세션으로 대출하기 / 예전 외부 대출 기관의 대출과 반납"""
     book = await add_library_book(session, library_b.id)
     await add_holding(session, library_b.id, book["id"], "EM0001")
     await add_member(session, library_b.id, "M0001", phone=PHONE)
-
-
-async def test_imported_library_borrow(
-    kiosk_client_b: AsyncClient, session: AsyncSession, library_b: Tenant
-) -> None:
-    """[circulation/loans] 운영 방식에 따른 대출 차단 / 외부 대출 기관은 로그인해도 대출하지 않음"""
-    await _imported_shelf(session, library_b)
-    res = await _borrow(kiosk_client_b)
-    assert res.status_code == 409
-    assert "데스크" in res.json()["detail"]
-    assert (await kiosk_client_b.get("/holdings")).json()["items"][0]["status"] == "available"
-
-
-async def test_imported_library_return(
-    kiosk_client_b: AsyncClient, session: AsyncSession, library_b: Tenant
-) -> None:
-    """[circulation/loans] 운영 방식에 따른 대출 차단 / 외부 대출 기관에서 반납"""
-    await _imported_shelf(session, library_b)
-    res = await _return(kiosk_client_b)
-    assert res.status_code == 409
-    assert "데스크" in res.json()["detail"]
+    borrowed = await _borrow(kiosk_client_b)
+    assert borrowed.status_code == 201, borrowed.text
+    returned = await _return(kiosk_client_b)
+    assert returned.status_code == 200, returned.text
 
 
 # --- 반납 ---

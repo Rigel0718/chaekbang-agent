@@ -25,17 +25,6 @@ function element(tag, className, text) {
   return node;
 }
 
-export function formatSynced(iso) {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return null;
-  return date.toLocaleString("ko-KR", {
-    month: "long",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
-
 // 저자 · 출판사 줄. 출판사만 이름표를 붙인다(저자 값에는 "글", "옮김" 같은 역할이 이미 있다).
 // 출판사가 없으면 저자만, 둘 다 없으면 빈 글자다. 카드와 담은 책 줄이 같이 쓴다.
 export function metaLine(book) {
@@ -112,8 +101,6 @@ export function createCard(book, kind, options) {
   const status = element("p", "status", statusText(book));
   if (book.available_count > 0) status.classList.add("available");
   info.append(status);
-  const synced = book.status_synced_at ? formatSynced(book.status_synced_at) : null;
-  if (synced) info.append(element("p", "synced", `대출 상태 ${synced} 기준`));
   const shelf = [book.shelf_location, book.call_number].filter(Boolean).join(" · ");
   if (shelf) info.append(element("p", "shelf", `서가 ${shelf}`));
   const extra = extraLine(book, kind);

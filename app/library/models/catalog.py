@@ -182,8 +182,6 @@ class Holding(TimestampMixin, Base):
     source: Mapped[HoldingSource] = mapped_column(
         str_enum(HoldingSource, "holding_source"), server_default=HoldingSource.MANUAL.value
     )
-    last_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-
     library_book: Mapped[LibraryBook] = relationship(lazy="joined")
 
 

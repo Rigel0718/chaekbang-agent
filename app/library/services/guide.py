@@ -1,7 +1,7 @@
 """도서관 안내 service: 저장과 조회, 개관 여부 판정, 반납 예정일 계산.
 
 날짜는 코드가 정한다. LLM은 이 결과를 말로 옮기기만 한다. REST(`GET /library/guide`), AI 사서의
-`get_library_guide` tool, 자체 대출(`create_loan`)이 같은 함수를 쓴다. 그래서 안내가 말한 반납
+`get_library_guide` tool, 대출(`create_loan`)이 같은 함수를 쓴다. 그래서 안내가 말한 반납
 예정일과 실제 대출의 반납 예정일이 같다.
 
 개관 여부 순서: 임시 휴관 → 공휴일 휴관 → 정기 휴관(그 요일에 운영 시간 구간이 없음) → 개관.
@@ -28,7 +28,7 @@ from app.library.models.guide import (
     LibraryGuide,
     OpeningHours,
 )
-from app.library.models.library import Library, LoanMode
+from app.library.models.library import Library
 from app.library.schemas.guide import (
     ClosureCreate,
     DayHours,
@@ -67,7 +67,6 @@ class GuideRules:
     """한 기관의 안내 규칙. 판정 함수는 DB를 모르고 이 값만 본다."""
 
     loan_days: int
-    loan_mode: LoanMode = LoanMode.INTERNAL
     guide: LibraryGuide | None = None
     hours: dict[int, list[tuple[time, time]]] = field(default_factory=dict)
     closures: dict[date, str | None] = field(default_factory=dict)  # 불러온 범위의 임시 휴관
@@ -140,11 +139,11 @@ async def load_rules(
             )
         )
     }
-    return GuideRules(library.default_loan_days, library.loan_mode, guide, hours, closures)
+    return GuideRules(library.default_loan_days, guide, hours, closures)
 
 
 async def compute_due_date(session: AsyncSession, library_id: int, loaned_on: date) -> Due:
-    """그 기관에서 loaned_on에 빌리면 반납 예정일. 자체 대출과 안내가 같이 쓴다."""
+    """그 기관에서 loaned_on에 빌리면 반납 예정일. 대출과 안내가 같이 쓴다."""
     return due_date(await load_rules(session, library_id, loaned_on, days=1), loaned_on)
 
 
@@ -188,8 +187,6 @@ async def get_guide(session: AsyncSession, library_id: int) -> GuideRead:
         contact_phone=guide.contact_phone if guide else None,
         loan_limit=guide.loan_limit if guide else None,
         loan_days=rules.loan_days,
-        loan_mode=rules.loan_mode,
-        due_is_estimate=rules.loan_mode == LoanMode.EXTERNAL,
         closed_on_public_holidays=rules.closed_on_public_holidays,
         due_on_closed_day=rules.due_rule,
         weekly_hours=[

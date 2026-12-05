@@ -22,7 +22,7 @@ from app.features.children.api import router as children_router
 from app.features.children.hook import ChildrenHook
 from app.features.children.service import related_scope as children_related_scope
 from app.features.children.tools import children_extension
-from app.library.admin_agent import build_admin_profiles
+from app.library.admin_agent import build_admin_profile
 from app.library.api import (
     admin_agent,
     auth,
@@ -46,7 +46,7 @@ from app.library.api import (
 from app.library.api.librarian import close_query_encoder
 from app.library.api.purchase_requests import close_list_prices
 from app.library.hooks import register_hook, register_related_scope
-from app.library.librarian import build_librarian_profiles
+from app.library.librarian import build_librarian_profile
 from app.library.services.chat import purge_forever
 
 # 접속 기록에는 경로만 남긴다(주소의 회원 이름·검색어를 남기지 않는다).
@@ -74,10 +74,9 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="chaekbang-agent", lifespan=lifespan)
-# AI 사서 프로필은 운영 방식별로 하나씩이다. 라우터가 기관의 loan_mode로 고른다.
-app.state.librarian_profiles = build_librarian_profiles(LIBRARIAN_EXTENSIONS)
-# 운영 에이전트 프로필도 운영 방식별이다. 외부 대출 기관에는 대출 tool이 없다.
-app.state.admin_profiles = build_admin_profiles(ADMIN_EXTENSIONS)
+# AI 사서와 운영 에이전트는 프로필이 하나씩이다(기관 개별 기능을 끼워 조립한다).
+app.state.librarian_profile = build_librarian_profile(LIBRARIAN_EXTENSIONS)
+app.state.admin_profile = build_admin_profile(ADMIN_EXTENSIONS)
 app.include_router(auth.router)
 app.include_router(library.router)
 app.include_router(guide.router)

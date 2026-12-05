@@ -26,13 +26,12 @@ body { overflow: hidden; }
 /* 버튼 줄은 줄지 않고, 긴 기관 이름이 말줄임으로 줄어든다 */
 .org-name { font-size: 24px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .brand-sub { color: var(--muted); font-weight: 600; white-space: nowrap; }
-/* 운영 시간과 그 아래 외부 대출 안내 */
+/* 운영 시간 */
 .top-info { flex: 0 1 auto; min-width: 0; margin-right: auto; padding-left: var(--s-4); border-left: 1px solid var(--line); }
-.top-info:has(> .due[hidden]):has(> .loan-note[hidden]) { border-left: 0; }
+.top-info:has(> .due[hidden]) { border-left: 0; }
 .due { font-size: var(--t-sm); font-weight: 600; line-height: 1.35; }
 .due small { display: block; font-size: var(--t-xs); font-weight: 400; color: var(--muted); }
 .due.closed { color: var(--wait); }
-.loan-note { margin: 0; font-size: var(--t-xs); color: var(--muted); line-height: 1.35; }
 .menu > .btn, .member > * { flex: none; }
 .staff-login { order: 99; font-size: var(--t-xs); font-weight: 500; }
 .member { display: flex; align-items: center; gap: var(--s-2); flex: none; }
@@ -162,7 +161,6 @@ body { overflow: hidden; }
 .basket li .meta, .basket li .where, .basket li .state { grid-column: 1; color: var(--muted); font-size: 0.9em; }
 .basket li .remove { grid-column: 2; grid-row: 1 / span 4; align-self: start; border: 0; background: none; color: var(--muted); font-size: 1.2em; }
 .basket-empty { color: var(--muted); font-size: 0.9em; margin: 0; }
-.basket li .synced { grid-column: 1; color: var(--muted); font-size: 0.8em; }
 .basket-clear { margin-top: 10px; flex: none; }
 /* [담기]는 로그인한 동안에만 보인다. 이미 떠 있는 카드도 바깥 클래스 하나로 바로 바뀐다 */
 .btn-basket { display: none; }
@@ -202,7 +200,7 @@ body { overflow: hidden; }
   .brand { flex-direction: column; align-items: flex-start; gap: var(--s-1); }
   .org-name { white-space: normal; line-height: 1.25; }
   .top-info { margin: 0; padding: var(--s-3) 0 0; border-left: 0; border-top: 1px solid var(--line); }
-  .top-info:has(> .due[hidden]):has(> .loan-note[hidden]) { border-top: 0; }
+  .top-info:has(> .due[hidden]) { border-top: 0; }
   .menu .btn { width: 100%; }
   .menu .btn-quiet { justify-content: flex-start; }
   .staff-login { margin-top: auto; }

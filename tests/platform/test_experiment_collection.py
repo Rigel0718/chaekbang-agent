@@ -115,10 +115,10 @@ async def test_load_into_empty_db(session: AsyncSession) -> None:
     ]
     library = (
         await session.execute(
-            text("SELECT loan_mode, type FROM libraries WHERE name = :n"), {"n": LIBRARY_NAME}
+            text("SELECT type FROM libraries WHERE name = :n"), {"n": LIBRARY_NAME}
         )
     ).one()
-    assert tuple(library) == ("internal", "small_library")
+    assert tuple(library) == ("small_library",)
     books = await _library_books(session)
     assert len(books) == 10
     without_isbn = [i for i in range(10) if not layout(i).with_isbn]

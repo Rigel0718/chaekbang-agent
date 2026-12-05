@@ -19,7 +19,6 @@ from app.agent.profile import Profile
 from app.agent.tools import Tool, ToolContext, ToolInput
 from app.library.admin_agent import PROFILE_NAME
 from app.library.models.curation import Curation
-from app.library.models.library import LoanMode
 from app.library.services import admin_chat
 from evals.admin_agent.fixture import EvalLibraries
 from evals.admin_agent.scenarios import Scenario
@@ -91,22 +90,19 @@ async def _intros(
 
 
 def library_of(libraries: EvalLibraries, scenario: Scenario) -> int:
-    internal = scenario.loan_mode == LoanMode.INTERNAL
-    if scenario.curation:
-        return libraries.curation_internal_id if internal else libraries.curation_external_id
-    return libraries.internal_id if internal else libraries.external_id
+    return libraries.curation_id if scenario.curation else libraries.analysis_id
 
 
 async def run_scenario(
     session: AsyncSession,
     llm: LlmClient,
-    profiles: dict[LoanMode, Profile],
+    profile: Profile,
     libraries: EvalLibraries,
     scenario: Scenario,
 ) -> TurnRecord:
     library_id = library_of(libraries, scenario)
     results: list[Any] = []
-    profile = capturing(profiles[scenario.loan_mode], results)
+    profile = capturing(profile, results)
     prepared = await admin_chat.prepare_admin_turn(
         session, library_id, None, scenario.question, profile_name=PROFILE_NAME
     )

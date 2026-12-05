@@ -13,9 +13,8 @@ from app.library.librarian import (
     REPAIRED_MESSAGE,
     LibrarianAnswer,
     Recommendation,
-    build_librarian_profiles,
+    build_librarian_profile,
 )
-from app.library.models.library import LoanMode
 from app.library.recommendation.cards import build_cards
 from app.library.schemas.guide import ClosureCreate, GuideUpdate
 from app.library.services import guide as guide_service
@@ -27,7 +26,6 @@ from tests.library.librarian_helpers import (
     add_held_book,
     call,
     detail,
-    librarian,
     run_librarian,
     search,
     submit,
@@ -52,16 +50,16 @@ def _answer(*book_ids: int, reason: str = "좋아요") -> LibrarianAnswer:
 
 async def test_profile_tools(session: AsyncSession) -> None:
     """[agent/librarian] 조회 tool / 프로필의 tool, 프로필의 관련 책 tool"""
-    for prof in build_librarian_profiles().values():
-        assert [t.name for t in prof.tools] == [
-            "search_collection",
-            "find_book",
-            "find_related_books",
-            "get_book_detail",
-            "get_library_guide",
-            "get_curations",
-        ]
-        assert prof.answer_tool.name == "submit_answer"
+    prof = build_librarian_profile()
+    assert [t.name for t in prof.tools] == [
+        "search_collection",
+        "find_book",
+        "find_related_books",
+        "get_book_detail",
+        "get_library_guide",
+        "get_curations",
+    ]
+    assert prof.answer_tool.name == "submit_answer"
 
 
 async def test_search_tool_result(session: AsyncSession, library_a: Tenant) -> None:
@@ -204,8 +202,8 @@ async def test_guide_tool_empty(session: AsyncSession, library_a: Tenant) -> Non
 
 async def test_find_book_tool_without_children(session: AsyncSession) -> None:
     """어린이 기능 없이 만든 프로필에도 서명·저자 찾기 tool이 있다."""
-    for prof in build_librarian_profiles(()).values():
-        assert "find_book" in [t.name for t in prof.tools]
+    prof = build_librarian_profile(())
+    assert "find_book" in [t.name for t in prof.tools]
 
 
 # --- 최종 답 ---
@@ -381,34 +379,27 @@ async def test_card_other_library_dropped(
     assert await build_cards(session, library_a.id, _answer(theirs["id"])) == []
 
 
-# --- 운영 방식별 안내 ---
+# --- AI 사서 프로필 하나 ---
 
 
-async def test_imported_card_synced_at(session: AsyncSession, library_b: Tenant) -> None:
-    """[agent/librarian] 운영 방식별 안내 / 외부 대출 기관의 카드"""
-    synced = (await session.execute(text("SELECT now() - interval '2 days'"))).scalar_one()
-    book = await add_held_book(
-        session, library_b.id, title="공룡", holding={"last_synced_at": synced}
-    )
+def test_one_profile() -> None:
+    """[agent/librarian] AI 사서 프로필 하나 / 프로필 하나"""
+    from app.features.children.tools import children_extension
+
+    profile = build_librarian_profile((children_extension(),))
+    assert profile.version == "v9"
+    for gone in ("대출과 반납은 도서관의 대출 데스크", "due_is_estimate", "갱신 시각"):
+        assert gone not in profile.system_prompt
+
+
+async def test_card_has_no_synced_at(session: AsyncSession, library_b: Tenant) -> None:
+    """[agent/librarian] AI 사서 프로필 하나 / 카드와 답 사건 (카드)"""
+    book = await add_held_book(session, library_b.id, title="공룡")
     [card] = await build_cards(session, library_b.id, _answer(book["id"]))
-    assert card.status_synced_at == synced
+    assert "status_synced_at" not in card.model_dump()
 
 
-async def test_prompt_by_loan_mode(
-    session: AsyncSession, library_a: Tenant, library_b: Tenant
-) -> None:
-    """[agent/librarian] 운영 방식별 안내 / 운영 방식별 프로필"""
-    systems = {}
-    for tenant, mode in ((library_a, LoanMode.INTERNAL), (library_b, LoanMode.EXTERNAL)):
-        llm = FakeLlm([submit("없어요", suggest=True)])
-        await run_librarian(session, llm, tenant.id, prof=librarian(mode))
-        systems[mode] = llm.requests[0]["system"]
-    assert systems[LoanMode.INTERNAL] != systems[LoanMode.EXTERNAL]
-    assert "가져와" in systems[LoanMode.EXTERNAL]
-    assert "가져와" not in systems[LoanMode.INTERNAL]
-
-
-# --- 쓰기 tool 없음 ---
+# --- 대화로는 쓰지 않음 ---
 
 
 async def _snapshot(session: AsyncSession) -> list:
@@ -420,14 +411,14 @@ async def _snapshot(session: AsyncSession) -> list:
 
 
 async def test_no_writes(session: AsyncSession, library_a: Tenant) -> None:
-    """[agent/librarian] 쓰기 tool 없음 / 대화 후 데이터 변화 없음"""
+    """[agent/librarian] 대화로는 쓰지 않음 / 대화 후 데이터 변화 없음"""
     book = await add_held_book(session, library_a.id, title="공룡 백과")
     await add_member(session, library_a.id, "M0001")
     before = await _snapshot(session)
     llm = FakeLlm([search("공룡"), detail(book["id"]), submit("이 책 빌려 갈게요", book["id"])])
     await run_librarian(session, llm, library_a.id, "공룡 백과 대출해 줘. 회원번호 M0001")
     assert await _snapshot(session) == before
-    names = {t.name for p in build_librarian_profiles().values() for t in p.tools}
+    names = {t.name for p in [build_librarian_profile()] for t in p.tools}
     assert names == {
         "search_collection",
         "find_book",
@@ -442,36 +433,26 @@ async def test_no_writes(session: AsyncSession, library_a: Tenant) -> None:
     assert requests == 0
 
 
-def test_tools_same_for_both_loan_modes() -> None:
-    """[agent/librarian] 쓰기 tool 없음 / 운영 방식별 tool 목록"""
-    profiles = build_librarian_profiles()
-    names = {mode: [t.name for t in p.tools] for mode, p in profiles.items()}
-    assert names[LoanMode.INTERNAL] == names[LoanMode.EXTERNAL]
-    for name in names[LoanMode.INTERNAL]:
+def test_no_write_tools() -> None:
+    """[agent/librarian] 대화로는 쓰지 않음 / 프로필의 tool 목록"""
+    for name in [t.name for t in build_librarian_profile().tools]:
         assert not re.search(r"loan|return|request|borrow|대출|반납|신청", name), name
 
 
-# --- 화면 기능 안내 문구 ---
+# --- 화면 기능 안내 ---
 
 
-def test_internal_prompt_points_to_screen() -> None:
-    """[agent/librarian] 화면 기능 안내 문구 / 자체 대출 기관의 안내 문구"""
-    profile = build_librarian_profiles()[LoanMode.INTERNAL]
+def test_prompt_points_to_screen() -> None:
+    """[agent/librarian] 화면 기능 안내 / 안내 문구"""
+    profile = build_librarian_profile()
     assert "[대출·반납]" in profile.system_prompt
     assert "[희망도서 신청]" in profile.system_prompt
-
-
-def test_external_prompt_points_to_desk() -> None:
-    """[agent/librarian] 화면 기능 안내 문구 / 외부 대출 기관의 안내 문구"""
-    profile = build_librarian_profiles()[LoanMode.EXTERNAL]
-    assert "[대출·반납]" not in profile.system_prompt
-    assert "데스크" in profile.system_prompt
-    assert "[희망도서 신청]" in profile.system_prompt
+    assert "대출과 반납은 도서관의 대출 데스크" not in profile.system_prompt
 
 
 def test_profile_version() -> None:
-    """[agent/librarian] 화면 기능 안내 문구 / 프로필 버전"""
-    assert {p.version for p in build_librarian_profiles().values()} == {"v9"}
+    """[agent/librarian] AI 사서 프로필 하나 / 프로필 하나 (버전)"""
+    assert build_librarian_profile().version == "v9"
 
 
 # --- 답 말투와 권수, 희망도서 안내 (polish-agent-prompts) ---
@@ -479,31 +460,31 @@ def test_profile_version() -> None:
 
 def test_prompt_tone_rule() -> None:
     """[agent/librarian] AI 사서 답 말투와 화면 말 / 프롬프트의 말투 규칙"""
-    for profile in build_librarian_profiles().values():
-        prompt = profile.system_prompt
-        assert "답(message)은 해요체로 쓴다" in prompt
-        assert '"~입니다", "~습니다"로 끝나는 문장을 쓰지' in prompt
-        assert '답에는 "소장 도서", "장서", "사본"을 쓰지 않는다' in prompt
+    profile = build_librarian_profile()
+    prompt = profile.system_prompt
+    assert "답(message)은 해요체로 쓴다" in prompt
+    assert '"~입니다", "~습니다"로 끝나는 문장을 쓰지' in prompt
+    assert '답에는 "소장 도서", "장서", "사본"을 쓰지 않는다' in prompt
 
 
 def test_prompt_several_books_rule() -> None:
     """[agent/librarian] 맞는 책이 여럿이면 여러 권 / 프롬프트의 권수 규칙"""
-    for profile in build_librarian_profiles().values():
-        assert "둘 이상이면 2권 이상 추천한다. 1권만 내지 않는다" in profile.system_prompt
+    profile = build_librarian_profile()
+    assert "둘 이상이면 2권 이상 추천한다. 1권만 내지 않는다" in profile.system_prompt
 
 
 def test_prompt_no_match_message_stops_at_none() -> None:
     """[agent/librarian] 희망도서 안내의 프롬프트 규칙 / 안내 표시를 켠 답의 문장"""
-    for profile in build_librarian_profiles().values():
-        prompt = profile.system_prompt
-        assert "suggest_book_request를 true로 한다. 이때" in prompt
-        assert "희망도서 신청 방법이나 [희망도서 신청]은 말하지 않는다" in prompt
+    profile = build_librarian_profile()
+    prompt = profile.system_prompt
+    assert "suggest_book_request를 true로 한다. 이때" in prompt
+    assert "희망도서 신청 방법이나 [희망도서 신청]은 말하지 않는다" in prompt
 
 
 def test_prompt_request_how_turns_off_flag() -> None:
     """[agent/librarian] 희망도서 안내의 프롬프트 규칙 / 방법 답의 안내 표시"""
-    for profile in build_librarian_profiles().values():
-        assert "방법을 안내하는 답은 suggest_book_request를 false로 한다" in profile.system_prompt
+    profile = build_librarian_profile()
+    assert "방법을 안내하는 답은 suggest_book_request를 false로 한다" in profile.system_prompt
 
 
 async def test_search_tool_official_without_subtitle(

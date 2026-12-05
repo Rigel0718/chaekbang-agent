@@ -40,7 +40,6 @@ class HoldingItem(BaseModel):
     call_number: str | None
     status: HoldingStatus
     updated_at: datetime  # 사본의 마지막 수정 시각(상태가 바뀐 시각과 다를 수 있다)
-    last_synced_at: datetime | None  # 외부 대출 기관: 마지막 가져오기 시각
 
 
 class HoldingList(BaseModel):

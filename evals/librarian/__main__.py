@@ -39,7 +39,7 @@ from app.core.migrations import alembic_config
 from app.features.children.service import related_scope as children_related_scope
 from app.features.children.tools import children_extension
 from app.library.hooks import register_related_scope
-from app.library.librarian import build_librarian_profiles
+from app.library.librarian import build_librarian_profile
 from evals.librarian.catalog import (
     DATA_FILE,
     DOC_VECTORS,
@@ -204,10 +204,8 @@ async def evaluate(
         await shelve_one(session, catalog)
         # 서버(`app/main.py`)와 같은 기관 개별 기능을 조립한다
         register_related_scope(children_related_scope)
-        # 시나리오마다 그 운영 방식의 프로필을 쓴다(실행기가 평가 기관의 방식도 맞춘다)
-        profiles = build_librarian_profiles((children_extension(),))
+        profile = build_librarian_profile((children_extension(),))
         for index, scenario in enumerate(scenarios, start=1):
-            profile = profiles[scenario.loan_mode]
             result = await run_scenario(session, llm, profile, catalog, scenario, queries)
             results.append(result)
             path = out / f"{index:02d}-{scenario.id}.json"

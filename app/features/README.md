@@ -47,7 +47,7 @@
 **운영 에이전트의 어린이 축과 어린이 큐레이션**
 
 - `admin_extension()`을 `app/main.py`가 운영 에이전트 조립에 넘긴다. 빼면 tool 입력의 `audience`, `search_children_books`, 프롬프트 문구가 함께 빠지고 다른 분석은 그대로 돈다.
-- 어린이 큐레이션은 `search_children_books`(두 운영 방식 모두)로 찾고 그 결과의 책으로만 초안을 만들라고 프롬프트가 이른다. `draft_curation`은 일반 도서를 코드로 막지 않는다. 큐레이션은 승인해야 게시되고, 지켜지는지는 평가(`evals/admin_agent`의 `curation-children*`)로 잰다(`add-admin-children-curation` 결정 3).
+- 어린이 큐레이션은 `search_children_books`로 찾고 그 결과의 책으로만 초안을 만들라고 프롬프트가 이른다. `draft_curation`은 일반 도서를 코드로 막지 않는다. 큐레이션은 승인해야 게시되고, 지켜지는지는 평가(`evals/admin_agent`의 `curation-children*`)로 잰다(`add-admin-children-curation` 결정 3).
 - 운영 에이전트에는 어린이 관련 책 tool과 어린이 최종 검사가 없다.
 - 그 기관에서 `children`으로 구분된 책만 배정하고, 행이 없거나 `general`인 책은 기본값 `general`로 센다. 결과 이름은 "어린이로 분류되지 않음"이다.
 
