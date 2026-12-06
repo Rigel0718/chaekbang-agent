@@ -1,7 +1,6 @@
-// [도서 목록] 탭(두 운영 방식): 서명·저자·등록번호로 사본 찾기, [도서 등록] 창.
-// [도서 등록] 창은 두 방식 같고 "한 권"(직접 넣기)과 "파일"(엑셀·CSV로 여러 권, imports.js)을 고른다.
-// 운영 방식에 따라 다른 것은 대출 중 줄의 [반납](자체 대출 기관만)뿐이다.
-// 운영 방식은 main.js가 넘긴다. 변수 이름 holding은 사본(HoldingRead)에만 쓴다(테스트가 본다).
+// [도서 목록] 탭: 서명·저자·등록번호로 사본 찾기, [도서 등록] 창.
+// [도서 등록] 창은 "한 권"(직접 넣기)과 "파일"(엑셀·CSV로 여러 권, imports.js)을 고른다.
+// 변수 이름 holding은 사본(HoldingRead)에만 쓴다(테스트가 본다).
 // 탭에 들어올 때마다 지난 찾기를 다시 읽는다.
 import { api, GENERIC_ERROR } from "../shared/api.js";
 import { createDialog } from "../shared/dialog.js";
@@ -30,9 +29,8 @@ function message(error) {
   return error.kind === "invalid" ? INVALID_INPUT : GENERIC_ERROR;
 }
 
-// ui: index.html의 장서 요소들, imports(파일 칸), mode(), onUnauthorized()
+// ui: index.html의 장서 요소들, imports(파일 칸), onUnauthorized()
 export function createCollection(ui) {
-  const internal = ui.mode() === "internal";
   let lastQuery = ""; // 마지막으로 찾은 글자(비면 처음 목록: 최근 등록순). 탭에 돌아오면 다시 읽는다.
   let offset = 0;
   let view = 0; // 새로 찾으면 늘어난다. 늦게 온 응답을 버린다.
@@ -46,12 +44,10 @@ export function createCollection(ui) {
     target.textContent = message(error);
   }
 
-  // 상태 고르기는 두 운영 방식 같다. 대출 중은 공통 대출 상태 배지이고 [반납]은 자체 대출 기관만
-  // (외부 대출 기관의 반납은 이 시스템이 하지 않는다. 서버 409)
+  // 대출 중은 공통 대출 상태 배지와 [반납], 그 밖은 상태 고르기
   function statusCell(holding) {
     if (holding.status === ON_LOAN) {
       const badge = el("span", { className: "status loan-state", text: "대출 중" });
-      if (!internal) return el("td", { children: [badge] });
       const back = button("반납", () => returnHolding(holding, back), "btn btn-quiet");
       return el("td", { children: [badge, back] });
     }

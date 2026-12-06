@@ -70,7 +70,6 @@ def summary_values(candidate: Candidate, shelf: Shelf) -> dict[str, Any]:
         "cover_url": book.shown("cover_url"),
         "cover_source": SOURCE_NAMES.get(official.cover_source) if official is not None else None,
         "product_url": official.external_url if official is not None else None,
-        "status_synced_at": candidate.status_synced_at,
     }
 
 

@@ -12,11 +12,10 @@ from app.agent.models import AgentStep
 from app.agent.runner import AnswerEvent, ResultEvent, run
 from app.features.children.analytics import admin_extension
 from app.features.children.tools import children_extension
-from app.library.admin_agent import build_admin_profiles
+from app.library.admin_agent import build_admin_profile
 from app.library.api.librarian import get_query_encoder
 from app.library.approval import ApprovalStatus
 from app.library.curation_tools import DRAFT_CURATION, GET_CURATIONS, NO_CURATION
-from app.library.models.library import LoanMode
 from app.library.recommendation.search import search_collection
 from app.library.schemas.curation import CurationWrite
 from app.library.services import curations as svc
@@ -55,8 +54,8 @@ def answer(message: str = "승인 대기로 올렸어요.", unsupported: str | N
     )
 
 
-def admin(loan_mode: LoanMode = LoanMode.INTERNAL):
-    return build_admin_profiles([admin_extension()])[loan_mode]
+def admin():
+    return build_admin_profile([admin_extension()])
 
 
 async def _run_admin(session: AsyncSession, llm: FakeLlm, library_id: int, **values: Any):
@@ -242,7 +241,7 @@ async def test_get_curations_children_check(session: AsyncSession, library_a: Te
         await add_audience(session, library_a.id, i)
     general = (await add_held_book(session, library_a.id, title="어른 공룡"))["id"]
     await _publish(session, library_a, [*kids, general])
-    prof = librarian(LoanMode.INTERNAL, children_extension())
+    prof = librarian(children_extension())
     llm = FakeLlm(
         [
             _curations_call(),
@@ -262,9 +261,8 @@ async def test_get_curations_children_check(session: AsyncSession, library_a: Te
 
 
 def test_profiles_have_curation_tool() -> None:
-    """[agent/librarian] 큐레이션 tool: 두 운영 방식의 프로필 모두 가진다"""
-    for mode in LoanMode:
-        assert GET_CURATIONS in librarian(mode).tools
+    """[agent/librarian] 큐레이션 tool: AI 사서 프로필이 가진다"""
+    assert GET_CURATIONS in librarian().tools
 
 
 # --- 결과 사건 ---

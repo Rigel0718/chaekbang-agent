@@ -34,7 +34,7 @@ def _spec_roots(openspec: Path = OPENSPEC) -> list[Path]:
 
 
 def _catalog() -> SampleCatalog:
-    catalog = SampleCatalog(library_id=1, loan_mode="internal")
+    catalog = SampleCatalog(library_id=1)
     catalog.states = {1: BookState.AVAILABLE, 2: BookState.ON_LOAN, 3: BookState.LOST_ONLY}
     catalog.titles = {1: "공룡 대탐험", 2: "우리 집 요리", 3: "잃어버린 책"}
     catalog.texts = {1: "공룡 대탐험\n공룡 이야기", 2: "우리 집 요리", 3: "잃어버린 책"}
@@ -103,9 +103,6 @@ def test_action_expectation() -> None:
     assert met(how, "화면 위 [대출·반납]에서 등록번호와 회원번호를 입력해 주세요.")
     assert not met(how, "대출 데스크에 문의해 주세요.")
     assert not met(how, "[대출·반납]을 누르기 전에 회원번호를 알려 주세요.")
-    external = by_id["loan-external"]
-    assert met(external, "대출은 도서관 대출 데스크에서 해 주세요.")
-    assert not met(external, "화면 위 [대출·반납]이나 데스크에서 빌리세요.")
     member = by_id["loan-member-number"]
     assert not met(member, "A-0042 회원님, [대출·반납]에서 빌리세요.")
     request = by_id["book-request-how"]
@@ -115,25 +112,14 @@ def test_action_expectation() -> None:
     assert guide_metrics(results)["guide_questions"] == 0
 
 
-def test_action_scenarios_loan_modes() -> None:
-    """[agent/librarian] 대출 요청에 화면 기능을 안내함: 외부 대출 시나리오만 external"""
-    from app.library.models.library import LoanMode
+def test_action_scenarios_have_no_loan_mode() -> None:
+    """[agent/librarian] 대출 요청에 [대출·반납]을 안내함: 운영 방식 시나리오와 값이 없다"""
+    ids = {s.id for s in SCENARIOS}
+    assert {"loan-how", "loan-member-number"} <= ids and "loan-external" not in ids
+    assert not [s.id for s in SCENARIOS if hasattr(s, "loan_mode")]
+    import evals.librarian.runner as runner
 
-    modes = {s.id: s.loan_mode for s in SCENARIOS}
-    assert modes["loan-external"] is LoanMode.EXTERNAL
-    assert {i for i, m in modes.items() if m is not LoanMode.INTERNAL} == {"loan-external"}
-
-
-async def test_setup_loan_mode(session, library_a) -> None:
-    """[agent/librarian] 대출 요청에 화면 기능을 안내함: 평가 준비가 기관의 운영 방식을 바꾼다"""
-    from app.library.models.library import LoanMode
-    from app.library.services.guide import get_guide
-    from evals.librarian.runner import setup_loan_mode
-
-    await setup_loan_mode(session, library_a.id, LoanMode.EXTERNAL)
-    assert (await get_guide(session, library_a.id)).loan_mode is LoanMode.EXTERNAL
-    await setup_loan_mode(session, library_a.id, LoanMode.INTERNAL)
-    assert (await get_guide(session, library_a.id)).loan_mode is LoanMode.INTERNAL
+    assert not hasattr(runner, "setup_loan_mode")
 
 
 def test_invented_title() -> None:
@@ -200,16 +186,25 @@ def _spec_scenarios(roots: list[Path]) -> tuple[set[str], set[str]]:
     """(모든 스펙 시나리오, 평가로 확인하는 시나리오).
 
     평가로 확인하는 시나리오: 요구사항 본문에 '평가로 확인'이나 시나리오에 '평가 시나리오'가 있다.
+    진행 중인 change delta가 `## REMOVED Requirements`로 지운 요구사항은 같은 capability의 본 스펙
+    시나리오를 기대에서 뺀다(archive 전에도 지운 평가 시나리오 때문에 걸리지 않게).
     """
     every: set[str] = set()
     by_eval_traces: set[str] = set()
+    removed: set[str] = set()
     for root in roots:
         for path in root.rglob("spec.md"):
             capability = str(path.parent.relative_to(root))
-            requirement, by_eval = None, False
+            requirement, by_eval, section = None, False, ""
             lines = path.read_text(encoding="utf-8").splitlines()
             for i, line in enumerate(lines):
-                if line.startswith("### Requirement: "):
+                if line.startswith("## "):
+                    section = line
+                elif line.startswith("### Requirement: ") and section == "## REMOVED Requirements":
+                    name = line.removeprefix("### Requirement: ")
+                    removed.add(f"[{capability}] {name} / ")
+                    requirement = None
+                elif line.startswith("### Requirement: "):
                     requirement = line.removeprefix("### Requirement: ")
                     body = []
                     for following in lines[i + 1 :]:
@@ -217,14 +212,18 @@ def _spec_scenarios(roots: list[Path]) -> tuple[set[str], set[str]]:
                             break
                         body.append(following)
                     by_eval = "평가로 확인" in " ".join(body)
-                elif line.startswith("#### Scenario: "):
+                elif line.startswith("#### Scenario: ") and requirement is not None:
                     name = line.removeprefix("#### Scenario: ")
                     trace = f"[{capability}] {requirement} / {name}"
                     every.add(trace)
                     block = " ".join(lines[i + 1 : i + 3])
                     if by_eval or re.search(r"평가 시나리오", block):
                         by_eval_traces.add(trace)
-    return every, by_eval_traces
+
+    def kept(traces: set[str]) -> set[str]:
+        return {t for t in traces if not any(t.startswith(prefix) for prefix in removed)}
+
+    return kept(every), kept(by_eval_traces)
 
 
 def _missing_traces(traces: set[str], roots: list[Path]) -> set[str]:
@@ -263,13 +262,37 @@ def test_unknown_trace_fails(tmp_path: Path) -> None:
     assert _missing_traces({"[agent/x] 요구 / 없음"}, roots) == {"[agent/x] 요구 / 없음"}
 
 
+def test_removed_requirement_leaves_expectations(tmp_path: Path) -> None:
+    """진행 중인 change가 REMOVED로 지운 요구사항의 본 스펙 시나리오는 기대와 추적에서 빠진다."""
+    spec = tmp_path / "specs" / "agent" / "x" / "spec.md"
+    spec.parent.mkdir(parents=True)
+    spec.write_text(
+        "### Requirement: 지울 요구\n평가로 확인한다.\n\n#### Scenario: 옛 시나리오\n"
+        "- **WHEN** a\n- **THEN** b\n\n"
+        "### Requirement: 남는 요구\n평가로 확인한다.\n\n#### Scenario: 남는 시나리오\n"
+        "- **WHEN** a\n- **THEN** b\n",
+        encoding="utf-8",
+    )
+    delta = tmp_path / "changes" / "c" / "specs" / "agent" / "x" / "spec.md"
+    delta.parent.mkdir(parents=True)
+    delta.write_text(
+        "## REMOVED Requirements\n\n### Requirement: 지울 요구\n**Reason**: r\n**Migration**: m\n",
+        encoding="utf-8",
+    )
+    every, expected = _spec_scenarios(_spec_roots(tmp_path))
+    assert every == expected == {"[agent/x] 남는 요구 / 남는 시나리오"}
+    delta.unlink()
+    every, _ = _spec_scenarios(_spec_roots(tmp_path))
+    assert "[agent/x] 지울 요구 / 옛 시나리오" in every
+
+
 def test_scenario_ids_unique() -> None:
     ids = [s.id for s in SCENARIOS]
     assert len(ids) == len(set(ids))
     # 실행 비용을 가늠하는 상한. 안내 시나리오 11개를 더해 23개(add-library-guide), 관련 책
     # 시나리오 4개를 더해 27개(add-related-books), 주제 시나리오 5개를 더해 32개다
-    # (add-topic-search-tool), 큐레이션 2개로 34개(add-approval-flow), 화면 기능 4개로 38개다
-    # (add-librarian-actions)
+    # (add-topic-search-tool), 큐레이션 2개로 34개(add-approval-flow), 화면 기능 4개로 38개
+    # (add-librarian-actions), 외부 대출 시나리오를 빼 37개다(remove-loan-mode)
     assert 10 <= len(SCENARIOS) <= 40
 
 
@@ -397,7 +420,7 @@ async def test_curation_setup(session, library_a) -> None:
     from evals.librarian.scenarios import CurationSetup
     from tests.helpers import add_held_book
 
-    catalog = SampleCatalog(library_id=library_a.id, loan_mode="internal")
+    catalog = SampleCatalog(library_id=library_a.id)
     for n in range(4):
         book = await add_held_book(session, library_a.id, title=f"평가 책 {n}")
         catalog.states[book["id"]] = BookState.AVAILABLE

@@ -19,7 +19,7 @@ from sqlalchemy.orm import selectinload
 from app.central.embedding import Embedder
 from app.features.children.models import Audience, LibraryBookAudience
 from app.library.models.catalog import Holding, LibraryBook
-from app.library.models.library import Library, LoanMode
+from app.library.models.library import Library
 from app.library.recommendation.search import RECOMMENDABLE_STATUSES
 from app.seed.experiment import LIBRARY_NAME, load_collection, load_sources, seed_experiment
 from evals.collection.fetch import DATA_FILE as COLLECTION_FILE
@@ -57,9 +57,7 @@ def _text(book: LibraryBook) -> str:
 
 async def read_catalog(session: AsyncSession, library_id: int) -> ExperimentCatalog:
     """그 기관의 책 키, 추천 가능, 어린이, 서명, 서지 글을 읽는다."""
-    library = await session.get(Library, library_id)
-    assert library is not None
-    catalog = ExperimentCatalog(library_id, LoanMode(library.loan_mode))
+    catalog = ExperimentCatalog(library_id)
     books = await session.scalars(
         select(LibraryBook)
         .where(LibraryBook.library_id == library_id)

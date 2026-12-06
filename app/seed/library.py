@@ -7,19 +7,18 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import hash_password
-from app.library.models.library import Library, LibraryType, LoanMode, StaffRole, StaffUser
+from app.library.models.library import Library, LibraryType, StaffRole, StaffUser
 
 
 @dataclass(frozen=True)
 class SeedLibrary:
     key: str  # 계정·등록번호 접두어
     name: str
-    loan_mode: LoanMode
     default_loan_days: int = 14
 
 
-SUNNY = SeedLibrary("sunny", "햇살 작은도서관", LoanMode.INTERNAL)
-FOREST = SeedLibrary("forest", "푸른숲 작은도서관", LoanMode.EXTERNAL)
+SUNNY = SeedLibrary("sunny", "햇살 작은도서관")
+FOREST = SeedLibrary("forest", "푸른숲 작은도서관")
 LIBRARIES = (SUNNY, FOREST)
 
 
@@ -31,7 +30,6 @@ async def seed_libraries(
         {
             "name": lib.name,
             "type": LibraryType.SMALL_LIBRARY,
-            "loan_mode": lib.loan_mode,
             "default_loan_days": lib.default_loan_days,
         }
         for lib in LIBRARIES

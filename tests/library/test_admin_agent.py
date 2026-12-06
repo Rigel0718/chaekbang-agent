@@ -13,7 +13,7 @@ from app.core import clock
 from app.features.children.analytics import AUDIENCE_AXIS, admin_extension
 from app.features.children.tools import SEARCH_CHILDREN_BOOKS
 from app.library import curation_tools, purchase_tools
-from app.library.admin_agent import ANSWER_TOOL, AdminAnswer, AdminExtension, build_admin_profiles
+from app.library.admin_agent import ANSWER_TOOL, AdminAnswer, AdminExtension, build_admin_profile
 from app.library.analytics_tools import (
     GET_COLLECTION_STATUS,
     GET_LOAN_STATS,
@@ -21,7 +21,6 @@ from app.library.analytics_tools import (
     LIST_UNBORROWED_BOOKS,
     analytics_tools,
 )
-from app.library.models.library import LoanMode
 from app.library.schemas.admin_results import DraftKind
 from app.library.schemas.analytics import CollectionStatus, HoldingList, LoanStats, UnborrowedBooks
 from tests.library.analytics_helpers import TODAY, book, loan, member
@@ -57,7 +56,6 @@ ALLOWED_RESULT_FIELDS = {
         "items[].call_number",
         "items[].status",
         "items[].updated_at",
-        "items[].last_synced_at",
     },
     GET_LOAN_STATS: {
         "period.start",
@@ -241,11 +239,10 @@ async def test_tool_handler_runs_service(
 # 운영 에이전트 프로필
 
 
-def test_profile_tools_by_loan_mode() -> None:
-    """[agent/admin] 운영 방식별 tool / 자체 대출 기관"""
-    profiles = build_admin_profiles([admin_extension()])
-    internal = {t.name for t in profiles[LoanMode.INTERNAL].tools}
-    assert internal == ANALYSIS_TOOLS | {
+def test_profile_tools() -> None:
+    """[agent/admin] 운영 에이전트 tool / 받는 tool"""
+    profile = build_admin_profile([admin_extension()])
+    assert {t.name for t in profile.tools} == ANALYSIS_TOOLS | {
         "search_collection",
         "search_children_books",
         "draft_curation",
@@ -253,37 +250,23 @@ def test_profile_tools_by_loan_mode() -> None:
         "list_purchase_candidates",
         "draft_purchase_request",
     }
-    assert profiles[LoanMode.INTERNAL].answer_tool is ANSWER_TOOL
-
-
-def test_profile_external_has_no_loan_tools() -> None:
-    """[agent/admin] 운영 방식별 tool / 외부 대출 기관"""
-    external = {t.name for t in build_admin_profiles([admin_extension()])[LoanMode.EXTERNAL].tools}
-    assert external == {
-        GET_COLLECTION_STATUS,
-        LIST_HOLDINGS_BY_STATUS,
-        "search_collection",
-        "search_children_books",
-        "draft_curation",
-        "list_purchase_candidates",
-        "draft_purchase_request",
-    }
+    assert profile.answer_tool is ANSWER_TOOL
 
 
 def test_profile_has_no_approval_tools() -> None:
-    """[agent/admin] 운영 방식별 tool / 승인 tool 없음"""
-    for profile in build_admin_profiles([admin_extension()]).values():
-        names = {t.name for t in profile.tools}
-        words = ("approve", "reject", "publish", "confirm")
-        assert not {n for n in names if any(w in n for w in words)}
-        reads = {
-            "search_collection",
-            "search_children_books",
-            "list_overdue_loans",
-            "list_purchase_candidates",
-        }
-        writes = names - ANALYSIS_TOOLS - reads
-        assert writes <= {"draft_curation", "draft_purchase_request"}
+    """[agent/admin] 운영 에이전트 tool / 승인 tool 없음"""
+    profile = build_admin_profile([admin_extension()])
+    names = {t.name for t in profile.tools}
+    words = ("approve", "reject", "publish", "confirm")
+    assert not {n for n in names if any(w in n for w in words)}
+    reads = {
+        "search_collection",
+        "search_children_books",
+        "list_overdue_loans",
+        "list_purchase_candidates",
+    }
+    writes = names - ANALYSIS_TOOLS - reads
+    assert writes <= {"draft_curation", "draft_purchase_request"}
 
 
 def test_answer_length_limit() -> None:
@@ -297,15 +280,14 @@ def test_answer_length_limit() -> None:
 
 def test_prompt_without_children_feature() -> None:
     """[features/children] 운영 에이전트 어린이 문구 / 기능 없는 프롬프트"""
-    plain = build_admin_profiles()
-    with_children = build_admin_profiles([admin_extension()])
-    for mode in LoanMode:
-        assert "audience" not in plain[mode].system_prompt
-        assert "audience=children" in with_children[mode].system_prompt
-        assert "search_children_books" not in plain[mode].system_prompt
-        assert "search_children_books" not in {t.name for t in plain[mode].tools}
-        for tool in plain[mode].tools:
-            assert "audience" not in str(tool.spec.parameters)
+    plain = build_admin_profile()
+    with_children = build_admin_profile([admin_extension()])
+    assert "audience" not in plain.system_prompt
+    assert "audience=children" in with_children.system_prompt
+    assert "search_children_books" not in plain.system_prompt
+    assert "search_children_books" not in {t.name for t in plain.tools}
+    for tool in plain.tools:
+        assert "audience" not in str(tool.spec.parameters)
 
 
 class _NoInput(ToolInput):
@@ -320,40 +302,36 @@ FEATURE_TOOL = Tool("feature_probe", "기능 tool 확인용", _NoInput, _noop, "
 
 
 def test_profile_includes_feature_tools() -> None:
-    """[agent/admin] 운영 방식별 tool / 기능이 등록한 tool"""
-    with_feature = build_admin_profiles([AdminExtension(tools=(FEATURE_TOOL,))])
-    plain = build_admin_profiles()
-    for mode in LoanMode:
-        assert FEATURE_TOOL in with_feature[mode].tools
-        assert "feature_probe" not in {t.name for t in plain[mode].tools}
+    """[agent/admin] 운영 에이전트 tool / 기능이 등록한 tool"""
+    with_feature = build_admin_profile([AdminExtension(tools=(FEATURE_TOOL,))])
+    assert FEATURE_TOOL in with_feature.tools
+    assert "feature_probe" not in {t.name for t in build_admin_profile().tools}
 
 
 def test_prompt_asks_for_haeyo_style() -> None:
     """[agent/admin] 운영 에이전트 답 말투 / 프롬프트의 말투 규칙"""
-    for profile in build_admin_profiles().values():
-        prompt = profile.system_prompt
-        assert "답은 해요체로 쓴다" in prompt
-        assert '"장서"는 "책", "안내문 틀"·"틀"은 "연체 안내 양식"' in prompt
-        assert "[승인 목록]" in prompt
-        assert "[도서관 안내]" in prompt
+    profile = build_admin_profile()
+    prompt = profile.system_prompt
+    assert "답은 해요체로 쓴다" in prompt
+    assert '"장서"는 "책", "안내문 틀"·"틀"은 "연체 안내 양식"' in prompt
+    assert "[승인 목록]" in prompt
+    assert "[도서관 안내]" in prompt
 
 
 def test_profile_version() -> None:
     """[agent/admin] 운영 에이전트 답 말투 / 프로필 버전"""
-    assert {p.version for p in build_admin_profiles().values()} == {"v7"}
+    assert build_admin_profile().version == "v7"
 
 
 def test_prompt_points_to_guide_tab_for_notice() -> None:
     """[agent/admin] 운영 에이전트 답 말투 / 프롬프트의 연체 안내 양식 안내"""
-    profiles = build_admin_profiles([admin_extension()])
-    internal = profiles[LoanMode.INTERNAL].system_prompt
-    notice = internal[internal.index("연체 안내\n") :]
+    prompt = build_admin_profile([admin_extension()]).system_prompt
+    notice = prompt[prompt.index("연체 안내\n") :]
     assert "[도서관 안내] 탭" in notice
     assert "tool을 부르지 않" in notice
-    for profile in profiles.values():
-        assert "draft_overdue_notice" not in profile.system_prompt
-        assert "연체 안내 양식을 승인" not in profile.system_prompt
-        assert "연체 안내 양식, 구매 요청서를" not in profile.system_prompt
+    assert "draft_overdue_notice" not in prompt
+    assert "연체 안내 양식을 승인" not in prompt
+    assert "연체 안내 양식, 구매 요청서를" not in prompt
 
 
 def test_draft_kinds() -> None:
@@ -363,21 +341,21 @@ def test_draft_kinds() -> None:
 
 def test_prompt_table_answer_rule() -> None:
     """[agent/admin] 결과 표가 있는 답 / 프롬프트의 표 규칙"""
-    for profile in build_admin_profiles().values():
-        prompt = profile.system_prompt
-        assert "질문이 묻는 값(합계, 가장 높거나 낮은 줄과 그" in prompt
-        assert "그 밖의 줄은 숫자를 줄마다 되풀이하지 않고 표를 보라고" in prompt
-        assert '사본 수(copies)는 "권", 서명 수(titles)는 "종"이다' in prompt
-        assert '"부"를 단위로 쓰지 않는다' in prompt
+    profile = build_admin_profile()
+    prompt = profile.system_prompt
+    assert "질문이 묻는 값(합계, 가장 높거나 낮은 줄과 그" in prompt
+    assert "그 밖의 줄은 숫자를 줄마다 되풀이하지 않고 표를 보라고" in prompt
+    assert '사본 수(copies)는 "권", 서명 수(titles)는 "종"이다' in prompt
+    assert '"부"를 단위로 쓰지 않는다' in prompt
 
 
 def test_prompt_curation_rules() -> None:
     """[agent/admin] 초안 안내와 큐레이션의 프롬프트 규칙 / 프롬프트의 큐레이션 규칙"""
-    for profile in build_admin_profiles().values():
-        prompt = profile.system_prompt
-        assert "같은 시리즈의 책은 2권까지만 넣는다" in prompt
-        assert "소개(intro)는 꼭 쓴다. 큐레이션 주제를 한 문장으로 쓴다" in prompt
-        assert "승인 대기로 올렸다는 안내는 답에 한 번만 쓴다" in prompt
+    profile = build_admin_profile()
+    prompt = profile.system_prompt
+    assert "같은 시리즈의 책은 2권까지만 넣는다" in prompt
+    assert "소개(intro)는 꼭 쓴다. 큐레이션 주제를 한 문장으로 쓴다" in prompt
+    assert "승인 대기로 올렸다는 안내는 답에 한 번만 쓴다" in prompt
 
 
 def test_draft_notes_do_not_ask_to_say() -> None:
@@ -391,28 +369,22 @@ def test_draft_notes_do_not_ask_to_say() -> None:
 
 def test_admin_profiles_have_children_search_tool() -> None:
     """[features/children] 어린이 도서 검색 tool / 운영 에이전트에도 있음"""
-    for profile in build_admin_profiles([admin_extension()]).values():
-        assert SEARCH_CHILDREN_BOOKS in profile.tools
-        assert "find_related_children_books" not in {t.name for t in profile.tools}
+    profile = build_admin_profile([admin_extension()])
+    assert SEARCH_CHILDREN_BOOKS in profile.tools
+    assert "find_related_children_books" not in {t.name for t in profile.tools}
 
 
 def test_children_curation_prompt_note() -> None:
     """[features/children] 운영 에이전트 어린이 문구 / 어린이 큐레이션 문구"""
-    for profile in build_admin_profiles([admin_extension()]).values():
-        assert (
-            "draft_curation에는 search_children_books 결과에 나온 책만 넣는다"
-            in profile.system_prompt
-        )
-
-
-def test_external_prompt_has_no_overdue_notice_rules() -> None:
-    """[agent/admin] 운영 방식별 tool / 외부 대출 기관 (연체 안내 규칙은 자체 대출 기관 문구에만)"""
-    profiles = build_admin_profiles([admin_extension()])
-    external = profiles[LoanMode.EXTERNAL].system_prompt
-    internal = profiles[LoanMode.INTERNAL].system_prompt
-    for word in ("list_overdue_loans", "[도서관 안내] 탭의 연체 안내 양식"):
-        assert word not in external, word
-        assert word in internal, word
+    profile = build_admin_profile([admin_extension()])
     assert (
-        "unsupported=no_data로 답하고, [승인 목록]·승인·[오늘의 연체]를 안내하지 않는다" in external
+        "draft_curation에는 search_children_books 결과에 나온 책만 넣는다" in profile.system_prompt
     )
+
+
+def test_prompt_has_no_external_loan_sentences() -> None:
+    """[agent/admin] 운영 에이전트 tool / 외부 대출 문장 없음"""
+    prompt = build_admin_profile([admin_extension()]).system_prompt
+    for word in ("기존 대출 프로그램", "imported_status", "가져온 파일 기준"):
+        assert word not in prompt, word
+    assert "list_overdue_loans" in prompt

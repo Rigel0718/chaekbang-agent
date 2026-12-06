@@ -1,15 +1,11 @@
 // [오늘] 탭: 할 일 줄 셋과 오늘 운영. 탭에 들어올 때마다 서버에서 다시 읽는다.
 // 회원 값이 든 응답(희망도서, 대출 목록)에서는 수와 신청 날짜만 읽는다(테스트가 본다).
-// 오늘의 연체 목록은 승인한 양식이 있는지(409인지)만 본다.
-// 운영 방식은 main.js가 한 번 읽어 넘긴다. 이 파일은 기관 정보의 운영 방식 필드를 읽지 않는다.
 import { api, GENERIC_ERROR } from "../shared/api.js";
 import { button, el } from "../shared/dom.js";
 import { alertBox, skeletonItems } from "./ui.js";
 
 const KIND_NAMES = { curations: "큐레이션", purchases: "구매 요청서" };
-const IMPORT_STATUS = { preview: "미리 보기", applied: "적용함" };
 const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
-const DAY_MS = 24 * 60 * 60 * 1000;
 const NO_HOURS = "운영 시간을 등록하지 않았어요.";
 const CLOSED_TODAY = "오늘은 휴관이에요.";
 
@@ -27,17 +23,11 @@ function dayHead(date) {
   return `${date.getMonth() + 1}월 ${date.getDate()}일 ${WEEKDAYS[date.getDay()]}요일`;
 }
 
-// 오늘부터 며칠 전인지(브라우저 날짜로 센다)
-function daysAgo(value) {
-  const start = (date) => new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
-  return Math.max(0, Math.round((start(new Date()) - start(localDate(value))) / DAY_MS));
-}
-
 function clock(value) {
   return value.slice(0, 5);
 }
 
-// ui: { date, list, hours, edit, chat, mode(), enabledKinds(), onPendingCount(n), onUnauthorized() }
+// ui: { date, list, hours, edit, chat, enabledKinds(), onPendingCount(n), onUnauthorized() }
 export function createToday(ui) {
   let view = 0; // 들어올 때마다 늘어난다. 늦게 온 응답을 버린다.
 
@@ -45,16 +35,15 @@ export function createToday(ui) {
     location.hash = tab;
   }
 
-  // 할 일 줄 하나. count가 0이면 흐린 빈 문구, null이면 숫자가 아닌 줄(채운 버튼 후보가 아님)
-  function todoRow({ count, number, title, sub, empty, tab, label }) {
+  // 할 일 줄 하나. count가 0이면 흐린 빈 문구
+  function todoRow({ count, title, sub, empty, tab, label }) {
     const done = count === 0;
     const action = button(label, () => go(tab));
     const what = el("div", { className: "todo-what", children: [el("p", { className: "todo-title", text: done ? empty : title })] });
     if (sub && !done) what.append(el("p", { className: "todo-sub", text: sub }));
-    const shown = number !== undefined ? number : String(count);
     const item = el("li", {
       className: done ? "todo-row is-done" : "todo-row",
-      children: [el("span", { className: number !== undefined ? "todo-n todo-n-text" : "todo-n", text: shown }), what, action],
+      children: [el("span", { className: "todo-n", text: String(count) }), what, action],
     });
     return { count, item, action };
   }
@@ -93,31 +82,6 @@ export function createToday(ui) {
   async function overdueRow() {
     const loans = await api.overdueLoanCount();
     return todoRow({ count: loans.total, title: "오늘 연체", empty: "연체 중인 대출이 없어요.", tab: "overdue", label: "오늘의 연체" });
-  }
-
-  async function importsRow() {
-    const imports = await api.importList(1);
-    const record = imports.items[0];
-    if (!record) {
-      return todoRow({ count: null, number: "", title: "아직 가져온 파일이 없어요.", tab: "collection", label: "도서 목록" });
-    }
-    const at = record.applied_at || record.created_at;
-    const days = daysAgo(at);
-    return todoRow({
-      count: null,
-      number: days === 0 ? "오늘" : `${days}일 전`,
-      title: `마지막 가져오기 ${monthDay(at)}`,
-      sub: `${record.filename} · ${IMPORT_STATUS[record.status] || record.status}`,
-      tab: "collection",
-      label: "도서 목록",
-    });
-  }
-
-  function thirdRow() {
-    const mode = ui.mode();
-    if (mode === "internal") return overdueRow();
-    if (mode === "external") return importsRow();
-    return null; // 기관 정보를 읽지 못했다
   }
 
   // 수가 1 이상인 첫 줄의 버튼만 채운 버튼이다
@@ -162,7 +126,7 @@ export function createToday(ui) {
     ui.date.textContent = dayHead(new Date());
     ui.list.replaceChildren(...skeletonItems());
     ui.hours.replaceChildren(el("span", { className: "skeleton-line" }), el("span", { className: "skeleton-line" }));
-    const jobs = [approvalsRow(), requestsRow(), thirdRow()].filter(Boolean);
+    const jobs = [approvalsRow(), requestsRow(), overdueRow()];
     const [results, guide] = await Promise.all([Promise.allSettled(jobs), Promise.allSettled([api.guide()])]);
     if (mine !== view) return;
     const failures = [...results, ...guide].filter((result) => result.status === "rejected");

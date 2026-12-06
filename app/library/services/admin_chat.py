@@ -49,14 +49,14 @@ async def prepare_admin_turn(
     """응답을 시작하기 전의 확인. 실패하면 LLM은 호출되지 않고 세션과 메시지도 만들지 않는다."""
     await purge_expired(session, library_id)
     await check_daily_limit(session, library_id, profile_name, KIND)
-    chat, loan_mode = await open_session(session, library_id, session_id, KIND)
+    chat = await open_session(session, library_id, session_id, KIND)
     history = await load_history(session, library_id, chat.id)
     masked = await mask_personal(session, library_id, text)
     session.add(
         ChatMessage(library_id=library_id, session_id=chat.id, role=ChatRole.USER, content=masked)
     )
     await session.commit()
-    return PreparedTurn(library_id, chat.id, loan_mode, masked, history)
+    return PreparedTurn(library_id, chat.id, masked, history)
 
 
 async def _finish(

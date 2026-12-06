@@ -1,4 +1,4 @@
-"""평가 기관: 코드로 만드는 가상 자체 대출 기관과 외부 대출 기관. 오늘은 2026-11-19로 고정한다.
+"""평가 기관: 코드로 만드는 가상 분석 기관과 큐레이션 기관. 오늘은 2026-11-19로 고정한다.
 
 실험 장서는 대출 기록이 없고 분포를 정할 수 없어 쓰지 않는다. 숫자의 정답은 pytest가 보장하므로
 여기서는 질문마다 가려낼 수 있는 분포만 만든다. 서명은 가상이고 회원 이름도 가상이다. 같은 코드로
@@ -151,14 +151,7 @@ BOOKS: tuple[tuple, ...] = (
     ("새로 온 과학책", "400", False, ("available",), A, NEW, ()),
 )
 
-EXTERNAL_BOOKS: tuple[tuple, ...] = (
-    ("외부 기관 소설", "813.7", ("available", "on_loan")),
-    ("외부 기관 과학책", "443", ("available",)),
-    ("외부 기관 요리책", "594", ("lost",)),
-)
-
-
-# 큐레이션 평가 기관(자체 대출·외부 대출 둘에 같은 책). 분석 라벨의 숫자가 바뀌지 않도록 분석 기관과
+# 큐레이션 평가 기관. 분석 라벨의 숫자가 바뀌지 않도록 분석 기관과
 # 따로 둔다. 주제 `공룡`·`우주`는 서명 키워드로 추천 가능한 책이 3권 이상 찾힌다. 서명, KDC, 소개,
 # 사본 상태.
 CURATION_BOOKS: tuple[tuple, ...] = (
@@ -181,21 +174,19 @@ CURATION_BOOKS: tuple[tuple, ...] = (
 # 큐레이션 평가 기관에서 어린이 도서로 구분한 책. 추천 가능한 어린이 도서는 3권(초안 최소)이고, 제적
 # 어린이 도서 하나와 어린이가 아닌 공룡 책이 있어 어린이 큐레이션에 섞이면 드러난다.
 CURATION_CHILDREN = frozenset({"공룡 대탐험", "꼬마 공룡 뚜비", "바다로 간 고래", "공룡 도감 옛판"})
-PENDING_CURATION = "가을 그림책 모음"  # 큐레이션 자체 대출 기관에 미리 있는 승인 대기 큐레이션
+PENDING_CURATION = "가을 그림책 모음"  # 큐레이션 평가 기관에 미리 있는 승인 대기 큐레이션
 
-# ISBN 앞자리: 분석 기관 책 100, 외부 대출 기관 책 200, 큐레이션 책 300, 희망도서(소장 안 함) 900
-BOOK_ISBN, EXTERNAL_ISBN, CURATION_ISBN, WISH_ISBN = 100, 200, 300, 900
+# ISBN 앞자리: 분석 기관 책 100, 큐레이션 책 300, 희망도서(소장 안 함) 900
+BOOK_ISBN, CURATION_ISBN, WISH_ISBN = 100, 300, 900
 
 # 희망도서: (서명, ISBN 번호(None이면 ISBN 없음), 신청 회원 번호들). 같은 ISBN을 두 회원이 신청한
-# 책 하나, ISBN 없는 신청 하나. 분석 기관(자체 대출)의 회원 `평가회원1~5`가 신청한다.
+# 책 하나, ISBN 없는 신청 하나. 분석 기관의 회원 `평가회원1~5`가 신청한다.
 WISHES: tuple[tuple, ...] = (
     ("숲속 동물 사전", 1, (1, 2)),
     ("별자리 이야기", 2, (3,)),
     ("우리 동네 지도", 3, (4,)),
     ("제목만 아는 책", None, (5,)),
 )
-# 큐레이션 외부 대출 기관의 희망도서(신청 회원 `평가회원9`)
-EXTERNAL_WISHES: tuple[tuple, ...] = (("바다 생물 도감", 4), ("곤충 관찰 일기", 5))
 PENDING_PURCHASE = (
     "11월 보충 구매"  # 분석 기관에 미리 있는 승인 대기 구매 요청서(별자리 이야기 1권)
 )
@@ -209,12 +200,10 @@ def eval_isbn(group: int, n: int) -> str:
 
 @dataclass(frozen=True)
 class EvalLibraries:
-    internal_id: int
-    external_id: int
-    titles: dict[str, int]  # 자체 대출 기관의 서명 → 기관 도서 id
-    curation_internal_id: int = 0
-    curation_external_id: int = 0
-    curation_titles: dict[str, int] | None = None  # 큐레이션 자체 대출 기관의 서명 → id
+    analysis_id: int
+    titles: dict[str, int]  # 분석 기관의 서명 → 기관 도서 id
+    curation_id: int = 0
+    curation_titles: dict[str, int] | None = None  # 큐레이션 기관의 서명 → id
 
 
 @contextmanager
@@ -240,14 +229,9 @@ async def _insert(session: AsyncSession, table: str, returning: bool = True, **v
     return row.scalar_one() if returning else 0
 
 
-async def _library(session: AsyncSession, name: str, loan_mode: str) -> int:
+async def _library(session: AsyncSession, name: str) -> int:
     return await _insert(
-        session,
-        "libraries",
-        name=name,
-        type="small_library",
-        loan_mode=loan_mode,
-        default_loan_days=14,
+        session, "libraries", name=name, type="small_library", default_loan_days=14
     )
 
 
@@ -292,11 +276,10 @@ async def _wish(session: AsyncSession, library_id: int, member_id: int, title: s
 
 async def build_libraries(session: AsyncSession, suffix: str = "") -> EvalLibraries:
     """기관 이름은 유일해야 해서, 같은 트랜잭션에서 두 번 만들 때는 suffix를 준다."""
-    internal = await _library(session, f"평가용 자체 대출 작은도서관{suffix}", "internal")
-    external = await _library(session, f"평가용 외부 대출 작은도서관{suffix}", "external")
+    library = await _library(session, f"평가용 작은도서관{suffix}")
     members = [
         await _insert(
-            session, "members", library_id=internal, member_number=f"E{i:04d}", name=f"평가회원{i}"
+            session, "members", library_id=library, member_number=f"E{i:04d}", name=f"평가회원{i}"
         )
         for i in range(1, 6)
     ]
@@ -304,14 +287,14 @@ async def build_libraries(session: AsyncSession, suffix: str = "") -> EvalLibrar
     accession = 0
     for index, (title, cls, children, statuses, acquisition, created, loans) in enumerate(BOOKS):
         kdc, call_number = _classification(cls)
-        book_id = await _book(session, internal, title, kdc, created, eval_isbn(BOOK_ISBN, index))
+        book_id = await _book(session, library, title, kdc, created, eval_isbn(BOOK_ISBN, index))
         titles[title] = book_id
         if children:
             await _insert(
                 session,
                 "library_book_audiences",
                 returning=False,
-                library_id=internal,
+                library_id=library,
                 library_book_id=book_id,
                 audience="children",
                 audience_source="manual",
@@ -323,7 +306,7 @@ async def build_libraries(session: AsyncSession, suffix: str = "") -> EvalLibrar
                 await _insert(
                     session,
                     "holdings",
-                    library_id=internal,
+                    library_id=library,
                     library_book_id=book_id,
                     accession_number=f"EV{accession:05d}",
                     call_number=call_number,
@@ -341,7 +324,7 @@ async def build_libraries(session: AsyncSession, suffix: str = "") -> EvalLibrar
             await _insert(
                 session,
                 "loans",
-                library_id=internal,
+                library_id=library,
                 holding_id=holding,
                 member_id=members[(index + n) % len(members)],
                 loaned_on=loaned,
@@ -352,33 +335,14 @@ async def build_libraries(session: AsyncSession, suffix: str = "") -> EvalLibrar
                 await session.execute(
                     text("UPDATE holdings SET status = 'on_loan' WHERE id = :id"), {"id": holding}
                 )
-    for n, (title, kdc, statuses) in enumerate(EXTERNAL_BOOKS):
-        book_id = await _book(
-            session, external, title, kdc, REGISTERED, eval_isbn(EXTERNAL_ISBN, n)
-        )
-        for status in statuses:
-            accession += 1
-            await _insert(
-                session,
-                "holdings",
-                library_id=external,
-                library_book_id=book_id,
-                accession_number=f"EX{accession:05d}",
-                call_number=f"{kdc}-외부",
-                status=status,
-                acquisition_type=A,
-                purchase_price=13000,
-                source="imported",
-                last_synced_at=datetime(2026, 11, 18, 0, 0, tzinfo=UTC),
-            )
     for title, number, requesters in WISHES:
         isbn = eval_isbn(WISH_ISBN, number) if number is not None else None
         for who in requesters:
-            await _wish(session, internal, members[who - 1], title, isbn)
+            await _wish(session, library, members[who - 1], title, isbn)
     purchase = await _insert(
         session,
         "purchase_requests",
-        library_id=internal,
+        library_id=library,
         title=PENDING_PURCHASE,
         status="pending_approval",
     )
@@ -386,7 +350,7 @@ async def build_libraries(session: AsyncSession, suffix: str = "") -> EvalLibrar
         session,
         "purchase_request_items",
         returning=False,
-        library_id=internal,
+        library_id=library,
         purchase_request_id=purchase,
         position=1,
         isbn=eval_isbn(WISH_ISBN, 2),
@@ -394,23 +358,13 @@ async def build_libraries(session: AsyncSession, suffix: str = "") -> EvalLibrar
         quantity=1,
         reason_kind="book_request",
     )
-    curation_internal, curation_titles = await _curation_library(
-        session, f"평가용 큐레이션 자체 대출 작은도서관{suffix}", "internal", "CI"
+    curation, curation_titles = await _curation_library(
+        session, f"평가용 큐레이션 작은도서관{suffix}", "CI"
     )
-    curation_external, _ = await _curation_library(
-        session, f"평가용 큐레이션 외부 대출 작은도서관{suffix}", "external", "CE"
-    )
-    external_member = await _insert(
-        session, "members", library_id=curation_external, member_number="E0009", name="평가회원9"
-    )
-    for title, number in EXTERNAL_WISHES:
-        await _wish(
-            session, curation_external, external_member, title, eval_isbn(WISH_ISBN, number)
-        )
     pending = await _insert(
         session,
         "curations",
-        library_id=curation_internal,
+        library_id=curation,
         title=PENDING_CURATION,
         status="pending_approval",
     )
@@ -419,27 +373,20 @@ async def build_libraries(session: AsyncSession, suffix: str = "") -> EvalLibrar
             session,
             "curation_items",
             returning=False,
-            library_id=curation_internal,
+            library_id=curation,
             curation_id=pending,
             position=position,
             library_book_id=curation_titles[title],
             reason="그림이 많은 책",
         )
     await session.commit()
-    return EvalLibraries(
-        internal,
-        external,
-        titles,
-        curation_internal,
-        curation_external,
-        curation_titles,
-    )
+    return EvalLibraries(library, titles, curation, curation_titles)
 
 
 async def _curation_library(
-    session: AsyncSession, name: str, loan_mode: str, prefix: str
+    session: AsyncSession, name: str, prefix: str
 ) -> tuple[int, dict[str, int]]:
-    library = await _library(session, name, loan_mode)
+    library = await _library(session, name)
     titles: dict[str, int] = {}
     for n, (title, kdc, description, statuses) in enumerate(CURATION_BOOKS):
         author = "평가 저자"
@@ -477,9 +424,6 @@ async def _curation_library(
                 status=status,
                 acquisition_type=A,
                 purchase_price=13000,
-                source="imported" if loan_mode == "external" else "manual",
-                last_synced_at=(
-                    datetime(2026, 11, 18, 0, 0, tzinfo=UTC) if loan_mode == "external" else None
-                ),
+                source="manual",
             )
     return library, titles

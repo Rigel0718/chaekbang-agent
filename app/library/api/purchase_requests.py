@@ -71,7 +71,7 @@ async def list_requests(staff: AdminStaff, session: Session, status: ApprovalSta
 
 @router.get("/candidates", response_model=PurchaseCandidates)
 async def candidates(staff: AdminStaff, session: Session, period: PeriodPreset | None = None):
-    """희망도서(ISBN별)·인기·분야 숫자. 가격과 회원 값은 없다. `period`는 자체 대출 기관만 쓴다."""
+    """희망도서(ISBN별)·인기·분야 숫자. 가격과 회원 값은 없다. `period` 기본은 최근 90일이다."""
     return await purchase_candidates.purchase_candidates(session, staff.library_id, period)
 
 

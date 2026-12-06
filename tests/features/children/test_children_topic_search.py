@@ -10,8 +10,7 @@ from app.central.official_embeddings import run_official_embedding
 from app.features.children.analytics import admin_extension
 from app.features.children.service import children_book_ids
 from app.features.children.tools import children_extension
-from app.library.admin_agent import build_admin_profiles
-from app.library.models.library import LoanMode
+from app.library.admin_agent import build_admin_profile
 from app.library.recommendation.embeddings import run_library_embedding
 from app.library.recommendation.search import search_collection
 from app.library.services.topic import QUERY_ENCODER
@@ -46,7 +45,7 @@ async def _shelf(session: AsyncSession, library_id: int) -> tuple[dict, list[int
 
 async def _children_search(session, library_id: int, encoder) -> list[int]:
     llm = FakeLlm([search("공룡", name="search_children_books"), submit("없어요", suggest=True)])
-    profile = librarian(LoanMode.INTERNAL, children_extension())
+    profile = librarian(children_extension())
     await run_librarian(
         session, llm, library_id, "7살 공룡 책", prof=profile, tool_values={QUERY_ENCODER: encoder}
     )
@@ -90,12 +89,11 @@ async def test_admin_children_browse_without_encoder(
     other_b = await add_held_book(session, library_b.id, isbn=isbn, title="다른 기관 구분")
     await add_audience(session, library_b.id, other_b["id"])
 
-    for mode in LoanMode:
-        tools = build_admin_profiles([admin_extension()])[mode].tools
-        [tool] = [t for t in tools if t.name == "search_children_books"]
-        result = await tool.handler(
-            ToolContext(library_a.id, session, {QUERY_ENCODER: None}), SearchInput(keywords=[])
-        )
-        ids = {row["library_book_id"] for row in result["books"]}
-        assert ids == set(kids)
-        assert not ids & {withdrawn["id"], general["id"], other["id"]}
+    tools = build_admin_profile([admin_extension()]).tools
+    [tool] = [t for t in tools if t.name == "search_children_books"]
+    result = await tool.handler(
+        ToolContext(library_a.id, session, {QUERY_ENCODER: None}), SearchInput(keywords=[])
+    )
+    ids = {row["library_book_id"] for row in result["books"]}
+    assert ids == set(kids)
+    assert not ids & {withdrawn["id"], general["id"], other["id"]}

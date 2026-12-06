@@ -68,7 +68,7 @@ def _guide_scenario(**values) -> Scenario:
 
 
 def test_guide_expectation() -> None:
-    catalog = SampleCatalog(library_id=1, loan_mode="internal")
+    catalog = SampleCatalog(library_id=1)
     scenario = _guide_scenario(contains=(("18", "6시"), "오늘"))
     met = score(ScenarioResult(scenario, [_turn("오늘은 오후 6시까지예요")], BASIS), catalog)
     assert met.expectation_met and met.violations == {}

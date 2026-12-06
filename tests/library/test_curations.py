@@ -195,7 +195,7 @@ async def test_concurrent_approve_and_reject(engine, library_a: Tenant) -> None:
 async def _tenant_committed(session: AsyncSession) -> Tenant:
     from tests.conftest import _tenant
 
-    tenant = await _tenant(session, "동시 승인 도서관", "internal", "concurrent")
+    tenant = await _tenant(session, "동시 승인 도서관", "concurrent")
     await session.commit()
     return tenant
 

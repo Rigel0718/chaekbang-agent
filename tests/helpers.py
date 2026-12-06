@@ -90,7 +90,6 @@ async def add_library(session: AsyncSession, **overrides: Any) -> Any:
     values = {
         "name": "테스트 작은도서관",
         "type": "small_library",
-        "loan_mode": "internal",
         "default_loan_days": 14,
     }
     values.update(overrides)
@@ -251,7 +250,6 @@ async def add_held_book(
     *statuses: str,
     isbn: str | None = None,
     official: dict | None = None,
-    synced: list | None = None,
     **values,
 ):
     """기관 도서와 상태별 사본을 만든다. official을 주면 공식 서지를 만들어 연결한다."""
@@ -262,16 +260,8 @@ async def add_held_book(
         book_id = book["id"]
     values.setdefault("title", "테스트 도서")
     library_book = await add_library_book(session, library_id, isbn, book_id=book_id, **values)
-    for i, status in enumerate(statuses or ("available",)):
-        extra = {}
-        if synced is not None:
-            extra["last_synced_at"] = synced[i]
+    for status in statuses or ("available",):
         await add_holding(
-            session,
-            library_id,
-            library_book["id"],
-            f"AC{next(_numbers):05d}",
-            status=status,
-            **extra,
+            session, library_id, library_book["id"], f"AC{next(_numbers):05d}", status=status
         )
     return library_book

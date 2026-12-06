@@ -15,7 +15,6 @@ from sqlalchemy.pool import NullPool
 
 from app.core.errors import ConflictError
 from app.core.migrations import alembic_config
-from app.library.models.library import LoanMode
 from app.library.services.setup import create_library
 from scripts import create_library as script
 from tests.conftest import Tenant, make_client
@@ -32,7 +31,6 @@ KIOSK_PASSWORD = "kiosk-pass-5678"
 async def _create(session: AsyncSession, **overrides) -> object:
     values = {
         "name": "데모 작은도서관",
-        "loan_mode": LoanMode.EXTERNAL,
         "prefix": "demo",
         "admin_password": ADMIN_PASSWORD,
         "kiosk_password": KIOSK_PASSWORD,
@@ -52,8 +50,8 @@ async def _login(client: AsyncClient, login_id: str, password: str) -> dict:
     return response.json()
 
 
-async def test_create_external_library(session: AsyncSession, client: AsyncClient) -> None:
-    """[platform/library-setup] 기관 만들기 / 새 외부 대출 기관"""
+async def test_create_library(session: AsyncSession, client: AsyncClient) -> None:
+    """[platform/library-setup] 새 기관 만들기 / 새 기관"""
     created = await _create(session)
     assert (created.admin_login_id, created.kiosk_login_id) == ("demo-admin", "demo-kiosk")
     library = (
@@ -67,7 +65,7 @@ async def test_create_external_library(session: AsyncSession, client: AsyncClien
     )
     assert library["name"] == "데모 작은도서관"
     assert library["type"] == "small_library"
-    assert library["loan_mode"] == "external"
+    assert "loan_mode" not in library
     assert library["default_loan_days"] == 14
 
     for login_id, password, role in (
@@ -82,16 +80,21 @@ async def test_create_external_library(session: AsyncSession, client: AsyncClien
         assert me.json()["id"] == created.library_id
 
 
-async def test_create_internal_library_with_loan_days(session: AsyncSession) -> None:
-    """[platform/library-setup] 기관 만들기 / 대출 기간"""
-    created = await _create(session, loan_mode=LoanMode.INTERNAL, loan_days=21)
-    mode, days = (
-        await session.execute(
-            text("SELECT loan_mode, default_loan_days FROM libraries WHERE id = :id"),
-            {"id": created.library_id},
-        )
-    ).one()
-    assert (mode, days) == ("internal", 21)
+async def test_create_library_with_loan_days(session: AsyncSession) -> None:
+    """[platform/library-setup] 새 기관 만들기 / 대출 기간"""
+    created = await _create(session, loan_days=21)
+    days = await session.scalar(
+        text("SELECT default_loan_days FROM libraries WHERE id = :id"),
+        {"id": created.library_id},
+    )
+    assert days == 21
+
+
+def test_script_has_no_loan_mode_option() -> None:
+    """[platform/library-setup] 새 기관 만들기 / 운영 방식 옵션 없음"""
+    with pytest.raises(SystemExit) as exit_info:
+        script.parse_args(["--name", "a", "--loan-mode", "external", "--prefix", "a"])
+    assert exit_info.value.code != 0
 
 
 async def test_initial_guide(session: AsyncSession, client: AsyncClient) -> None:
@@ -214,8 +217,8 @@ async def _db_counts(url: str) -> tuple[int, ...]:
     return counts
 
 
-def _args(name: str, prefix: str, loan_mode: str = "external") -> argparse.Namespace:
-    return script.parse_args(["--name", name, "--loan-mode", loan_mode, "--prefix", prefix])
+def _args(name: str, prefix: str) -> argparse.Namespace:
+    return script.parse_args(["--name", name, "--prefix", prefix])
 
 
 def _prompt(*answers: str) -> script.Prompt:
@@ -308,7 +311,5 @@ async def test_script_before_migration(migrated_db: str, capsys: pytest.CaptureF
 def test_script_reads_password_only_from_prompt() -> None:
     """[platform/library-setup] 비밀번호는 실행할 때만 (인자로 받지 않는다)"""
     with pytest.raises(SystemExit) as exit_info:
-        script.parse_args(
-            ["--name", "a", "--loan-mode", "external", "--prefix", "a", "--password", "x"]
-        )
+        script.parse_args(["--name", "a", "--prefix", "a", "--password", "x"])
     assert exit_info.value.code == 1

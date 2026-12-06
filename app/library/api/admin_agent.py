@@ -1,6 +1,6 @@
 """운영 에이전트 대화 API. 관리자만 쓴다(키오스크 403). 로직은 services/admin_chat.py에 있다.
 
-프로필은 `app/main.py`가 `app.state.admin_profiles`에 운영 방식별로 둔다. LLM 클라이언트는 AI 사서와
+프로필은 `app/main.py`가 `app.state.admin_profile`에 하나 둔다. LLM 클라이언트는 AI 사서와
 같은 것을 쓴다. 분석 REST API는 아직 없다(화면은 `add-web-ui`).
 """
 
@@ -39,7 +39,7 @@ async def post_message(
     prepared = await admin_chat.prepare_admin_turn(
         session, staff.library_id, data.session_id, data.message, profile_name=PROFILE_NAME
     )
-    profile = request.app.state.admin_profiles[prepared.loan_mode]
+    profile = request.app.state.admin_profile
     return StreamingResponse(
         encode_events(admin_chat.stream_admin_turn(session, llm, profile, prepared, encoder)),
         media_type="text/event-stream",

@@ -8,8 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.agent.llm import LlmTurn, Stop, ToolCall, Usage
 from app.agent.profile import Profile
 from app.agent.runner import RunEvent, run
-from app.library.librarian import LibrarianExtension, build_librarian_profiles
-from app.library.models.library import LoanMode
+from app.library.librarian import LibrarianExtension, build_librarian_profile
 from tests.agent.fakes import FakeLlm
 from tests.helpers import add_book, add_holding, add_library_book, make_isbn
 
@@ -47,8 +46,8 @@ def submit(
     )
 
 
-def librarian(loan_mode: LoanMode = LoanMode.INTERNAL, *extensions: LibrarianExtension) -> Profile:
-    return build_librarian_profiles(extensions)[loan_mode]
+def librarian(*extensions: LibrarianExtension) -> Profile:
+    return build_librarian_profile(extensions)
 
 
 async def run_librarian(

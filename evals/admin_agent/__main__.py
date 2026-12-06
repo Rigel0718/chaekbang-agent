@@ -26,7 +26,7 @@ from app.agent.llm import LlmClient
 from app.core.config import get_settings
 from app.core.migrations import alembic_config
 from app.features.children.analytics import admin_extension
-from app.library.admin_agent import PROFILE_VERSION, build_admin_profiles
+from app.library.admin_agent import PROFILE_VERSION, build_admin_profile
 from evals.admin_agent.fixture import build_libraries, fixed_clock
 from evals.admin_agent.runner import run_scenario
 from evals.admin_agent.scenarios import SCENARIOS, Scenario
@@ -128,13 +128,13 @@ async def run_all(
 ) -> list[tuple[Scenario, TurnRecord, Score]]:
     """평가 기관을 넣고 시나리오를 돌린 뒤 되돌린다. 결과 파일과 요약을 out에 쓴다."""
     await asyncio.to_thread(out.mkdir, parents=True, exist_ok=True)
-    profiles = build_admin_profiles((admin_extension(),))  # 서버(`app/main.py`)와 같은 조립
+    profile = build_admin_profile((admin_extension(),))  # 서버(`app/main.py`)와 같은 조립
     rows: list[tuple[Scenario, TurnRecord, Score]] = []
     async with rollback_session(database_url) as session:
         with fixed_clock():
             libraries = await build_libraries(session)
             for index, scenario in enumerate(scenarios, start=1):
-                turn = await run_scenario(session, llm, profiles, libraries, scenario)
+                turn = await run_scenario(session, llm, profile, libraries, scenario)
                 result = score(scenario, turn)
                 rows.append((scenario, turn, result))
                 path = out / f"{index:02d}-{scenario.id}.json"

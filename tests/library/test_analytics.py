@@ -184,18 +184,13 @@ async def test_list_withdrawn_rejected(session: AsyncSession, library_a) -> None
         )
 
 
-async def test_list_synced_at_for_external(session: AsyncSession, library_b) -> None:
-    """[library/collection-analytics] 상태별 사본 목록 / 분실 사본 (외부 대출 기관의 갱신 시각)"""
-    _, holdings = await book(session, library_b.id, "on_loan")
-    synced = datetime(2026, 11, 18, 9, 0, tzinfo=UTC)
-    await session.execute(
-        text("UPDATE holdings SET last_synced_at = :t WHERE id = :id"),
-        {"t": synced, "id": holdings[0]["id"]},
-    )
+async def test_list_has_no_synced_at(session: AsyncSession, library_b) -> None:
+    """[library/collection-analytics] 상태별 사본 목록 / 분실 사본 (마지막 갱신 시각 없음)"""
+    await book(session, library_b.id, "lost")
     result = await analytics.holdings_by_status(
-        session, library_b.id, status=HoldingStatus.ON_LOAN, book_filter=NONE, limit=20
+        session, library_b.id, status=HoldingStatus.LOST, book_filter=NONE, limit=20
     )
-    assert result.items[0].last_synced_at == synced
+    assert "last_synced_at" not in result.items[0].model_dump()
 
 
 async def test_display_title(session: AsyncSession, library_a) -> None:

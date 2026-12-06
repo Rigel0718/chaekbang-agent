@@ -13,14 +13,11 @@ DB를 읽지 않는다. 묶지 않은 장서·대출은 표를 내지 않는다(
 """
 
 from collections.abc import Sequence
-from datetime import datetime
 from typing import Any, Literal
-from zoneinfo import ZoneInfo
 
 from pydantic import Field, create_model
 
 from app.agent.tools import Tool, ToolContext, ToolInput
-from app.core.config import get_settings
 from app.library.analytics.axes import AnalysisAxis
 from app.library.analytics.fields import Field as BookField
 from app.library.analytics.periods import Period, PeriodPreset
@@ -118,14 +115,6 @@ def _filter_text(data: Any, axes: Sequence[AnalysisAxis]) -> str | None:
     return f"{', '.join(names)} 기준" if names else None
 
 
-def _synced_text(times: Sequence[datetime | None]) -> str | None:
-    known = [t for t in times if t is not None]
-    if not known:
-        return None
-    day = max(known).astimezone(ZoneInfo(get_settings().library_timezone))
-    return f"{day.month}월 {day.day}일 가져온 파일 기준"
-
-
 def _caption(*parts: str | None) -> str | None:
     shown = [p for p in parts if p]
     return " · ".join(shown) if shown else None
@@ -188,10 +177,9 @@ def present_loans(axes: Sequence[AnalysisAxis]):
 def present_holdings(axes: Sequence[AnalysisAxis]):
     def present(data: Any, output: dict[str, Any]) -> TableResult:
         result = HoldingList.model_validate(output)
-        synced = _synced_text([item.last_synced_at for item in result.items])
         return TableResult(
             title=f"{STATUS_LABELS[result.status]} 사본",
-            caption=_caption(_filter_text(data, axes), synced),
+            caption=_caption(_filter_text(data, axes)),
             columns=list(HOLDING_COLUMNS),
             rows=[
                 [item.title, item.author, item.accession_number, item.call_number]
@@ -376,9 +364,11 @@ def _unborrowed_tool(axes: Sequence[AnalysisAxis]) -> Tool:
     )
 
 
-def analytics_tools(axes: Sequence[AnalysisAxis] = (), *, loans: bool = True) -> tuple[Tool, ...]:
-    """운영 에이전트의 분석 tool. 외부 대출 기관은 대출 행이 없어 loans=False로 대출 tool을 뺀다."""
-    tools = [_collection_tool(axes), _holdings_tool(axes)]
-    if loans:
-        tools += [_loan_stats_tool(axes), _unborrowed_tool(axes)]
-    return tuple(tools)
+def analytics_tools(axes: Sequence[AnalysisAxis] = ()) -> tuple[Tool, ...]:
+    """운영 에이전트의 분석 tool 넷."""
+    return (
+        _collection_tool(axes),
+        _holdings_tool(axes),
+        _loan_stats_tool(axes),
+        _unborrowed_tool(axes),
+    )

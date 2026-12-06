@@ -26,31 +26,7 @@ function onUnauthorized() {
   goLogin();
 }
 
-// 연체 안내는 자체 대출 기관만 쓴다. [도서 목록]은 두 방식 모두 보이고, [도서 등록] 창과 줄 행동이 방식마다 다르다
-// (자체 대출: 한 권 넣기·상태·반납, 외부 대출: 파일로 넣기). 운영 방식은 여기서 한 번 읽는다.
-// 기관 정보를 못 읽으면 모두 숨긴 채 둔다(서버 409가 방어선). 회원·도서관 안내는 두 방식 모두 보인다.
-let overdueEnabled = false;
-let collectionEnabled = false;
-let libraryMode = null; // [오늘]의 셋째 줄: "internal" | "external" | null(못 읽음)
-async function loadLibrary() {
-  try {
-    const mode = (await api.library()).loan_mode;
-    if (mode === "internal") {
-      overdueEnabled = true;
-      $("tab-overdue").hidden = false;
-      $("overdue-template").hidden = false;
-    }
-    if (mode === "internal" || mode === "external") {
-      collectionEnabled = true;
-      $("tab-collection").hidden = false;
-      libraryMode = mode;
-    }
-  } catch (error) {
-    if (error.kind === "unauthorized") onUnauthorized();
-  }
-}
-
-// 승인 목록 묶음과 승인 대기 수를 세는 종류. 연체 안내 양식은 자체 대출 기관만 쓴다.
+// 승인 목록 묶음과 승인 대기 수를 세는 종류
 function enabledKinds() {
   return ["curations", "purchases"];
 }
@@ -77,8 +53,6 @@ function openDraft(kind, id) {
   if (current === "approvals") tabs.approvals.show();
   else location.hash = "approvals";
 }
-
-await loadLibrary();
 
 const guideForm = createGuide({
   form: $("guide-form"),
@@ -130,7 +104,6 @@ const tabs = {
     hours: $("today-hours"),
     edit: $("today-guide"),
     chat: $("today-chat"),
-    mode: () => libraryMode,
     enabledKinds,
     onPendingCount: setPendingCount,
     onUnauthorized,
@@ -139,7 +112,6 @@ const tabs = {
     panel: $("panel-chat"),
     empty: $("chat-empty"),
     examples: $("chat-examples"),
-    exampleSet: () => (overdueEnabled ? "internal" : "other"),
     thread: $("chat-thread"),
     form: $("chat-form"),
     input: $("chat-input"),
@@ -210,7 +182,6 @@ const tabs = {
       list: $("list-imports"),
       onUnauthorized,
     }),
-    mode: () => libraryMode,
     onUnauthorized,
   }),
   members: createMembers({
@@ -235,16 +206,15 @@ const tabs = {
     infoBody: $("member-info-body"),
     infoError: $("member-info-error"),
     infoActivity: $("member-info-activity"),
-    mode: () => libraryMode,
     onUnauthorized,
   }),
-  // [도서관 안내]: 위 칸 안내 양식, 그 아래 임시 휴관일, 맨 아래 연체 안내 양식(자체 대출만).
+  // [도서관 안내]: 위 칸 안내 양식, 그 아래 임시 휴관일, 맨 아래 연체 안내 양식.
   // 칸마다 따로 저장한다.
   guide: {
     show() {
       guideForm.show();
       closures.show();
-      if (overdueEnabled) overdueTemplate.show();
+      overdueTemplate.show();
     },
   },
 };
@@ -254,8 +224,6 @@ let current = null;
 function tabName() {
   const name = location.hash.slice(1);
   if (!(name in tabs)) return DEFAULT_TAB;
-  if (name === "overdue" && !overdueEnabled) return DEFAULT_TAB;
-  if (name === "collection" && !collectionEnabled) return DEFAULT_TAB;
   return name;
 }
 

@@ -82,7 +82,7 @@ async def test_event_order(kiosk_client: AsyncClient, fake_llm: LlmSlot, dino) -
     answer = event(events, "answer")
     assert answer["message"] == "이 책을 보세요"
     assert [c["title"] for c in answer["recommendations"]] == ["공룡 대백과"]
-    assert answer["loan_mode"] == "internal"
+    assert "loan_mode" not in answer
     assert event(events, "done")["status"] == "completed"
 
 
@@ -107,7 +107,7 @@ async def test_library_id_in_body(
 async def test_member_number_field_rejected(
     kiosk_client: AsyncClient, fake_llm: LlmSlot, session: AsyncSession, library_a: Tenant
 ) -> None:
-    """[agent/librarian] 쓰기 tool 없음 / 대화 요청의 회원번호 칸"""
+    """[agent/librarian] 대화로는 쓰지 않음 / 대화 요청의 회원번호 칸"""
     await add_member(session, library_a.id, "M0001")
     res = await kiosk_client.post(
         "/librarian/messages", json={"message": "이 책 빌려 줘", "member_number": "M0001"}
@@ -148,21 +148,18 @@ async def test_status_has_only_labels(
     assert statuses == ["주제에 맞는 책을 찾고 있어요"]
 
 
-# --- 운영 방식별 안내 ---
+# --- AI 사서 프로필 하나 ---
 
 
-async def test_imported_answer(
+async def test_answer_for_former_external_library(
     kiosk_client_b: AsyncClient, fake_llm: LlmSlot, session: AsyncSession, library_b: Tenant
 ) -> None:
-    """[agent/librarian] 운영 방식별 안내 / 외부 대출 기관의 카드"""
-    synced = clock.now() - timedelta(days=1)
-    book = await add_held_book(
-        session, library_b.id, title="공룡 백과", holding={"last_synced_at": synced}
-    )
+    """[agent/librarian] AI 사서 프로필 하나 / 카드와 답 사건"""
+    book = await add_held_book(session, library_b.id, title="공룡 백과")
     fake_llm.script(submit("이 책요", book["id"]))
     answer = event(await talk(kiosk_client_b, "공룡 책"), "answer")
-    assert answer["loan_mode"] == "external"
-    assert answer["recommendations"][0]["status_synced_at"] is not None
+    assert "loan_mode" not in answer
+    assert "status_synced_at" not in answer["recommendations"][0]
 
 
 # --- 대화 이어 가기 ---

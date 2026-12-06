@@ -7,7 +7,7 @@
 - 기관, 직원, 인증
 - 기관 도서(`library_books`): 이 도서관의 그 책. 파일·입력 값과 ISBN 없는 책이 여기 있다.
 - 사본(`holdings`), 회원, 대출, 희망도서 신청
-- 엑셀·CSV 목록으로 도서 여러 권 등록(파일 등록, 두 운영 방식). 아직 없는 등록번호만 새 사본(대출 가능)으로 더하고, 이미 있는 사본·파일에 없는 사본·파일의 대출 상태는 건드리지 않는다(`services/holding_imports.py`, 코드 이름은 예전 그대로 가져오기)
+- 엑셀·CSV 목록으로 도서 여러 권 등록(파일 등록). 아직 없는 등록번호만 새 사본(대출 가능)으로 더하고, 이미 있는 사본·파일에 없는 사본·파일의 대출 상태는 건드리지 않는다(`services/holding_imports.py`, 코드 이름은 예전 그대로 가져오기)
 - 서지 채움 처리 현황
 - 서명·저자 찾기와 자동완성(LLM 없음)
 - 도서관 안내: 대표 연락처, 운영 시간, 휴관일, 이용 규칙, 자유 항목, 개관 여부와 반납 예정일 계산
@@ -44,7 +44,7 @@
 | `services/topic.py` | 제품 경로: 주제로 찾기 `search_by_topic`(기본 설정, 10권, 키워드 순위로 내려가기, 키워드 근거 없음), 질의 글을 낱말로 나눠 부르는 `search_topic_text`(REST용), 실행 값 이름 `QUERY_ENCODER`. 소장 도서 검색 tool이 이 함수만 부른다 |
 | `models/embedding.py` | `BookEmbedding`(공식 서지 없는 기관 도서·모델·텍스트 버전·종류마다 벡터 하나) |
 | `tools.py` | AI 사서의 조회 tool: `search_collection`(주제로 찾기), `find_book`(서명·저자 찾기), `find_related_books`(관련 책), `get_book_detail`, `get_library_guide`(안내), 범위를 좁힌 tool을 만드는 `search_tool`·`related_tool` |
-| `librarian.py` | 답 구조, 프롬프트, 운영 방식별 프로필(`build_librarian_profiles`), 정리 규칙, `LibrarianExtension` |
+| `librarian.py` | 답 구조, 프롬프트, 프로필 하나(`build_librarian_profile`), 정리 규칙, `LibrarianExtension` |
 | `privacy.py` | 개인정보 가리기 |
 | `services/chat.py` | 대화 순서: 확인, 고른 책·찾은 책, 가리기, 실행, 카드, 저장(책 id 칸), 노출 기록, 끝난 세션 삭제. 세션의 책 `session_books`. 세션 종류(`SessionKind`)별 만료·일일 상한, 운영 에이전트도 쓰는 세션 열기 `open_session`·`release` |
 | `analytics/` | 분석 빌더: 분야 결정 `fields`(KDC 주류 + 분류 없음), 기간 `periods`(프리셋·월 숫자), 분석 축 `axes`(`AnalysisAxis`), 책 범위와 묶기 `scope`(`book_facts`, `BookFilter`) |
@@ -52,10 +52,10 @@
 | `schemas/analytics.py` | 분석 결과 스키마. 필드는 허용 목록 테스트(`tests/library/test_admin_agent.py`)가 고정한다 |
 | `analytics_tools.py` | 운영 에이전트의 분석 tool 넷. 등록된 축으로 입력 모델을 조립 때 만든다. 화면용 변환 `present_*`(묶음·순위·목록 표) |
 | `schemas/admin_results.py` | 운영 에이전트의 결과 사건(SSE `result`) 모양: 표 `TableResult`, 초안 링크 `DraftLink`. 프로필을 import하는 `schemas/admin_agent.py`와 나눠 순환 import를 피한다 |
-| `admin_agent.py` | 운영 에이전트: 답 구조(`message`, `unsupported`), 프롬프트, 운영 방식별 프로필(`build_admin_profiles`), `AdminExtension` |
+| `admin_agent.py` | 운영 에이전트: 답 구조(`message`, `unsupported`), 프롬프트, 프로필 하나(`build_admin_profile`), `AdminExtension` |
 | `services/admin_chat.py`, `api/admin_agent.py` | 관리자 대화 `POST /admin-agent/messages`, `DELETE /admin-agent/sessions/{id}`(키오스크 403) |
 | `approval.py` | 공통 승인 틀: 상태 `ApprovalStatus`, 종류별 전이 표 `TransitionTable`(`PUBLISHING`·`CONFIRMING`), 조건부 갱신 `transition`, 실행 상태 `mark_executed`, 승인 칸 `ApprovalMixin` |
-| `overdue_tools.py` | 운영 에이전트의 연체 tool: `list_overdue_loans`(회원 값 없는 결과 `OverdueLoanList`). 자체 대출 기관 프로필에만. 양식 tool은 없다 |
+| `overdue_tools.py` | 운영 에이전트의 연체 tool: `list_overdue_loans`(회원 값 없는 결과 `OverdueLoanList`). 양식 tool은 없다 |
 | `services/overdue_notices.py`, `api/overdue_notices.py`, `overdue_template.py` | 연체 안내: 양식 `GET`·`PUT`·`DELETE /overdue-notice-template`, 오늘의 목록 `GET /overdue-notices/today`(모두 관리자), 기본 양식 `DEFAULT_BODY`·자리표시 검사·채우기(순수 함수) |
 | `services/basket.py`, `api/basket.py`, `schemas/basket.py` | 담은 책: `GET /basket`(지금 상태의 책 값 + 담은 시각), `PUT`·`DELETE /basket/{id}`, `DELETE /basket`(모두 회원 세션). 1분 정리 작업(`purge_forever`)이 만료한 줄을 지운다 |
 | `services/book_requests.py`, `api/book_requests.py`, `schemas/book_request.py` | 희망도서: 신청 `POST /book-requests`(키오스크·관리자), 목록·닫기 `GET`·`PATCH /book-requests`(관리자). 이용자 화면이 REST로 바로 부른다(AI 사서 tool 아님) |
@@ -110,8 +110,8 @@
 
 - 추천 가능한 책은 대출 가능이나 대출 중 사본이 있는 그 기관의 책이다(`recommendation/search.py`의 `recommendable_ids`). 검색과 소장 검사가 이 한 곳을 쓴다.
 - 키워드 검색은 표시 값의 서명(4), 부제·시리즈·저자(3), 소개(1)를 공백을 지운 부분 문자열로 찾고 가중치를 더한다. 최대 10권이다. AI 사서의 소장 도서 검색 tool은 이 순위와 벡터 순위를 합친 주제로 찾기(`services/topic.py`)를 쓰고, 결과는 `{books, note}`다.
-- 기관 개별 기능은 `LibrarianExtension`(tool, 최종 검사, 프롬프트 문구)으로 끼운다. 이 패키지는 기능을 이름으로 부르지 않는다. 조립은 `app/main.py`가 하고, 평가도 같은 `build_librarian_profiles`를 부른다.
-- 쓰기 tool은 없다(두 운영 방식 모두). 회원 로그인·대출·반납·희망도서 신청은 이용자 화면의 입력칸이 REST(`/auth/member-login`, `POST /loans`, `/loans/return`, `/book-requests`)로 바로 처리하고, 프롬프트는 화면의 [대출·반납]·[희망도서 신청]과 로그인 필요를 안내만 한다. 회원번호·휴대폰 번호·회원 토큰이 LLM·대화 기록·실행 기록에 들어갈 길을 만들지 않기 위해서다.
+- 기관 개별 기능은 `LibrarianExtension`(tool, 최종 검사, 프롬프트 문구)으로 끼운다. 이 패키지는 기능을 이름으로 부르지 않는다. 조립은 `app/main.py`가 하고, 평가도 같은 `build_librarian_profile`을 부른다.
+- 쓰기 tool은 없다. 회원 로그인·대출·반납·희망도서 신청은 이용자 화면의 입력칸이 REST(`/auth/member-login`, `POST /loans`, `/loans/return`, `/book-requests`)로 바로 처리하고, 프롬프트는 화면의 [대출·반납]·[희망도서 신청]과 로그인 필요를 안내만 한다. 회원번호·휴대폰 번호·회원 토큰이 LLM·대화 기록·실행 기록에 들어갈 길을 만들지 않기 위해서다.
 - `chat_messages`에는 가린 이용자 문장과 최종 답만 둔다. 최종 답에는 코드가 `[추천한 책: #id 서명]`을 덧붙인다. 끝난 세션은 `lifespan`의 작업이 1분마다 지운다.
 - tool 입력은 실행 기록에 남기지 않는다. 키워드에 이용자 문장 일부가 들어 있을 수 있어서다.
 - **관련 책 tool** `find_related_books(library_book_id | None)`: id가 있으면 비슷한 책, 비우면 대화 세션의 책으로 최근 기록(세션에 책이 없으면 우리 도서관 인기)이다. 비슷한 책 API와 같은 service(`services/related.py`)를 쓴다. 결과는 검색 결과와 같은 값에 `basis_text`를 더하고, 비면 `note`가 다음 할 일을 알린다. 입력의 책 id는 실행 기록에 남긴다(개인정보가 아니다).
@@ -171,7 +171,7 @@
 - `services/related.py`가 제품 경로다. 비슷한 책 API(`GET /catalog/books/{id}/similar`)와 AI 사서 tool이 이 함수만 부른다.
   - 추천 실험의 기본 설정(`SimilarSettings()`, `HistorySettings()`)을 그대로 쓴다. 여기서 설정을 다시 고르지 않는다.
   - 저장된 벡터만 쓴다. 모델 이름은 설정의 `embedding_model`이고 임베딩 서버를 부르지 않는다. 적재 전인 책은 벡터 이웃이 비어 규칙 신호만 남는다. 새 책은 `scripts/embed_books.py --incremental`로 적재한다.
-  - 대출 신호 공급이 없다. 함께 대출은 비고, 인기 채우기는 우리 도서관 인기에서 끝난다. 정보나루 인기는 테이블이 생긴 뒤(`add-loan-signal-store`)다. 외부 대출 기관처럼 대출 행이 없으면 "아무거나"는 빈 결과다.
+  - 대출 신호 공급이 없다. 함께 대출은 비고, 인기 채우기는 우리 도서관 인기에서 끝난다. 정보나루 인기는 테이블이 생긴 뒤(`add-loan-signal-store`)다. 대출 행이 없는 기관이면 "아무거나"는 빈 결과다.
   - 기준 책은 그 기관의 찾을 수 있는 책이어야 한다(`get_findable`). 아니면 NotFoundError(404)다.
 - 결과마다 근거 코드(오른 신호 모두)와 문구(두 개까지)가 있다(`recommendation/basis.py`). 순서는 시리즈 → 지은이 → 분류 → 내용 → 인기다. 분류 문구는 그 책의 표시 KDC 세목(`같은 분류 813.7`)이다. 지은이 이름은 넣지 않는다(카드에 있다).
 - **범위 제공자**: 기관 개별 기능은 `hooks.register_related_scope`로 기준 책(들)에 따라 결과를 좁힐 조건을 등록한다. 공통 코드는 조건의 뜻을 모르고, 부르는 쪽 `within`과 등록된 조건을 모두 건다. 서버를 거치지 않는 진입점(평가)도 같은 등록을 해야 한다.
@@ -182,7 +182,7 @@
 - 계산에 쓰는 값(운영 시간, 휴관일, 반납일 규칙)은 칸으로 나누고, 말로만 전하는 값(시설 위치, 이용 규칙, 알림)은 자유 항목(`library_guide_entries`)으로 둔다. 정기 휴관은 저장하지 않는다. 운영 시간 구간이 없는 요일이 정기 휴관이다.
 - `library_guides` 행이 없으면 안내를 등록하지 않은 기관이다. 조회는 200이고 `registered`가 false다.
 - **대표 연락처는 기관 대표 번호만 둔다.** 개인 번호를 넣지 않도록 API 설명에 적었다. 코드로 막지는 않는다(대표 번호가 휴대폰인 기관이 있다).
-- 반납 예정일은 `services/guide.py`의 한 함수가 정한다. REST, `get_library_guide` tool, 자체 대출(`create_loan`)이 같은 값을 쓴다. 이미 만든 대출의 `due_on`은 나중에 휴관일을 등록해도 바꾸지 않는다.
+- 반납 예정일은 `services/guide.py`의 한 함수가 정한다. REST, `get_library_guide` tool, 대출(`create_loan`)이 같은 값을 쓴다. 이미 만든 대출의 `due_on`은 나중에 휴관일을 등록해도 바꾸지 않는다.
 - 공휴일은 `app/core/holidays.py`(`holidays` 패키지, 오프라인)다. 임시공휴일은 기관이 임시 휴관으로 등록한다.
 - 날짜·요일·시각은 코드가 계산해 tool 결과에 넣는다. LLM은 날짜를 세지 않는다.
 
@@ -194,10 +194,10 @@
 - **기간**은 프리셋 7개 또는 월 숫자(미래면 작년)이고 `clock.today()`로 계산한다. 결과에 계산한 기간(`period.label`)을 넣는다. 대출은 빌린 날이 기간 안이면 센다.
 - **한도**: 순위 10/최대 20, 목록 20/최대 50. 목록과 순위는 `total`, `shown`, `truncated`를 낸다. 같은 수는 건수 → 서명 가나다순 → id다.
 - **분석 축**: 기관 개별 기능은 `AdminExtension(axes=...)`으로 축을 넘긴다. 이 패키지는 축 이름을 부르지 않는다. 배정이 없는 책은 기본값이다. 축이 없으면 tool 입력에도 없다.
-- **기능 tool**: 기관 개별 기능은 `AdminExtension(tools=...)`으로 tool을 넘기고, 두 운영 방식 프로필에 모두 `search_collection` 바로 뒤에 들어간다(어린이 기능의 `search_children_books`).
+- **기능 tool**: 기관 개별 기능은 `AdminExtension(tools=...)`으로 tool을 넘기고, 프로필의 `search_collection` 바로 뒤에 들어간다(어린이 기능의 `search_children_books`).
 - 답은 해요체이고 화면 말([승인 목록], [오늘의 연체], [도서관 안내], 연체 안내 양식, 책·권·종)을 쓴다(프롬프트 원칙, v6. v7은 연체 안내 양식 안내). 초안 tool의 `note`는 사실과 금지만 담고 답에 쓸 안내 문장은 프롬프트에만 둔다(안내가 두 번 나오지 않게). 지켜지는지는 평가의 말투 지표와 초안 충실도가 잰다.
 - **개인정보**: 분석은 `members`와 `holdings.donor`를 읽지 않는다. 연체는 건수만 낸다. 분석 tool 입력은 enum과 정수라 모두 실행 기록에 남긴다. 답의 `unsupported`는 최종 답의 기록 필드로 실행 행에 남고, 질문 문장은 새로 저장하지 않는다.
-- **운영 방식**: 외부 대출 기관 프로필에는 대출 통계·안 빌린 책 tool이 없다(대출 행이 없다). 사본의 대출 중 상태는 장서 현황의 상태 묶기로 답한다.
+- **프로필 하나**: 모든 기관이 분석 tool 넷과 연체 목록 tool을 받는다(`remove-loan-mode`). 대출 행이 없는 기관은 대출 수가 0으로 나온다.
 - 최종 검사는 없다. 답의 숫자가 tool 결과에 있는지는 평가(`evals/admin_agent`)로 잰다.
 - **결과 사건**(관리자 화면의 표·초안 링크): 분석 tool 넷과 초안 tool 둘(큐레이션·구매 요청서)이 화면용 변환(`Tool.present`)을 고른다. 변환은 그 tool 파일에 두고 입력과 지금 분석 결과 모델만 읽는다(DB를 읽지 않는다). 장서·대출은 묶었을 때만 표이고(그룹 표는 막대 열), 상태별 사본·안 빌린 책은 목록 표, 초안은 종류와 id뿐이다. 연체 목록·구매 후보·검색 결과는 내지 않는다. 표의 칸은 일반 값이라 tool마다 열 이름 허용 목록과 심은 회원 값 테스트(`tests/library/test_admin_results_privacy.py`)가 지킨다. 열을 더하면 그 목록을 고친다. 결과는 SSE `result`로만 나가고 `chat_messages`·실행 기록·로그에 남지 않는다. 프롬프트는 표가 화면에 함께 나오는 tool만 알고 숫자를 줄마다 되풀이하지 않게 한다(v6. 표의 값은 받지 않는다).
 - 세션은 AI 사서와 같은 테이블이고 종류(`kind`)로 나눈다. 다른 종류의 세션 id는 404다. 만료는 30분, 일일 상한은 200으로 AI 사서와 따로다.
@@ -214,7 +214,7 @@
 
 ## 희망도서
 
-- **신청**(`POST /book-requests`)은 키오스크·관리자 모두 한다. 신청 회원은 본문이 아니라 회원 세션(`X-Member-Token`)이 정한다. 본문은 서명(필수, 200자), 저자(선택, 100자), ISBN(선택, 13자리로 정규화·체크 숫자 검사)이고 보낸 `member_number`는 무시한다. 두 운영 방식 모두 된다. 자유 글 칸은 없다(공용 PC라 개인정보가 섞일 수 있다).
+- **신청**(`POST /book-requests`)은 키오스크·관리자 모두 한다. 신청 회원은 본문이 아니라 회원 세션(`X-Member-Token`)이 정한다. 본문은 서명(필수, 200자), 저자(선택, 100자), ISBN(선택, 13자리로 정규화·체크 숫자 검사)이고 보낸 `member_number`는 무시한다. 자유 글 칸은 없다(공용 PC라 개인정보가 섞일 수 있다).
 - **회원 확인**: 회원 세션이 없거나 끝났으면 403 "회원 로그인이 필요합니다"다(회원 세션 절). 응답(`BookRequestRead`)에는 회원 값이 없고, 관리자 목록(`BookRequestAdminRead`)에만 회원번호가 있다.
 - **중복**: 같은 회원이 같은 서명(`match_key` 맞춤 키)으로 `requested` 신청이 있으면 409. 다른 회원의 같은 서명, 닫힌 신청과 같은 서명은 따로 저장한다. 동시 요청은 부분 UNIQUE 인덱스(`uq_book_requests_open_member_title`)가 막고 409로 바꾼다.
 - **소장 검사**: ISBN이 있고 그 기관의 추천 가능한 책(공식 서지 ISBN 또는 기관 도서 ISBN, `recommendable_ids`)이면 409. 서명만으로는 검사하지 않는다(오타 허용 찾기라 애매하다).
@@ -225,7 +225,7 @@
 
 - **회원번호 자동 매기기**(`services/members.py`): `POST /members`에서 회원번호를 빼거나 비우면 서버가 매긴다. 그 기관 회원번호 중 끝이 숫자인 것에서 끝 숫자의 **값**이 가장 큰 번호(같으면 최근 등록)를 골라 앞 글자는 두고 끝 숫자 +1을 같은 자릿수로 채운다(`M0041` → `M0042`, `M9999` → `M10000`, 글자 순이 아니라 `M10` > `M9`). 끝이 숫자인 번호가 없으면 `M0001`, 50자를 넘으면 409 "회원번호를 직접 넣어 주세요."
 - **동시 등록**: 자동 번호 등록만 같은 트랜잭션에서 기관 행(`libraries`)을 `FOR UPDATE`로 잠그고 계산·저장한다. 고른 번호의 값이 최대라 만든 번호가 이미 있을 수는 없고, 겹치는 것은 동시 등록뿐이다. 넣은 번호는 잠그지 않고 유일 제약이 409로 막는다.
-- **목록의 대출 현황과 정렬**: `GET /members`의 줄(`MemberListRead`)은 `active_loans`(반납 안 된 대출)와 `overdue_loans`(그중 반납 예정일 < 오늘)를 더한다. 반납 안 된 대출을 회원별로 센 부분 쿼리를 `library_id`까지 맞춰 LEFT JOIN 한 번으로 센다(회원마다 따로 세지 않는다). `sort`는 `MemberSort`: `number`(회원번호 글자 순, 기본), `recent`(최근 등록), `overdue`(연체 많은 순, 같으면 회원번호). 외부 대출 기관은 모두 0이다.
+- **목록의 대출 현황과 정렬**: `GET /members`의 줄(`MemberListRead`)은 `active_loans`(반납 안 된 대출)와 `overdue_loans`(그중 반납 예정일 < 오늘)를 더한다. 반납 안 된 대출을 회원별로 센 부분 쿼리를 `library_id`까지 맞춰 LEFT JOIN 한 번으로 센다(회원마다 따로 세지 않는다). `sort`는 `MemberSort`: `number`(회원번호 글자 순, 기본), `recent`(최근 등록), `overdue`(연체 많은 순, 같으면 회원번호).
 - **회원 한 명의 지금 이용** `GET /members/{id}/activity`(관리자만, 다른 기관 회원 404): 대출 중인 책(`title`, `accession_number`, `due_on`, `overdue_days` = 오늘 − 반납 예정일, 최소 0)과 처리 전 희망도서(`title`, `author`, `created_at`)뿐이다. **반납한 대출과 닫힌 신청은 돌려주지 않는다**(도서관 이용 기록이라 민감). 그래서 기존 `/loans`·`/book-requests`에 회원 거르기를 붙이지 않고(그러면 `status=returned`로 회원의 지난 기록을 볼 길이 생긴다) 지금 것만 내는 경로를 따로 둔다. 응답에 회원 값은 없고 운영 에이전트 tool로 내놓지 않는다. 필드를 더하면 테스트의 키 목록을 고친다.
 
 ## 회원 로그인과 회원 세션
@@ -234,7 +234,7 @@
 - **실패는 한 가지로 답한다**: 없는 번호와 형식이 틀린 번호가 같은 404 "번호를 확인해 주세요"이고 받은 번호를 메시지·로그에 넣지 않는다. 응답은 `{ member_token, expires_at }`뿐이다(이름·회원번호·번호 없음).
 - **회원 세션**(`member_sessions`): 키오스크 세션(`staff_sessions`)에 묶고 수명은 3분(`member_session_minutes`, 이용자 화면의 이용 상한과 같다)이다. 토큰은 해시로만 저장한다. 한 키오스크 세션에는 열린 회원 세션이 하나라 새 로그인이 앞 세션을 끊는다. 회원을 지우면 세션도 함께 지워진다(복합 외래 키 `ON DELETE CASCADE`). 끝난 지 하루가 지난 행은 다음 로그인에서 지운다.
 - **`current_member`**(`deps.py`)는 직원 토큰을 먼저 확인하고(오류는 401), `X-Member-Token`의 세션이 같은 기관·같은 키오스크 세션·철회 전·만료 전일 때만 통과한다. 아니면 403 "회원 로그인이 필요합니다"다. 401(직원 토큰)과 403(회원 세션)을 나누는 것은 이용자 화면이 회원 오류에 키오스크를 로그아웃하지 않게 하기 위해서다. 키오스크 세션이 끝나면 회원 세션도 쓸 수 없다.
-- **회원 세션이 필요한 곳**은 `POST /loans`, `POST /book-requests`, 담은 책 `/basket`뿐이다. 반납(`/loans/return`)은 등록번호만 쓴다. AI 사서 대화·검색은 회원 토큰을 받지 않고 쓰지 않는다. 외부 대출 기관도 로그인할 수 있다(희망도서 때문). 대출은 로그인해도 409다.
+- **회원 세션이 필요한 곳**은 `POST /loans`, `POST /book-requests`, 담은 책 `/basket`뿐이다. 반납(`/loans/return`)은 등록번호만 쓴다. AI 사서 대화·검색은 회원 토큰을 받지 않고 쓰지 않는다.
 - 실패 횟수 제한과 문자 인증은 아직 없다(개선 사항).
 
 ## 담은 책
@@ -253,17 +253,16 @@
 - **자리표시** 다섯 개(`overdue_template.py`): `{이름}` `{서명}` `{반납예정일}` `{연체일수}` `{도서관}`. `{서명}`과 `{반납예정일}`은 필수다. 모르는 자리표시와 빠진 필수는 해요체 문구로 422다(`check_body`가 `InvalidRequestError`). 채우기는 `str.replace`이고 `str.format`은 쓰지 않는다. 연체 일수는 기관 시간대의 오늘 − 반납 예정일(달력 일수)이다.
 - **개인정보 경계**: 회원 값(이름·회원번호·전화번호)은 목록 REST의 줄과 채운 문안에만 있다. 양식을 저장할 때 `mask_personal`을 돌려 결과가 달라지면(전화번호·이메일·주민번호·그 기관 회원번호) 가리지 않고 거부하며(422) 메시지에 찾은 값을 넣지 않는다. 이름은 가리지 않는다(`privacy.py`의 방침).
 - **회원 전화번호**(`members.phone`)는 새 회원에게 필수이고(2026-11-26부터, 번호 없는 기존 회원은 DB에 남는다) 숫자만 저장하며 기관 안에서 유일하다(회원 로그인의 열쇠). 관리자 회원 API와 연체 안내 목록에서만 돌려주고 검색(`q`)에 쓰지 않는다. 다른 곳에 복사하거나 목록을 저장하지 않으므로 회원을 지우면 함께 사라진다.
-- **외부 대출 기관**은 이 시스템에 대출 기록이 없어 양식 API와 목록이 모두 409다(`services/overdue_notices.py`의 `_library`).
-- **운영 에이전트**: 자체 대출 기관 프로필에만 `list_overdue_loans`가 있고 연체 안내 규칙도 그 프로필의 문구(`LOAN_NOTES[INTERNAL]`)에만 있다. 양식 tool은 없고, "연체 안내문 만들어 줘"에는 tool 없이 [도서관 안내] 탭의 연체 안내 양식과 [오늘의 연체]를 알린다(v7). 연체 목록 결과는 서명·등록번호·반납 예정일·연체 일수와 수(20건까지)뿐이다. 카나리아 테스트(`tests/library/test_overdue_tools.py`)가 LLM 요청과 기록에 회원 값이 없음을 확인한다.
+- **운영 에이전트**: 프로필에 `list_overdue_loans`가 있고 연체 안내 규칙은 프로필의 문구(`LOAN_NOTE`)에 있다. 양식 tool은 없고, "연체 안내문 만들어 줘"에는 tool 없이 [도서관 안내] 탭의 연체 안내 양식과 [오늘의 연체]를 알린다(v7). 연체 목록 결과는 서명·등록번호·반납 예정일·연체 일수와 수(20건까지)뿐이다. 카나리아 테스트(`tests/library/test_overdue_tools.py`)가 LLM 요청과 기록에 회원 값이 없음을 확인한다.
 
 ## 구매 요청서
 
-- **승인은 요청서 전체에** 받는다(`CONFIRMING`, 내리기 없음). 초안만 고치고 지울 수 있고(내용을 통째로 바꿈), 반려하면 사유와 함께 초안으로 돌아간다. 확정본은 고치기·지우기·제출·반려·승인이 모두 409다. 두 운영 방식 모두 쓴다. 키오스크는 이 기능 전체가 403이다.
+- **승인은 요청서 전체에** 받는다(`CONFIRMING`, 내리기 없음). 초안만 고치고 지울 수 있고(내용을 통째로 바꿈), 반려하면 사유와 함께 초안으로 돌아간다. 확정본은 고치기·지우기·제출·반려·승인이 모두 409다. 키오스크는 이 기능 전체가 403이다.
 - **정가는 예산 추정과 공적 보고용 기록**이다. 단가는 YES24 상품 상세의 정가(`shopPrice`) 하나이고(`app/central/list_prices.py`), 공식 서지·기관 도서의 정가나 판매가는 쓰지 않는다. 금액(정가 × 권수, 합계)은 `price_items` 한 곳에서 int(원)로 계산하고 LLM은 보지 않는다.
   - 확정 전 상세(`GET /purchase-requests/{id}`)는 정가를 그때 조회해 추정 금액을 응답에만 담고 저장하지 않는다. 조회를 쓸 수 없으면 200으로 금액 없이 `estimate.unavailable`을 켠다. 목록은 조회하지 않는다.
   - **승인**은 상태를 읽고 읽기 트랜잭션을 끝낸 뒤 트랜잭션 밖에서 모든 항목의 정가를 조회한다(항목마다 외부 호출이라 DB 행을 잡지 않는다). 가격 없는 항목이 있으면 409(ISBN 표시), 조회 장애면 503이고 아무것도 바뀌지 않는다. 조회가 끝나면 조건부 갱신으로 승인하고, 조회하는 동안 항목이 바뀌었으면(반려 → 수정 → 재제출) 409로 되돌린 뒤, 금액·총액·조회 시각·출처를 기록하고 희망도서를 닫고 `mark_executed`로 확정한다.
 - **항목은 ISBN으로 식별**한다(한 요청서에 같은 ISBN은 하나, 최대 30개, 권수 1~10). 희망도서나 기관 도서 id를 갖지 않는다. 어떤 신청에서 왔는지는 `book_requests.purchase_request_id`가 답한다. 확정하면 같은 기관에서 항목 ISBN과 같은 `requested` 신청이 모두 `closed`가 되고 그 요청서를 가리킨다(근거 종류와 상관없음). ISBN 없는 신청, 이미 닫힌 신청, 다른 기관 신청은 그대로다.
-- **구매 후보**(`services/purchase_candidates.py`)는 코드가 "살 책"으로 내놓을 수 있는 것만 준다: 희망도서(ISBN별 신청 건수, 이미 소장한 ISBN 제외, ISBN 없는 신청은 건수만), 인기(자체 대출은 기간 대출 수 순위, 외부 대출은 가져온 파일의 대출 중 상태와 마지막 가져오기 시각이고 대출 수는 말하지 않음), 분야별 권수·권당 대출 숫자. 부족 분야의 책은 관리자가 ISBN으로 직접 넣는다. 결과에는 회원 값과 가격이 없다.
+- **구매 후보**(`services/purchase_candidates.py`)는 코드가 "살 책"으로 내놓을 수 있는 것만 준다: 희망도서(ISBN별 신청 건수, 이미 소장한 ISBN 제외, ISBN 없는 신청은 건수만), 인기(기간 대출 수 순위), 분야별 권수·권당 대출 숫자. 부족 분야의 책은 관리자가 ISBN으로 직접 넣는다. 결과에는 회원 값과 가격이 없다.
 - 정가 조회기는 서버가 처음 쓸 때 만든다(`get_list_prices`). 키가 없어도 서버는 시작하고 조회는 쓸 수 없다고 답한다. 테스트는 `get_list_prices`를 가짜 조회기로 바꾸고(`tests/purchase_helpers.py`) YES24를 부르지 않는다.
 
 ## 큐레이션

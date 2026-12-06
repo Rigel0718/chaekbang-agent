@@ -2,7 +2,7 @@
 // [저장]은 양식 전체를 PUT /library/guide로 보낸다. 서버가 전체를 바꾸므로(보내지 않은 운영 시간·항목은 지움)
 // 부분 본문을 만들 길을 두지 않는다. 읽은 값의 변수 이름 guide·day·span·entry는 응답(GuideRead)에만 쓴다.
 // 기본 정보의 대출 기간은 기관 정보(GET /library)의 default_loan_days다. 안내를 저장한 뒤 바뀌었을 때만
-// PATCH /library에 그 값 하나를 보낸다(이름·운영 방식은 읽지도 보내지도 않는다).
+// PATCH /library에 그 값 하나를 보낸다(이름은 읽지도 보내지도 않는다).
 import { api, GENERIC_ERROR } from "../shared/api.js";
 import { button, el } from "../shared/dom.js";
 

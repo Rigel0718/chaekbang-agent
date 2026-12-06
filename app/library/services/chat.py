@@ -46,7 +46,6 @@ from app.core import clock
 from app.core.config import get_settings
 from app.core.errors import ConflictError, LimitExceededError, NotFoundError
 from app.library.models.chat import ChatMessage, ChatRole, ChatSession, SessionKind
-from app.library.models.library import Library, LoanMode
 from app.library.privacy import mask_personal
 from app.library.recommendation.cards import build_cards, build_summaries
 from app.library.recommendation.events import add_events
@@ -80,7 +79,6 @@ class ServerEvent:
 class PreparedTurn:
     library_id: int
     session_id: uuid.UUID
-    loan_mode: LoanMode
     user_text: str | None  # 가린 문장. 고른 책만 보낸 턴은 None이고 LLM을 부르지 않는다
     history: History
     note: str | None = None  # 이번 턴의 책 표시. LLM에게는 이용자 문장 바로 앞의 안내로 간다
@@ -236,10 +234,8 @@ async def session_books(
 
 async def open_session(
     session: AsyncSession, library_id: int, session_id: uuid.UUID | None, kind: SessionKind
-) -> tuple[ChatSession, LoanMode]:
+) -> ChatSession:
     """새 세션을 만들거나 진행 중인 그 종류의 세션을 찾고, 턴 상한을 본 뒤 처리 중 표시를 잡는다."""
-    loan_mode = await session.scalar(select(Library.loan_mode).where(Library.id == library_id))
-    assert loan_mode is not None
     if session_id is None:
         chat = ChatSession(
             id=uuid.uuid4(), library_id=library_id, kind=kind, last_active_at=clock.now()
@@ -251,7 +247,7 @@ async def open_session(
         if await _turns(session, library_id, chat.id) >= get_settings().librarian_max_turns:
             raise ConflictError("이 대화의 질문 수 한도에 이르렀어요. 새 대화를 시작해 주세요.")
     await _claim(session, library_id, chat.id)
-    return chat, loan_mode
+    return chat
 
 
 def _books_note(template: str, books: Sequence[Candidate]) -> str:
@@ -275,7 +271,7 @@ async def prepare_turn(
     selected = await get_findable(session, library_id, selected_id) if selected_id else None
     if text is not None:
         await check_daily_limit(session, library_id, profile_name, SessionKind.LIBRARIAN)
-    chat, loan_mode = await open_session(session, library_id, session_id, SessionKind.LIBRARIAN)
+    chat = await open_session(session, library_id, session_id, SessionKind.LIBRARIAN)
     history = await load_history(session, library_id, chat.id)
     masked = await mask_personal(session, library_id, text) if text is not None else None
     if selected is not None:
@@ -296,7 +292,7 @@ async def prepare_turn(
     )
     await session.commit()
     books_so_far = await session_books(session, library_id, chat.id)
-    return PreparedTurn(library_id, chat.id, loan_mode, masked, history, note, found, books_so_far)
+    return PreparedTurn(library_id, chat.id, masked, history, note, found, books_so_far)
 
 
 def _answer_text(message: str, cards: Sequence[BookCard]) -> str:
@@ -346,7 +342,6 @@ async def _finish(
         message=answer.message,
         recommendations=cards,
         suggest_book_request=answer.suggest_book_request,
-        loan_mode=prepared.loan_mode,
     )
     return [
         ServerEvent("answer", payload.model_dump(mode="json")),

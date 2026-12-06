@@ -185,9 +185,9 @@ export const api = {
     ),
   me: () => request("/auth/me").then((r) => r.json()),
   logout: () => request("/auth/logout", { method: "POST" }),
-  // 관리자 화면. 기관 정보는 운영 방식을 읽는 데 쓴다.
+  // 관리자 화면. 기관 정보는 [도서관 안내]의 대출 기간이 쓴다.
   library: () => request("/library").then((r) => r.json()),
-  // 대출 기간 바꾸기: 본문은 default_loan_days 하나다(이름·운영 방식은 보내지 않는다).
+  // 대출 기간 바꾸기: 본문은 default_loan_days 하나다(이름은 보내지 않는다).
   updateLibrary: (body) => request("/library", { method: "PATCH", body }).then((r) => r.json()),
   // [오늘]의 연체 수: total만 읽는다(줄에는 회원번호가 있어 읽지 않는다).
   overdueLoanCount: () => request("/loans?status=overdue&limit=1").then((r) => r.json()),
@@ -215,7 +215,7 @@ export const api = {
   saveOverdueTemplate: (body) =>
     request("/overdue-notice-template", { method: "PUT", body: { body } }).then((r) => r.json()),
   resetOverdueTemplate: () => request("/overdue-notice-template", { method: "DELETE" }),
-  // 파일 등록(두 운영 방식): 올리기 → 미리 보기 → 적용([등록]).
+  // 파일 등록: 올리기 → 미리 보기 → 적용([등록]).
   importUpload: (file, mapping) =>
     request("/holding-imports", { method: "POST", form: importForm(file, mapping) }).then((r) => r.json()),
   importList: (limit) => request(`/holding-imports?limit=${limit}`).then((r) => r.json()),
@@ -227,7 +227,7 @@ export const api = {
       r.json(),
     ),
   importApply: (id) => request(`/holding-imports/${id}/apply`, { method: "POST" }).then((r) => r.json()),
-  // 장서(자체 대출 기관): 사본 찾기·상태 바꾸기, 책 등록. 반납은 위 returnBook을 같이 쓴다.
+  // 장서: 사본 찾기·상태 바꾸기, 책 등록. 반납은 위 returnBook을 같이 쓴다.
   holdings: (q, offset, limit) => request(`/holdings?${listQuery({ q, offset, limit })}`).then((r) => r.json()),
   holdingGet: (id) => request(`/holdings/${id}`).then((r) => r.json()),
   updateHolding: (id, status) =>

@@ -80,7 +80,7 @@ async def _book_request(session: AsyncSession, request_id: int) -> dict:
 
 
 async def test_create_draft(admin_client: AsyncClient, prices: FakeListPrices) -> None:
-    """[library/purchase-requests] 요청서 만들기 / 정상 만들기"""
+    """[library/purchase-requests] 구매 요청서 초안 만들기 / 정상 만들기"""
     res = await admin_client.post(URL, json=request_body(_two_items(), vendor_name="동네책방"))
     assert res.status_code == 201
     body = res.json()
@@ -90,7 +90,7 @@ async def test_create_draft(admin_client: AsyncClient, prices: FakeListPrices) -
 
 @pytest.mark.parametrize("title", [None, "", "가" * 41])
 async def test_title_required(admin_client: AsyncClient, session: AsyncSession, title) -> None:
-    """[library/purchase-requests] 요청서 만들기 / 제목 누락"""
+    """[library/purchase-requests] 구매 요청서 초안 만들기 / 제목 누락"""
     body = request_body(_two_items())
     if title is None:
         del body["title"]
@@ -99,11 +99,6 @@ async def test_title_required(admin_client: AsyncClient, session: AsyncSession, 
     assert (await admin_client.post(URL, json=body)).status_code == 422
     count = await session.scalar(text("SELECT count(*) FROM purchase_requests"))
     assert count == 0
-
-
-async def test_external_library_can_create(admin_client_b: AsyncClient, _app: None) -> None:
-    """[library/purchase-requests] 요청서 만들기 / 외부 대출 기관"""
-    assert (await admin_client_b.post(URL, json=request_body(_two_items()))).status_code == 201
 
 
 async def test_isbn_normalized(admin_client: AsyncClient, session: AsyncSession) -> None:
@@ -548,7 +543,7 @@ async def test_confirm_does_not_close_other_library_requests(
 async def test_kiosk_is_forbidden(
     kiosk_client: AsyncClient, prices: FakeListPrices, method: str, path: str
 ) -> None:
-    """[library/purchase-requests] 요청서 만들기 / 키오스크"""
+    """[library/purchase-requests] 구매 요청서 초안 만들기 / 키오스크"""
     body = {"reason": "x"} if path.endswith("reject") else request_body(_two_items())
     res = await kiosk_client.request(method, f"{URL}{path}", json=body)
     assert res.status_code == 403

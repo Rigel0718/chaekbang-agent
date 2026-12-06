@@ -8,7 +8,6 @@ from pydantic import BaseModel, Field, model_validator
 
 from app.core.schemas import NonEmpty, ReadModel
 from app.library.models.guide import DueOnClosedDay, GuideEntryKind
-from app.library.models.library import LoanMode
 
 MAX_ENTRIES = 50
 MAX_SPANS_PER_DAY = 4
@@ -119,8 +118,6 @@ class GuideRead(BaseModel):
     contact_phone: str | None
     loan_limit: int | None
     loan_days: int  # 기관의 기본 대출 기간(읽기 전용, PATCH /library로 고친다)
-    loan_mode: LoanMode
-    due_is_estimate: bool  # 외부 대출 기관은 기존 대출 프로그램이 실제 반납일을 정한다
     closed_on_public_holidays: bool
     due_on_closed_day: DueOnClosedDay
     weekly_hours: list[DayHours]

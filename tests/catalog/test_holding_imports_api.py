@@ -17,8 +17,8 @@ async def _count(session: AsyncSession, table: str) -> int:
     return await session.scalar(text(f"SELECT count(*) FROM {table}"))
 
 
-async def test_internal_library_allowed(admin_client: AsyncClient, session: AsyncSession) -> None:
-    """[catalog/holdings-import] 가져오기 대상과 권한 / 자체 대출 기관의 가져오기"""
+async def test_admin_registers_file(admin_client: AsyncClient, session: AsyncSession) -> None:
+    """[catalog/holdings-import] 파일 등록 권한 / 관리자의 파일 등록"""
     res = await upload(admin_client, HEADER, ["EM1", "모모", "엔데"])
     assert res.status_code == 201, res.text
     applied = await admin_client.post(f"/holding-imports/{res.json()['id']}/apply")
@@ -29,15 +29,8 @@ async def test_internal_library_allowed(admin_client: AsyncClient, session: Asyn
     assert status == "available"
 
 
-async def test_external_library_allowed(admin_client_b: AsyncClient) -> None:
-    """[catalog/holdings-import] 가져오기 대상과 권한 / 외부 대출 기관의 파일 등록"""
-    res = await upload(admin_client_b, HEADER, ["EM1", "모모", "엔데"])
-    assert res.status_code == 201, res.text
-    assert res.json()["status"] == "preview"
-
-
 async def test_kiosk_rejected(kiosk_client_b: AsyncClient) -> None:
-    """[catalog/holdings-import] 가져오기 대상과 권한 / 키오스크의 가져오기"""
+    """[catalog/holdings-import] 파일 등록 권한 / 키오스크의 가져오기"""
     res = await upload(kiosk_client_b, HEADER, ["EM1", "모모", "엔데"])
     assert res.status_code == 403
     assert (await kiosk_client_b.get("/holding-imports")).status_code == 403
@@ -202,7 +195,7 @@ async def test_rows_have_no_donor(admin_client_b: AsyncClient, session: AsyncSes
 
 
 async def test_delete_preview(admin_client_b: AsyncClient, session: AsyncSession) -> None:
-    """[catalog/holdings-import] 미리 보기 삭제 / 미리 보기 지우기"""
+    """[catalog/holdings-import] 등록 전 기록 삭제 / 미리 보기 지우기"""
     await import_file(admin_client_b, HEADER, ["EM1", "모모", "엔데"])
     preview = (await upload(admin_client_b, HEADER, ["EM2", "데미안", "헤세"])).json()
     holdings = await _count(session, "holdings")
@@ -218,7 +211,7 @@ async def test_delete_preview(admin_client_b: AsyncClient, session: AsyncSession
 
 
 async def test_delete_applied_rejected(admin_client_b: AsyncClient) -> None:
-    """[catalog/holdings-import] 미리 보기 삭제 / 적용한 기록"""
+    """[catalog/holdings-import] 등록 전 기록 삭제 / 적용한 기록"""
     applied = await import_file(admin_client_b, HEADER, ["EM1", "모모", "엔데"])
     url = f"/holding-imports/{applied['id']}"
     assert (await admin_client_b.delete(url)).status_code == 409
@@ -228,17 +221,9 @@ async def test_delete_applied_rejected(admin_client_b: AsyncClient) -> None:
 async def test_delete_scope_and_roles(
     admin_client: AsyncClient, admin_client_b: AsyncClient, kiosk_client_b: AsyncClient
 ) -> None:
-    """[catalog/holdings-import] 미리 보기 삭제 / 다른 기관과 권한"""
+    """[catalog/holdings-import] 등록 전 기록 삭제 / 다른 기관과 권한"""
     record = (await upload(admin_client_b, HEADER, ["EM1", "모모", "엔데"])).json()
     url = f"/holding-imports/{record['id']}"
     assert (await kiosk_client_b.delete(url)).status_code == 403
     assert (await admin_client.delete(url)).status_code == 404  # 다른 기관의 기록
     assert (await admin_client_b.get(url)).json()["status"] == "preview"
-
-
-async def test_delete_preview_internal_library(admin_client: AsyncClient) -> None:
-    """[catalog/holdings-import] 미리 보기 삭제 / 자체 대출 기관의 미리 보기 지우기"""
-    record = (await upload(admin_client, HEADER, ["EM1", "모모", "엔데"])).json()
-    url = f"/holding-imports/{record['id']}"
-    assert (await admin_client.delete(url)).status_code == 204
-    assert (await admin_client.get(url)).status_code == 404

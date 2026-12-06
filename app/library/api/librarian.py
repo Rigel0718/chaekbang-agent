@@ -1,6 +1,6 @@
 """AI 사서 대화 API. 키오스크와 관리자 모두 쓸 수 있다. 로직은 services/chat.py에 있다.
 
-프로필과 LLM은 `app/main.py`가 `app.state`에 둔다. 프로필은 기관의 운영 방식으로 고른다.
+프로필(하나)과 LLM은 `app/main.py`가 `app.state`에 둔다.
 질의 인코더(주제로 찾기의 벡터 질의)도 `app.state`에 처음 쓸 때 만들고, 서버가 끝날 때 닫는다.
 """
 
@@ -102,7 +102,7 @@ async def post_message(
         profile_name=PROFILE_NAME,
         selected_id=data.selected_library_book_id,
     )
-    profile = request.app.state.librarian_profiles[prepared.loan_mode]
+    profile = request.app.state.librarian_profile
     return StreamingResponse(
         encode_events(chat.stream_turn(session, llm, profile, prepared, encoder)),
         media_type="text/event-stream",

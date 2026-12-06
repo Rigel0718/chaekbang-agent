@@ -1,7 +1,6 @@
 """운영자: 새 기관과 첫 관리자·키오스크 계정, 운영 시간 처음 값을 만든다.
 
-    uv run python scripts/create_library.py --name "데모 작은도서관" \\
-        --loan-mode external --prefix demo
+    uv run python scripts/create_library.py --name "데모 작은도서관" --prefix demo
 
 계정은 `<접두어>-admin`, `<접두어>-kiosk`다. 비밀번호는 실행 중에 계정마다 두 번 입력받는다(화면에
 보이지 않는다). 인자·환경변수·`.env`에서 읽지 않고 출력하지 않는다. 운영 시간 처음 값은 화–토
@@ -25,7 +24,6 @@ from sqlalchemy.pool import NullPool  # noqa: E402
 
 from app.core.config import get_settings  # noqa: E402
 from app.core.errors import ConflictError  # noqa: E402
-from app.library.models.library import LoanMode  # noqa: E402
 from app.library.services.setup import (  # noqa: E402
     DEFAULT_LOAN_DAYS,
     create_library,
@@ -59,12 +57,6 @@ def _positive(value: str) -> int:
 def parse_args(argv: Sequence[str]) -> argparse.Namespace:
     parser = _Parser(description="새 기관과 첫 관리자·키오스크 계정을 만든다")
     parser.add_argument("--name", required=True, help="기관 이름 (겹치면 안 된다)")
-    parser.add_argument(
-        "--loan-mode",
-        required=True,
-        choices=[mode.value for mode in LoanMode],
-        help="external: 기존 대출 프로그램에서 대출, internal: 이 서비스에서 대출",
-    )
     parser.add_argument(
         "--loan-days", type=_positive, default=DEFAULT_LOAN_DAYS, help="기본 대출 기간(일)"
     )
@@ -107,7 +99,6 @@ async def run(args: argparse.Namespace, database_url: str, prompt: Prompt = getp
             created = await create_library(
                 session,
                 name=args.name,
-                loan_mode=LoanMode(args.loan_mode),
                 loan_days=args.loan_days,
                 prefix=args.prefix,
                 admin_password=admin_password,

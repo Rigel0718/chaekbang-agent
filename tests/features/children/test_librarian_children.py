@@ -8,7 +8,6 @@ from app.agent.llm import AssistantMessage, ToolResult, UserMessage
 from app.agent.models import RunStatus
 from app.features.children.tools import children_extension
 from app.library.librarian import REPAIRED_MESSAGE
-from app.library.models.library import LoanMode
 from app.library.recommendation.cards import build_cards
 from tests.agent.fakes import FakeLlm, answers, done
 from tests.conftest import Tenant
@@ -23,7 +22,7 @@ from tests.library.librarian_helpers import (
 
 
 def _profile():
-    return librarian(LoanMode.INTERNAL, children_extension())
+    return librarian(children_extension())
 
 
 def _results(llm: FakeLlm, request: int) -> list[ToolResult]:

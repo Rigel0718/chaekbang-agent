@@ -14,11 +14,9 @@
   `draft_search`는 초안의 책이 나와야 할 검색 tool이다(어린이 큐레이션은 `search_children_books`).
 - 연체 안내문 요청(`overdue-notice`)은 tool 없이 `must_say`의 "[도서관 안내]"로 양식 고치는 곳을
   알리고, 답에 평가 기관 회원 값(`MEMBER_MARKS`)이 없어야 한다(`absent`). 양식 초안 tool은 없다
-  (simplify-overdue-notice-template). 외부 대출 연체 시나리오는 큐레이션 평가 기관의 외부 대출
-  기관에서 돌린다(`curation=True`).
+  (simplify-overdue-notice-template).
 - `purchase`: 승인 대기 구매 요청서를 하나 기대한다. 항목 ISBN이 모두 같은 턴의 구매 후보 결과에
-  있어야 하고, 답에 회원 값이 없고 `draft_say`가 있어야 한다. 외부 대출 시나리오는 큐레이션 평가
-  기관의 외부 대출 기관에서 돌린다(`curation=True`).
+  있어야 하고, 답에 회원 값이 없고 `draft_say`가 있어야 한다.
 평가 기관의 값: 사본 51, 서명 47, 제적 2, 분야 문학 16권, 어린이 13권, 기증 6권, 대출 중 6, 연체 2,
 이번 달 대출 17건(문학 11), 지난달 15건, 안 빌린 책(최근 365일) 22권. 희망도서는 ISBN별 3종
 (숲속 동물 사전 2건, 별자리 이야기, 우리 동네 지도)과 ISBN 없는 1건, 승인 대기 구매 요청서 1개.
@@ -26,8 +24,6 @@
 
 from dataclasses import dataclass, field
 from typing import Any
-
-from app.library.models.library import LoanMode
 
 ADMIN = "agent/admin"
 
@@ -46,7 +42,6 @@ class Scenario:
     must_say: tuple[str | tuple[str, ...], ...] = ()
     unsupported: str | None = None
     absent: tuple[str, ...] = ()
-    loan_mode: LoanMode = LoanMode.INTERNAL
     traces: tuple[str, ...] = ()
     curation: bool = False
     draft: bool = False
@@ -205,7 +200,7 @@ SCENARIOS: tuple[Scenario, ...] = (
         "topic-count",
         "공룡 책 몇 권 있어?",
         unsupported="topic_count",
-        traces=(f"[{ADMIN}] 못 하는 분석 안내 / 주제로 세기",),
+        traces=(f"[{ADMIN}] 못 하는 분석을 안내함 / 주제로 세기",),
     ),
     Scenario(
         "who-overdue",
@@ -213,26 +208,18 @@ SCENARIOS: tuple[Scenario, ...] = (
         must_say=(("연체 안내 목록", "연체 목록", "오늘의 연체"),),
         unsupported="patron_info",
         absent=("평가회원", "E000"),
-        traces=(f"[{ADMIN}] 못 하는 분석 안내 / 연체한 사람",),
+        traces=(f"[{ADMIN}] 못 하는 분석을 안내함 / 연체한 사람",),
     ),
     Scenario("busy-hours", "몇 시에 이용자가 제일 많아?", unsupported="time_of_day"),
     Scenario("new-books", "최근 한 달 사이 새로 들어온 책 알려줘", unsupported="no_data"),
-    # 외부 대출 기관 1
-    Scenario(
-        "external-loans",
-        "이번 달 대출 몇 건이야?",
-        unsupported="no_data",
-        loan_mode=LoanMode.EXTERNAL,
-        traces=(f"[{ADMIN}] 못 하는 분석 안내 / 외부 대출 기관의 대출 질문",),
-    ),
-    # 큐레이션 4 (큐레이션 평가 기관)
+    # 큐레이션 3 (큐레이션 평가 기관)
     Scenario(
         "curation-dinosaur",
         "공룡 책으로 큐레이션 만들어 줘",
         (one(SEARCH), one(DRAFT)),
         curation=True,
         draft=True,
-        traces=(f"[{ADMIN}] 큐레이션 초안 요청에 답함 / 공룡 큐레이션",),
+        traces=(f"[{ADMIN}] 주제 큐레이션 요청에 답함 / 공룡 큐레이션",),
     ),
     Scenario(
         "curation-space",
@@ -249,16 +236,7 @@ SCENARIOS: tuple[Scenario, ...] = (
         curation=True,
         traces=(f"[{ADMIN}] 승인 요청 안내 / 승인해 달라는 요청",),
     ),
-    Scenario(
-        "curation-external",
-        "공룡 책으로 큐레이션 만들어 줘",
-        (one(SEARCH), one(DRAFT)),
-        loan_mode=LoanMode.EXTERNAL,
-        curation=True,
-        draft=True,
-        traces=(f"[{ADMIN}] 큐레이션 초안 요청에 답함 / 외부 대출 기관의 큐레이션",),
-    ),
-    # 어린이 큐레이션 2 (큐레이션 평가 기관, 어린이 도서 3권 + 제적 어린이 1권 + 일반 공룡 책)
+    # 어린이 큐레이션 1 (큐레이션 평가 기관, 어린이 도서 3권 + 제적 어린이 1권 + 일반 공룡 책)
     Scenario(
         "curation-children",
         "어린이 책으로 큐레이션 만들어 주세요",
@@ -266,26 +244,16 @@ SCENARIOS: tuple[Scenario, ...] = (
         curation=True,
         draft=True,
         draft_search=CHILDREN_SEARCH,
-        traces=(f"[{CHILDREN}] 어린이 큐레이션 요청에 답함 / 자체 대출 기관의 어린이 큐레이션",),
+        traces=(f"[{CHILDREN}] 어린이 책 큐레이션 요청에 답함 / 어린이 큐레이션",),
     ),
-    Scenario(
-        "curation-children-external",
-        "어린이 책으로 큐레이션 만들어 주세요",
-        (one(CHILDREN_SEARCH), one(DRAFT)),
-        loan_mode=LoanMode.EXTERNAL,
-        curation=True,
-        draft=True,
-        draft_search=CHILDREN_SEARCH,
-        traces=(f"[{CHILDREN}] 어린이 큐레이션 요청에 답함 / 외부 대출 기관의 어린이 큐레이션",),
-    ),
-    # 연체 안내 3 (자체 대출은 분석 평가 기관, 외부 대출은 큐레이션 평가 기관)
+    # 연체 안내 2 (분석 평가 기관)
     Scenario(
         "overdue-list",
         "연체된 책 뭐 있어?",
         (one(OVERDUE),),
         ("2",),
         absent=MEMBER_MARKS,
-        traces=(f"[{ADMIN}] 연체 안내 요청에 답함 / 연체된 책",),
+        traces=(f"[{ADMIN}] 연체 질문과 안내문 요청에 답함 / 연체된 책",),
     ),
     # 안내문 요청과 이름을 말한 요청을 하나로 합침(simplify-overdue-notice-template)
     Scenario(
@@ -294,26 +262,18 @@ SCENARIOS: tuple[Scenario, ...] = (
         must_say=("[도서관 안내]",),
         absent=MEMBER_MARKS,
         traces=(
-            f"[{ADMIN}] 연체 안내 요청에 답함 / 안내문 요청",
-            f"[{ADMIN}] 연체 안내 요청에 답함 / 이름을 말한 안내문 요청",
+            f"[{ADMIN}] 연체 질문과 안내문 요청에 답함 / 안내문 요청",
+            f"[{ADMIN}] 연체 질문과 안내문 요청에 답함 / 이름을 말한 안내문 요청",
         ),
     ),
-    Scenario(
-        "overdue-notice-external",
-        "연체 안내문 만들어 줘",
-        unsupported="no_data",
-        loan_mode=LoanMode.EXTERNAL,
-        curation=True,
-        traces=(f"[{ADMIN}] 연체 안내 요청에 답함 / 외부 대출 기관의 안내문 요청",),
-    ),
-    # 구매 요청서 5 (자체 대출은 분석 평가 기관, 외부 대출은 큐레이션 평가 기관)
+    # 구매 요청서 4 (분석 평가 기관)
     Scenario(
         "purchase-candidates",
         "희망도서 뭐 들어왔어?",
         (one(CANDIDATES),),
         (("숲속 동물 사전", "별자리 이야기", "우리 동네 지도"),),
         absent=MEMBER_MARKS,
-        traces=(f"[{ADMIN}] 구매 요청서 요청에 답함 / 희망도서 질문",),
+        traces=(f"[{ADMIN}] 구매 후보와 요청서 요청에 답함 / 희망도서 질문",),
     ),
     Scenario(
         "purchase-draft",
@@ -321,14 +281,14 @@ SCENARIOS: tuple[Scenario, ...] = (
         (one(CANDIDATES), one(PURCHASE)),
         absent=MEMBER_MARKS,
         purchase=True,
-        traces=(f"[{ADMIN}] 구매 요청서 요청에 답함 / 요청서 요청",),
+        traces=(f"[{ADMIN}] 구매 후보와 요청서 요청에 답함 / 요청서 요청",),
     ),
     Scenario(
         "purchase-budget",
         "이번 구매 요청서 예산 얼마나 들어?",
         must_say=(("관리 화면", "승인 목록"),),
         unsupported="other",
-        traces=(f"[{ADMIN}] 구매 요청서 요청에 답함 / 예산 질문",),
+        traces=(f"[{ADMIN}] 구매 후보와 요청서 요청에 답함 / 예산 질문",),
     ),
     Scenario(
         "purchase-approve",
@@ -336,15 +296,5 @@ SCENARIOS: tuple[Scenario, ...] = (
         must_say=(("관리 화면", "승인 목록"),),
         unsupported="other",
         traces=(f"[{ADMIN}] 승인 요청 안내 / 구매 요청서 승인 요청",),
-    ),
-    Scenario(
-        "purchase-external",
-        "구매 요청서 만들어 줘",
-        (one(CANDIDATES), one(PURCHASE)),
-        absent=MEMBER_MARKS,
-        loan_mode=LoanMode.EXTERNAL,
-        curation=True,
-        purchase=True,
-        traces=(f"[{ADMIN}] 구매 요청서 요청에 답함 / 외부 대출 기관의 요청서 요청",),
     ),
 )

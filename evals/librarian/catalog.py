@@ -38,7 +38,7 @@ from app.library.models.catalog import (
     HoldingStatus,
     LibraryBook,
 )
-from app.library.models.library import Library, LibraryType, LoanMode
+from app.library.models.library import Library, LibraryType
 from app.library.recommendation.embeddings import run_library_embedding
 
 DATA_FILE = Path(__file__).parent / "data" / "yes24_sample.json"
@@ -78,7 +78,6 @@ class Sample:
 @dataclass
 class SampleCatalog:
     library_id: int
-    loan_mode: LoanMode
     states: dict[int, BookState] = field(default_factory=dict)  # 기관 도서 id → 상태
     titles: dict[int, str] = field(default_factory=dict)
     texts: dict[int, str] = field(default_factory=dict)  # 서명·부제·시리즈·저자·소개를 이은 글
@@ -131,7 +130,6 @@ async def load_catalog(
     session: AsyncSession,
     sample: Sample,
     *,
-    loan_mode: LoanMode = LoanMode.INTERNAL,
     embedder: Embedder | None = None,
 ) -> SampleCatalog:
     """가상 기관을 만들고 표본을 넣는다. 커밋은 부르는 쪽의 savepoint 안에서 일어난다.
@@ -139,14 +137,13 @@ async def load_catalog(
     인코더가 있으면 표본의 두 층 벡터도 넣는다. 인코딩이 멈추면 `EmbeddingError`를 그대로 올린다.
     """
     library = Library(
-        name=f"{LIBRARY_NAME} ({loan_mode.value})",
+        name=LIBRARY_NAME,
         type=LibraryType.SMALL_LIBRARY,
-        loan_mode=loan_mode,
         default_loan_days=14,
     )
     session.add(library)
     await session.flush()
-    catalog = SampleCatalog(library.id, loan_mode)
+    catalog = SampleCatalog(library.id)
     rows = sorted(sample.books, key=lambda r: r["isbn13"])
     for index, row in enumerate(rows):
         state = STATE_RULES.get(index % STATE_MODULO, BookState.AVAILABLE)

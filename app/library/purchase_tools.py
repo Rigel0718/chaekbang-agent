@@ -1,7 +1,7 @@
 """구매 요청서 tool: 운영 에이전트의 `list_purchase_candidates`, `draft_purchase_request`.
 
 두 tool 모두 구매 후보 REST·요청서 REST와 같은 service(`services/purchase_candidates.py`,
-`services/purchase_requests.py`)를 부른다. 기관은 실행기가 정한다. 두 운영 방식 프로필에 모두 있다.
+`services/purchase_requests.py`)를 부른다. 기관은 실행기가 정한다.
 
 - 회원 값은 LLM에 가지 않는다. 후보 결과는 허용 목록 필드(`PurchaseCandidates`)뿐이고 희망도서는
   신청 건수만 있다.
@@ -37,8 +37,8 @@ from app.library.services import purchase_candidates as candidates_svc
 from app.library.services import purchase_requests as svc
 
 PERIOD_DESCRIPTION = (
-    "자체 대출 기관의 인기 후보를 셀 기간 프리셋. 말하지 않았으면 null(기본 기간). 답에서 기간은 "
-    "결과의 period.label로 말한다. 외부 대출 기관에서는 쓰지 않는다"
+    "인기 후보를 셀 기간 프리셋. 말하지 않았으면 null(기본 기간). 답에서 기간은 "
+    "결과의 period.label로 말한다"
 )
 
 
@@ -134,8 +134,8 @@ def present_draft(data: DraftPurchaseInput, output: dict[str, Any]) -> DraftLink
 LIST_PURCHASE_CANDIDATES = Tool(
     "list_purchase_candidates",
     "보충 구매 후보를 본다. wishes는 처리 전 희망도서(ISBN별, request_count는 신청 건수), "
-    "wishes_without_isbn은 ISBN이 없어 후보에서 뺀 신청 건수, popular는 많이 빌리는 책(basis가 "
-    "loan_count면 기간 대출 수, imported_status면 가져온 파일 기준 대출 중 상태와 synced_at), "
+    "wishes_without_isbn은 ISBN이 없어 후보에서 뺀 신청 건수, popular는 많이 빌리는 책(basis는 "
+    "loan_count, loans는 기간 대출 수), "
     "fields는 분야별 권수와 권당 대출이다. 누가 신청했는지와 가격은 없다.",
     CandidatesInput,
     _candidates,

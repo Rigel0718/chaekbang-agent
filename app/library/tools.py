@@ -100,7 +100,6 @@ NO_SHELF: Shelf = (None, None)
 
 def _base(candidate: Candidate, shelf: Shelf) -> dict[str, Any]:
     book = candidate.library_book
-    synced = candidate.status_synced_at
     location, call_number = shelf
     return {
         "library_book_id": book.id,
@@ -111,7 +110,6 @@ def _base(candidate: Candidate, shelf: Shelf) -> dict[str, Any]:
         "series_name": book.book.series_name if book.book is not None else None,
         "available_count": candidate.available_count,
         "on_loan_count": candidate.on_loan_count,
-        "status_synced_at": synced.isoformat() if synced else None,
         "shelf_location": location,
         "call_number": call_number,
         "call_number_class": kdc_class_name(call_number),
@@ -308,7 +306,6 @@ def guide_result(guide: GuideRead) -> dict[str, Any]:
             "loan_days": guide.loan_days,
             "loan_limit": guide.loan_limit,
             "due_on_closed_day": guide.due_on_closed_day.value,
-            "due_is_estimate": guide.due_is_estimate,
         },
         "entries": [
             {"kind": e.kind.value, "title": e.title, "body": e.body} for e in guide.entries

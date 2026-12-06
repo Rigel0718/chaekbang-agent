@@ -12,7 +12,7 @@ from app.agent.tools import ToolContext
 from app.core.text import compact
 from app.features.children.rules import is_children_category
 from app.features.children.tools import SEARCH_CHILDREN_BOOKS, children_extension
-from app.library.librarian import LibrarianAnswer, Recommendation, build_librarian_profiles
+from app.library.librarian import LibrarianAnswer, Recommendation, build_librarian_profile
 from app.library.models.catalog import LibraryBook
 from app.library.recommendation.cards import build_cards
 from app.library.recommendation.search import SEARCH_LIMIT, search_collection
@@ -32,7 +32,7 @@ def _scenario(scenario_id: str):
 
 
 def _profile(catalog: SampleCatalog):
-    return build_librarian_profiles((children_extension(),))[catalog.loan_mode]
+    return build_librarian_profile((children_extension(),))
 
 
 # --- 적재 ---

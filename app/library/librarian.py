@@ -1,4 +1,4 @@
-"""AI 사서 프로필. 답 구조, 프롬프트, 운영 방식별 프로필, 정리 규칙.
+"""AI 사서 프로필. 답 구조, 프롬프트, 프로필 하나, 정리 규칙.
 
 조립은 `app/main.py`가 한다. 기관 개별 기능은 `LibrarianExtension`으로 tool, 최종 검사, 프롬프트
 문구를 넘기고, 이 모듈은 기능을 이름으로 부르지 않는다. 프롬프트에는 기관 이름 같은 값을 넣지 않아
@@ -13,7 +13,6 @@ from pydantic import Field
 from app.agent.profile import FinalCheck, Profile, Violation
 from app.agent.tools import AnswerTool, Tool, ToolInput
 from app.library.curation_tools import GET_CURATIONS
-from app.library.models.library import LoanMode
 from app.library.recommendation.checks import HoldingCheck
 from app.library.tools import (
     FIND_BOOK,
@@ -137,17 +136,7 @@ suggest_book_request를 false로 한다(화면이 같은 안내를 다시 붙이
 묻지 않는다. 신청 여부나 결과는 여기서 확인할 수 없다.
 """
 
-LOAN_NOTES = {
-    LoanMode.EXTERNAL: """\
-대출 안내
-- 이 도서관은 기존 대출 프로그램의 자료를 가져와 쓴다. 대출 상태는 마지막으로 가져온 때 기준이라 \
-지금과 다를 수 있다. 화면에 갱신 시각이 함께 나온다.
-- 대출과 반납은 도서관의 대출 데스크나 담당자에게 한다. 이 화면에는 대출 기능이 없다. "빌리고 \
-싶어요", "반납할게요"에는 대출 데스크를 안내한다.
-- 안내의 반납 예정일은 예상이다(due_is_estimate). 정확한 날짜는 대출할 때 데스크에서 확인하라고 \
-알린다.
-""",
-    LoanMode.INTERNAL: """\
+LOAN_NOTE = """\
 대출 안내
 - 대출 상태는 지금 기준이다. available_count가 0이면 모두 대출 중이라 반납되면 빌릴 수 \
 있다고 알린다.
@@ -155,12 +144,11 @@ LOAN_NOTES = {
 등록번호(책 뒤 바코드 아래 번호)로 직접 한다. 반납은 로그인 없이 등록번호로 한다. 대화로는 \
 처리하지 않는다. "빌리고 싶어요", "반납할게요"에는 [대출·반납]을 안내하고, 회원번호나 휴대폰 \
 번호를 묻거나 이용자가 말한 번호를 다시 쓰지 않는다.
-""",
-}
+"""
 
 
-def system_prompt(loan_mode: LoanMode, notes: Sequence[str] = ()) -> str:
-    parts = [BASE_PROMPT, LOAN_NOTES[loan_mode], *notes]
+def system_prompt(notes: Sequence[str] = ()) -> str:
+    parts = [BASE_PROMPT, LOAN_NOTE, *notes]
     return "\n".join(part.rstrip("\n") + "\n" for part in parts)
 
 
@@ -175,10 +163,8 @@ def repair(answer: LibrarianAnswer, violations: Sequence[Violation]) -> Libraria
     )
 
 
-def build_librarian_profiles(
-    extensions: Sequence[LibrarianExtension] = (),
-) -> dict[LoanMode, Profile]:
-    """운영 방식별 프로필. 평가도 이 함수를 부른다."""
+def build_librarian_profile(extensions: Sequence[LibrarianExtension] = ()) -> Profile:
+    """AI 사서 프로필. 서버와 평가가 이 함수를 부른다."""
     tools = (
         SEARCH_COLLECTION,
         FIND_BOOK,
@@ -190,16 +176,13 @@ def build_librarian_profiles(
     )
     checks = (HoldingCheck(), *(c for e in extensions for c in e.final_checks))
     notes = [e.prompt_note for e in extensions if e.prompt_note]
-    return {
-        mode: Profile(
-            name=PROFILE_NAME,
-            version=PROFILE_VERSION,
-            system_prompt=system_prompt(mode, notes),
-            tools=tools,
-            answer_tool=ANSWER_TOOL,
-            fallback_answer=FALLBACK_ANSWER,
-            final_checks=checks,
-            repair=repair,
-        )
-        for mode in LoanMode
-    }
+    return Profile(
+        name=PROFILE_NAME,
+        version=PROFILE_VERSION,
+        system_prompt=system_prompt(notes),
+        tools=tools,
+        answer_tool=ANSWER_TOOL,
+        fallback_answer=FALLBACK_ANSWER,
+        final_checks=checks,
+        repair=repair,
+    )

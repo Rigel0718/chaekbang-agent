@@ -1,6 +1,6 @@
 // 회원 탭: 목록과 찾기·정렬, 등록(회원번호는 비우면 서버가 매김). 줄을 누르면 회원 정보 창:
 // 기본 정보, 지금 이용(대출 중인 책, 처리 전 희망도서), [수정]·[삭제]. 회원 값은 화면 메모리에만 두고
-// 탭에 들어올 때마다 비우고 서버에서 다시 읽는다. 운영 방식은 main.js가 넘긴다.
+// 탭에 들어올 때마다 비우고 서버에서 다시 읽는다.
 import { api, GENERIC_ERROR } from "../shared/api.js";
 import { createDialog } from "../shared/dialog.js";
 import { button, el } from "../shared/dom.js";
@@ -14,7 +14,7 @@ const NEED_PHONE = "휴대폰 번호를 넣어 주세요.";
 const REGISTERED = (number) => `회원번호 ${number}로 등록했어요.`;
 const NO_LOANS = "대출 중인 책이 없어요.";
 const NO_REQUESTS = "처리 전 희망도서가 없어요.";
-// 서버 정렬 값(MemberSort)과 이름. 연체 순은 자체 대출 기관만 고른다.
+// 서버 정렬 값(MemberSort)과 이름
 const SORTS = [
   ["number", "회원번호 순"],
   ["recent", "최근 등록 순"],
@@ -47,12 +47,9 @@ function lateBadge(text) {
   return el("span", { className: "status-badge is-late", text });
 }
 
-// ui: index.html의 회원 요소들, mode(), onUnauthorized()
+// ui: index.html의 회원 요소들, onUnauthorized()
 export function createMembers(ui) {
-  const internal = ui.mode() === "internal";
-  const COLUMNS = internal
-    ? ["회원번호", "이름", "휴대폰 번호", "대출 중", "등록일"]
-    : ["회원번호", "이름", "휴대폰 번호", "등록일"];
+  const COLUMNS = ["회원번호", "이름", "휴대폰 번호", "대출 중", "등록일"];
   let query = "";
   let offset = 0;
   let view = 0; // 목록을 새로 읽으면 늘어난다. 늦게 온 응답을 버린다.
@@ -61,9 +58,7 @@ export function createMembers(ui) {
   let activityView = 0; // 창을 열고 닫을 때마다 늘어난다. 늦게 온 지금 이용 응답을 버린다.
 
   ui.sort.replaceChildren(
-    ...SORTS.filter(([value]) => value !== "overdue" || internal).map(([value, label]) =>
-      el("option", { text: label, attrs: { value } }),
-    ),
+    ...SORTS.map(([value, label]) => el("option", { text: label, attrs: { value } })),
   );
 
   function fail(error, target = ui.error) {
@@ -89,17 +84,15 @@ export function createMembers(ui) {
 
   function drawActivity(activity) {
     const parts = [];
-    if (internal) {
-      const loans = activity.loans.map((loan) => {
-        const line = el("li", {
-          className: "activity-line",
-          text: `${loan.title} · ${loan.accession_number} · 반납 예정일 ${monthDay(loan.due_on)}`,
-        });
-        if (loan.overdue_days > 0) line.append(" ", lateBadge(`연체 ${loan.overdue_days}일`));
-        return line;
+    const loans = activity.loans.map((loan) => {
+      const line = el("li", {
+        className: "activity-line",
+        text: `${loan.title} · ${loan.accession_number} · 반납 예정일 ${monthDay(loan.due_on)}`,
       });
-      parts.push(section(`대출 중 ${activity.loans.length}권`, loans, NO_LOANS));
-    }
+      if (loan.overdue_days > 0) line.append(" ", lateBadge(`연체 ${loan.overdue_days}일`));
+      return line;
+    });
+    parts.push(section(`대출 중 ${activity.loans.length}권`, loans, NO_LOANS));
     const requests = activity.book_requests.map((request) => {
       const by = request.author ? ` · ${request.author}` : "";
       return el("li", { className: "activity-line", text: `${request.title}${by} · 신청 ${monthDay(request.created_at)}` });
@@ -189,7 +182,7 @@ export function createMembers(ui) {
   function viewRow(member) {
     const row = el("tr", { className: "member-line", attrs: { tabindex: "0", "aria-haspopup": "dialog", "data-member-id": String(member.id) } });
     row.append(...cells([member.member_number, member.name, formatPhone(member.phone)]));
-    if (internal) row.append(loanCell(member));
+    row.append(loanCell(member));
     row.append(el("td", { text: registeredOn(member.created_at) }));
     // 줄을 누르거나, 줄에 초점을 두고 Enter를 누르면 회원 정보 창을 연다
     row.addEventListener("click", () => openInfo(member, row));

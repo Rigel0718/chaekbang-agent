@@ -19,7 +19,7 @@ from app.features.children.rules import is_children_request
 from app.features.children.service import related_scope as children_related_scope
 from app.features.children.tools import children_extension
 from app.library.hooks import register_related_scope
-from app.library.librarian import build_librarian_profiles
+from app.library.librarian import build_librarian_profile
 from app.library.models.library import Library
 from app.library.services import chat
 from app.seed.experiment import LIBRARY_NAME
@@ -185,7 +185,7 @@ def test_children_sentences() -> None:
 
 async def _profile(catalog, capture: Capture):
     register_related_scope(children_related_scope)
-    base = build_librarian_profiles((children_extension(),))[catalog.loan_mode]
+    base = build_librarian_profile((children_extension(),))
     return capturing(base, capture)
 
 
@@ -243,7 +243,7 @@ async def test_capture_two_searches_and_steps(session: AsyncSession, tmp_path: P
     )
     assert [s.name for s in steps] == ["search_collection", "search_collection"]
     assert all(s.detail is None for s in steps)  # 낱말은 실행 기록에 없다
-    unwrapped = build_librarian_profiles((children_extension(),))[catalog.loan_mode]
+    unwrapped = build_librarian_profile((children_extension(),))
     assert [t.record_fields for t in profile.tools] == [t.record_fields for t in unwrapped.tools]
     run = item_run(topic, result, calls, catalog.key_of)
     assert run.tool_top == [catalog.key_of[i] for i in calls[0].books[:5]]

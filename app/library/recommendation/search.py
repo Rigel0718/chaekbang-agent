@@ -7,7 +7,6 @@
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import datetime
 
 from sqlalchemy import ColumnElement, Select, case, func, literal, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -16,7 +15,6 @@ from app.central.models import Book
 from app.core.tenancy import get_owned
 from app.core.text import compact, compact_sql, korean_order
 from app.library.models.catalog import Holding, HoldingStatus, LibraryBook
-from app.library.models.library import Library, LoanMode
 
 LABEL = "책"
 SEARCH_LIMIT = 10
@@ -38,7 +36,6 @@ class Candidate:
     library_book: LibraryBook
     available_count: int
     on_loan_count: int
-    status_synced_at: datetime | None  # 외부 대출 기관만. 사본 중 가장 오래된 갱신 시각
 
     @property
     def recommendable(self) -> bool:
@@ -79,24 +76,16 @@ def _score(keywords: Sequence[str]) -> ColumnElement:
 
 
 def _counts(library_id: int):
-    synced_missing = func.bool_or(Holding.last_synced_at.is_(None))
     return (
         select(
             Holding.library_book_id,
             func.count().filter(Holding.status == HoldingStatus.AVAILABLE).label("available"),
             func.count().filter(Holding.status == HoldingStatus.ON_LOAN).label("on_loan"),
-            case((synced_missing, None), else_=func.min(Holding.last_synced_at)).label("synced"),
         )
         .where(Holding.library_id == library_id, Holding.status.in_(RECOMMENDABLE_STATUSES))
         .group_by(Holding.library_book_id)
         .subquery()
     )
-
-
-async def _loan_mode(session: AsyncSession, library_id: int) -> LoanMode:
-    mode = await session.scalar(select(Library.loan_mode).where(Library.id == library_id))
-    assert mode is not None
-    return mode
 
 
 def clean_keywords(keywords: Sequence[str]) -> list[str]:
@@ -114,12 +103,12 @@ def ranked_query(library_id: int, words: Sequence[str], within: Select | None = 
 
     words는 `clean_keywords`를 거친 낱말이다. 낱말이 없으면 둘러보기 순서다. 키워드 검색과
     깊은 키워드 순위(`topic.py`)가 같은 점수와 같은 순서 규칙을 쓰게 한곳에 둔다.
-    행은 (기관 도서, 대출 가능 수, 대출 중 수, 갱신 시각)이다.
+    행은 (기관 도서, 대출 가능 수, 대출 중 수)이다.
     """
     counts = _counts(library_id)
     score = _score(words) if words else literal(0)
     query = (
-        select(LibraryBook, counts.c.available, counts.c.on_loan, counts.c.synced)
+        select(LibraryBook, counts.c.available, counts.c.on_loan)
         .join(counts, counts.c.library_book_id == LibraryBook.id)
         .outerjoin(Book, Book.id == LibraryBook.book_id)
         .where(LibraryBook.library_id == library_id)
@@ -151,12 +140,8 @@ async def search_collection(
     query = ranked_query(library_id, clean_keywords(keywords), within).limit(
         min(limit, SEARCH_LIMIT)
     )
-    external = await _loan_mode(session, library_id) == LoanMode.EXTERNAL
     rows = await session.execute(query)
-    return [
-        Candidate(book, available, on_loan, synced if external else None)
-        for book, available, on_loan, synced in rows.unique()
-    ]
+    return [Candidate(book, available, on_loan) for book, available, on_loan in rows.unique()]
 
 
 async def get_candidates(
@@ -167,14 +152,13 @@ async def get_candidates(
         return {}
     counts = _counts(library_id)
     rows = await session.execute(
-        select(LibraryBook, counts.c.available, counts.c.on_loan, counts.c.synced)
+        select(LibraryBook, counts.c.available, counts.c.on_loan)
         .outerjoin(counts, counts.c.library_book_id == LibraryBook.id)
         .where(LibraryBook.library_id == library_id, LibraryBook.id.in_(library_book_ids))
     )
-    external = await _loan_mode(session, library_id) == LoanMode.EXTERNAL
     return {
-        book.id: Candidate(book, available or 0, on_loan or 0, synced if external else None)
-        for book, available, on_loan, synced in rows.unique()
+        book.id: Candidate(book, available or 0, on_loan or 0)
+        for book, available, on_loan in rows.unique()
     }
 
 

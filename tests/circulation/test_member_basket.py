@@ -415,7 +415,10 @@ async def test_remove_and_clear(me: AsyncClient, session: AsyncSession, library_
 async def test_shows_current_state(
     me: AsyncClient, session: AsyncSession, library_a: Tenant
 ) -> None:
-    """[circulation/member-basket] 지금 상태로 보여 줌 / 대출 상태가 바뀜, 소장에서 빠짐, 돌아옴"""
+    """[circulation/member-basket] 불러올 때의 상태로 보여 줌 / 대출 상태가 바뀜, 소장에서 빠짐,
+
+    다시 소장이 되면 돌아옴
+    """
     book = await _book(session, library_a.id)
     await me.put(f"/basket/{book['id']}")
     await session.execute(text("UPDATE holdings SET status = 'on_loan'"))
@@ -428,17 +431,12 @@ async def test_shows_current_state(
     assert await _ids(me) == [book["id"]]
 
 
-async def test_external_library_has_synced_time(
-    session: AsyncSession, library_b: Tenant, kiosk_client_b: AsyncClient
-) -> None:
-    """[circulation/member-basket] 지금 상태로 보여 줌 / 외부 대출 기관의 갱신 시각"""
-    await add_member(session, library_b.id, "B0001", phone=PHONE)
-    synced = clock.now() - timedelta(days=1)
-    book = await add_held_book(session, library_b.id, "available", synced=[synced])
-    await login_member(kiosk_client_b, PHONE)
-    await kiosk_client_b.put(f"/basket/{book['id']}")
-    shown = (await kiosk_client_b.get("/basket")).json()["books"][0]
-    assert shown["status_synced_at"] is not None
+async def test_no_synced_time(me: AsyncClient, session: AsyncSession, library_a: Tenant) -> None:
+    """[circulation/member-basket] 불러올 때의 상태로 보여 줌 / 갱신 시각 없음"""
+    book = await _book(session, library_a.id)
+    await me.put(f"/basket/{book['id']}")
+    shown = (await me.get("/basket")).json()["books"][0]
+    assert "status_synced_at" not in shown
 
 
 # --- 회원 값이 없음 ---

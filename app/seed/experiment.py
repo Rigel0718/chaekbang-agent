@@ -50,7 +50,7 @@ from app.library.models.catalog import (
     HoldingStatus,
     LibraryBook,
 )
-from app.library.models.library import Library, LibraryType, LoanMode, StaffRole, StaffUser
+from app.library.models.library import Library, LibraryType, StaffRole, StaffUser
 
 LIBRARY_NAME = "실험용 가상 작은도서관"
 LOGIN_PREFIX = "experiment"
@@ -158,7 +158,6 @@ async def _library(
         .values(
             name=LIBRARY_NAME,
             type=LibraryType.SMALL_LIBRARY,
-            loan_mode=LoanMode.INTERNAL,
             default_loan_days=LOAN_DAYS,
         )
         .on_conflict_do_nothing(index_elements=["name"])

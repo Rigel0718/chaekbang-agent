@@ -11,7 +11,6 @@ from app.agent.llm import ToolResult
 from app.features.children.service import related_scope
 from app.features.children.tools import children_extension
 from app.library import hooks
-from app.library.models.library import LoanMode
 from app.library.services.related import SESSION_BOOKS, related_for_session, similar_for_book
 from tests.agent.fakes import FakeLlm, answers
 from tests.conftest import Tenant
@@ -31,7 +30,7 @@ def children_scope(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def _profile():
-    return librarian(LoanMode.INTERNAL, children_extension())
+    return librarian(children_extension())
 
 
 async def _mixed(session: AsyncSession, library_id: int) -> dict[str, int]:

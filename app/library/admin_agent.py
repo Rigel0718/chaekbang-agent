@@ -1,19 +1,18 @@
-"""운영 에이전트 프로필. 답 구조, 프롬프트, 운영 방식별 프로필.
+"""운영 에이전트 프로필. 답 구조, 프롬프트, 프로필 하나.
 
 관리 담당자의 장서·대출 질문에 정해진 분석 tool(`analytics_tools.py`)의 결과로 답한다. 주제
 큐레이션을 요청하면 소장 도서 검색(AI 사서와 같은 tool)으로 찾은 책으로 초안을 만들어 승인 대기로
-올린다(`curation_tools.py`). 자체 대출 기관에서는 연체 목록을 본다(`overdue_tools.py`). 연체 안내
-양식은 쓰지 않고 [도서관 안내] 탭을 안내한다(기본 양식이 있어 승인할 일이 없다). 두 운영 방식 모두
-구매 후보(희망도서·인기·분야 숫자)를 보고 그 후보의 ISBN으로 보충 구매 요청서 초안을 승인 대기로
-올린다(`purchase_tools.py`). 금액은 LLM이 보지 않는다(관리 화면에서 정가로 계산하고 승인 때 기록).
+올린다(`curation_tools.py`). 연체 목록을 본다(`overdue_tools.py`). 연체 안내 양식은 쓰지 않고
+[도서관 안내] 탭을 안내한다(기본 양식이 있어 승인할 일이 없다). 구매 후보(희망도서·인기·분야
+숫자)를 보고 그 후보의 ISBN으로 보충 구매 요청서 초안을 승인 대기로 올린다(`purchase_tools.py`).
+금액은 LLM이 보지 않는다(관리 화면에서 정가로 계산하고 승인 때 기록).
 회원 값은 LLM에 가지 않는다. 승인·게시·확정 tool은 없다. 숫자는 tool이 내고, LLM은 분석·기간·축을
 고르고 결과를 옮겨 말한다. 정해진 분석으로 답할 수 없는 질문은 못 한다고 말하고
 종류(`unsupported`)를 고른다. 종류는 실행 행에 남고(최종 답의 기록 필드), 질문 문장은 남지 않는다.
 
 조립은 `app/main.py`가 한다. 기관 개별 기능은 `AdminExtension`으로 분석 축, tool, 프롬프트 문구를
-넘기고, 이 모듈은 기능을 이름으로 부르지 않는다. 기능 tool은 두 운영 방식에 모두 들어간다.
-프롬프트에 날짜 같은 실행마다 바뀌는 값을 넣지 않는다. 외부 대출 기관에는 대출 행이 없어 대출
-tool과 연체 목록 tool을 빼고, 연체 안내 규칙도 자체 대출 기관의 문구에만 둔다.
+넘기고, 이 모듈은 기능을 이름으로 부르지 않는다. 프롬프트에 날짜 같은 실행마다 바뀌는 값을
+넣지 않는다. 모든 기관이 분석 tool 넷과 연체 목록 tool을 받는다(`remove-loan-mode`).
 
 최종 검사는 없다. 답의 숫자가 tool 결과에 있는지는 평가(`evals/admin_agent`)로 먼저 잰다(design
 `add-admin-agent` 결정 11).
@@ -30,7 +29,6 @@ from app.agent.tools import AnswerTool, Tool, ToolInput
 from app.library.analytics.axes import AnalysisAxis
 from app.library.analytics_tools import analytics_tools
 from app.library.curation_tools import DRAFT_CURATION
-from app.library.models.library import LoanMode
 from app.library.overdue_tools import LIST_OVERDUE_LOANS
 from app.library.purchase_tools import DRAFT_PURCHASE_REQUEST, LIST_PURCHASE_CANDIDATES
 from app.library.tools import SEARCH_COLLECTION
@@ -53,7 +51,7 @@ class Unsupported(StrEnum):
     PATRON_INFO = "patron_info"  # 이용자·회원 개인에 대한 질문
     TIME_OF_DAY = "time_of_day"  # 시간대·요일별 이용
     OTHER_LIBRARY = "other_library"  # 다른 도서관과 비교
-    NO_DATA = "no_data"  # 이 도서관에 그 데이터가 없음(입수일, 외부 대출 기관의 대출 기록 등)
+    NO_DATA = "no_data"  # 이 도서관에 그 데이터가 없음(입수일 등)
     OTHER = "other"
 
 
@@ -186,8 +184,7 @@ unsupported=other로 답한다.
 - 분석으로 답했으면 unsupported는 null이다.
 """
 
-LOAN_NOTES = {
-    LoanMode.INTERNAL: """\
+LOAN_NOTE = """\
 대출 기록
 - 이 도서관은 이 시스템으로 대출한다. 대출 수와 대출 중 상태는 지금 기준이다.
 
@@ -199,50 +196,32 @@ LOAN_NOTES = {
 안내 양식에서 고칠 수 있다고 답한다. 이 시스템은 문자를 보내지 않아 담당자가 [오늘의 연체]를 보고 \
 연락한다고 알린다. 양식 문장을 직접 지어 주지 않는다. unsupported는 null이다.
 - 담당자가 회원 이름, 회원번호, 전화번호를 말해도 답에 되풀이하지 않는다.
-""",
-    LoanMode.EXTERNAL: """\
-대출 기록
-- 이 도서관은 기존 대출 프로그램으로 대출한다. 이 시스템에는 대출 기록이 없어 대출 수, 기간별 \
-대출 순위, 안 빌린 책, 연체를 알 수 없고 연체 안내문도 만들 수 없다. 이런 질문은 \
-unsupported=no_data로 안내하고 숫자를 말하지 않는다.
-- 사본의 대출 중 상태는 마지막으로 가져온 파일 기준이다. get_collection_status의 상태 묶기로 알려 \
-줄 수 있고, 지금과 다를 수 있다고 알린다.
-- 구매 후보의 인기(popular)는 basis가 imported_status이고, 마지막으로 가져온 파일 기준 대출 중 \
-상태다. 인기 근거를 말할 때는 synced_at의 날짜(가져온 파일 기준)와 사본 수 중 대출 중 수로 \
-말하고, 대출 수나 몇 번 빌렸다는 말은 하지 않는다. list_purchase_candidates의 period는 null로 둔다.
-- 이 도서관에는 연체 안내 양식도 [오늘의 연체]도 없다. 연체 안내문을 만들어 달라고 하면 \
-unsupported=no_data로 답하고, [승인 목록]·승인·[오늘의 연체]를 안내하지 않는다. 연체는 기존 대출 \
-프로그램에서 확인하라고 안내한다.
-""",
-}
+"""
 
 
-def system_prompt(loan_mode: LoanMode, notes: Sequence[str] = ()) -> str:
-    parts = [BASE_PROMPT, LOAN_NOTES[loan_mode], *notes]
+def system_prompt(notes: Sequence[str] = ()) -> str:
+    parts = [BASE_PROMPT, LOAN_NOTE, *notes]
     return "\n".join(part.rstrip("\n") + "\n" for part in parts)
 
 
-def build_admin_profiles(extensions: Sequence[AdminExtension] = ()) -> dict[LoanMode, Profile]:
-    """운영 방식별 프로필. 평가도 이 함수를 부른다."""
+def build_admin_profile(extensions: Sequence[AdminExtension] = ()) -> Profile:
+    """운영 에이전트 프로필. 서버와 평가가 이 함수를 부른다."""
     axes = tuple(axis for e in extensions for axis in e.axes)
     feature_tools = tuple(t for e in extensions for t in e.tools)
     notes = [e.prompt_note for e in extensions if e.prompt_note]
-    return {
-        mode: Profile(
-            name=PROFILE_NAME,
-            version=PROFILE_VERSION,
-            system_prompt=system_prompt(mode, notes),
-            tools=(
-                *analytics_tools(axes, loans=mode == LoanMode.INTERNAL),
-                SEARCH_COLLECTION,
-                *feature_tools,
-                DRAFT_CURATION,
-                *((LIST_OVERDUE_LOANS,) if mode == LoanMode.INTERNAL else ()),
-                LIST_PURCHASE_CANDIDATES,
-                DRAFT_PURCHASE_REQUEST,
-            ),
-            answer_tool=ANSWER_TOOL,
-            fallback_answer=FALLBACK_ANSWER,
-        )
-        for mode in LoanMode
-    }
+    return Profile(
+        name=PROFILE_NAME,
+        version=PROFILE_VERSION,
+        system_prompt=system_prompt(notes),
+        tools=(
+            *analytics_tools(axes),
+            SEARCH_COLLECTION,
+            *feature_tools,
+            DRAFT_CURATION,
+            LIST_OVERDUE_LOANS,
+            LIST_PURCHASE_CANDIDATES,
+            DRAFT_PURCHASE_REQUEST,
+        ),
+        answer_tool=ANSWER_TOOL,
+        fallback_answer=FALLBACK_ANSWER,
+    )

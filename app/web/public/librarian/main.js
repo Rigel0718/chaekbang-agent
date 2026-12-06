@@ -25,9 +25,6 @@ const input = $("input");
 const send = $("send");
 const notice = $("notice");
 const due = $("due");
-const loanNote = $("loan-note");
-const startLoan = $("start-loan");
-const startRequest = $("start-request");
 
 function showNotice(text) {
   notice.textContent = text;
@@ -60,36 +57,17 @@ function renderDue(guide) {
     due.hidden = false;
   } else if (today.due_if_borrowed) {
     due.textContent = `오늘 빌리면 ${today.due_if_borrowed.label}까지 반납`;
-    if (guide.due_is_estimate) {
-      const estimate = document.createElement("small");
-      estimate.textContent = "외부 대출 프로그램이 정하는 날짜라 예상이에요";
-      due.append(estimate);
-    }
     due.hidden = false;
   }
 }
 
-// 시작 화면 셋째 카드: 자체 대출 기관은 빌리기·반납, 그 밖(외부 대출, 안내를 못 읽음)은 희망도서 신청
-function setStartCard(internal) {
-  startLoan.hidden = !internal;
-  startRequest.hidden = internal;
-}
-
-// 운영 방식 판단은 이 한 줄이다. [대출·반납], 시작 화면 셋째 카드, 외부 대출 안내를 함께 정한다.
-// 안내를 못 읽으면 [대출·반납]과 외부 대출 안내를 숨기고 셋째 카드는 희망도서 신청이다.
+// 도서관 안내: 위 띠의 오늘 운영과 반납 예정일. 못 읽으면 숨긴다.
 async function loadGuide() {
   try {
     const guide = await api.guide();
     renderDue(guide);
-    const internal = guide.loan_mode === "internal";
-    actions.setLoanAvailable(internal);
-    setStartCard(internal);
-    loanNote.hidden = internal;
   } catch (error) {
     due.hidden = true;
-    actions.setLoanAvailable(false);
-    setStartCard(false);
-    loanNote.hidden = true;
     if (error.kind === "unauthorized") onUnauthorized();
   }
 }

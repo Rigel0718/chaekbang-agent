@@ -55,7 +55,7 @@ async def _rows(session: AsyncSession, library_id: int) -> list:
 async def test_request_book(
     kiosk_client: AsyncClient, session: AsyncSession, library_a: Tenant, member: dict
 ) -> None:
-    """[circulation/book-requests] 희망도서 신청 / 정상 신청"""
+    """[circulation/book-requests] 회원 세션으로 희망도서 신청 / 정상 신청"""
     res = await _post(kiosk_client)
     assert res.status_code == 201
     body = res.json()
@@ -66,19 +66,25 @@ async def test_request_book(
 
 
 async def test_admin_can_request(admin_client: AsyncClient, member: dict) -> None:
-    """[circulation/book-requests] 희망도서 신청 / 정상 신청 (관리자도 신청할 수 있다)"""
+    """[circulation/book-requests] 회원 세션으로 희망도서 신청 / 정상 신청
+
+    (관리자도 신청할 수 있다)
+    """
     assert (await _post(admin_client)).status_code == 201
 
 
 async def test_isbn_normalized(kiosk_client: AsyncClient, member: dict) -> None:
-    """[circulation/book-requests] 희망도서 신청 / ISBN 정규화"""
+    """[circulation/book-requests] 회원 세션으로 희망도서 신청 / ISBN 정규화"""
     res = await _post(kiosk_client, isbn="978-89-364-3412-0")
     assert res.status_code == 201
     assert res.json()["isbn"] == "9788936434120"
 
 
 async def test_blank_optional_values_are_null(kiosk_client: AsyncClient, member: dict) -> None:
-    """[circulation/book-requests] 희망도서 신청 / ISBN 정규화 (빈 저자·ISBN은 없음)"""
+    """[circulation/book-requests] 회원 세션으로 희망도서 신청 / ISBN 정규화
+
+    (빈 저자·ISBN은 없음)
+    """
     res = await _post(kiosk_client, author="  ", isbn="")
     assert res.status_code == 201
     assert res.json()["author"] is None and res.json()["isbn"] is None
@@ -88,7 +94,7 @@ async def test_blank_optional_values_are_null(kiosk_client: AsyncClient, member:
 async def test_invalid_isbn(
     kiosk_client: AsyncClient, session: AsyncSession, library_a: Tenant, member: dict, isbn: str
 ) -> None:
-    """[circulation/book-requests] 희망도서 신청 / 잘못된 ISBN"""
+    """[circulation/book-requests] 회원 세션으로 희망도서 신청 / 잘못된 ISBN"""
     res = await _post(kiosk_client, isbn=isbn)
     assert res.status_code == 422
     assert await _rows(session, library_a.id) == []
@@ -98,7 +104,10 @@ async def test_invalid_isbn(
 async def test_invalid_title(
     kiosk_client: AsyncClient, session: AsyncSession, library_a: Tenant, member: dict, title
 ) -> None:
-    """[circulation/book-requests] 희망도서 신청 / 서명 누락 (길이 초과, 글자 없는 서명 포함)"""
+    """[circulation/book-requests] 회원 세션으로 희망도서 신청 / 서명 누락
+
+    (길이 초과, 글자 없는 서명 포함)
+    """
     body = _body()
     if title is None:
         del body["title"]
@@ -110,21 +119,12 @@ async def test_invalid_title(
 
 
 async def test_author_too_long(kiosk_client: AsyncClient, member: dict) -> None:
-    """[circulation/book-requests] 희망도서 신청 / 서명 누락 (저자 100자 초과)"""
+    """[circulation/book-requests] 회원 세션으로 희망도서 신청 / 서명 누락 (저자 100자 초과)"""
     assert (await _post(kiosk_client, author="가" * 101)).status_code == 422
 
 
-async def test_external_library_can_request(
-    kiosk_client_b: AsyncClient, session: AsyncSession, library_b: Tenant
-) -> None:
-    """[circulation/book-requests] 희망도서 신청 / 외부 대출 기관의 신청"""
-    await add_member(session, library_b.id, "B0001", phone=PHONES["B0001"])
-    res = await _post(kiosk_client_b, "B0001")
-    assert res.status_code == 201
-
-
 async def test_request_needs_token(client: AsyncClient) -> None:
-    """[circulation/book-requests] 희망도서 신청 / 정상 신청 (토큰 없이는 401)"""
+    """[circulation/book-requests] 회원 세션으로 희망도서 신청 / 정상 신청 (토큰 없이는 401)"""
     assert (await client.post("/book-requests", json=_body())).status_code == 401
 
 

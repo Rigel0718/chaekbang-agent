@@ -588,7 +588,7 @@ async def _activity(client: AsyncClient, member) -> dict:
 async def test_activity_loans_and_overdue_days(
     admin_client: AsyncClient, session: AsyncSession, library_a: Tenant
 ) -> None:
-    """[circulation/members] 회원 한 명의 지금 이용 / 대출 중인 책과 연체 일수"""
+    """[circulation/members] 회원 한 명의 지금 이용 보기 / 대출 중인 책과 연체 일수"""
     member = await add_member(session, library_a.id, "M0001")
     today = clock.today()
     book = await add_library_book(session, library_a.id, isbn=None, title="채식주의자")
@@ -606,7 +606,7 @@ async def test_activity_loans_and_overdue_days(
 async def test_activity_hides_returned(
     admin_client: AsyncClient, session: AsyncSession, library_a: Tenant
 ) -> None:
-    """[circulation/members] 회원 한 명의 지금 이용 / 반납한 기록은 나오지 않음"""
+    """[circulation/members] 회원 한 명의 지금 이용 보기 / 반납한 기록은 나오지 않음"""
     member = await add_member(session, library_a.id, "M0001")
     await _loans_for(session, library_a.id, member, current=1, returned=2)
     loans = (await _activity(admin_client, member))["loans"]
@@ -616,7 +616,7 @@ async def test_activity_hides_returned(
 async def test_activity_open_requests_only(
     admin_client: AsyncClient, session: AsyncSession, library_a: Tenant
 ) -> None:
-    """[circulation/members] 회원 한 명의 지금 이용 / 처리 전 희망도서만"""
+    """[circulation/members] 회원 한 명의 지금 이용 보기 / 처리 전 희망도서만"""
     member = await add_member(session, library_a.id, "M0001")
     await _request(session, library_a.id, member, "작별하지 않는다", author="한강")
     await _request(session, library_a.id, member, "소년이 온다", status="closed")
@@ -627,7 +627,7 @@ async def test_activity_open_requests_only(
 async def test_activity_fields(
     admin_client: AsyncClient, session: AsyncSession, library_a: Tenant
 ) -> None:
-    """[circulation/members] 회원 한 명의 지금 이용 / 응답 필드"""
+    """[circulation/members] 회원 한 명의 지금 이용 보기 / 응답 필드"""
     member = await add_member(session, library_a.id, "M0001", "김이용", phone="01012345678")
     await _loans_for(session, library_a.id, member, current=1)
     await _request(session, library_a.id, member, "작별하지 않는다", isbn="9788954682152")
@@ -643,26 +643,15 @@ async def test_activity_fields(
 async def test_activity_empty(
     admin_client: AsyncClient, session: AsyncSession, library_a: Tenant
 ) -> None:
-    """[circulation/members] 회원 한 명의 지금 이용 / 이용이 없는 회원"""
+    """[circulation/members] 회원 한 명의 지금 이용 보기 / 이용이 없는 회원"""
     member = await add_member(session, library_a.id, "M0001")
     assert await _activity(admin_client, member) == {"loans": [], "book_requests": []}
-
-
-async def test_activity_external_library(
-    admin_client_b: AsyncClient, session: AsyncSession, library_b: Tenant
-) -> None:
-    """[circulation/members] 회원 한 명의 지금 이용 / 외부 대출 기관"""
-    member = await add_member(session, library_b.id, "M0001")
-    await _request(session, library_b.id, member, "작별하지 않는다")
-    body = await _activity(admin_client_b, member)
-    assert body["loans"] == []
-    assert [r["title"] for r in body["book_requests"]] == ["작별하지 않는다"]
 
 
 async def test_activity_other_library(
     admin_client: AsyncClient, session: AsyncSession, library_b: Tenant
 ) -> None:
-    """[circulation/members] 회원 한 명의 지금 이용 / 다른 기관 회원"""
+    """[circulation/members] 회원 한 명의 지금 이용 보기 / 다른 기관 회원"""
     other = await add_member(session, library_b.id, "M0001")
     await _loans_for(session, library_b.id, other, current=1)
     await _request(session, library_b.id, other, "작별하지 않는다")
@@ -674,6 +663,6 @@ async def test_activity_other_library(
 async def test_activity_kiosk(
     kiosk_client: AsyncClient, session: AsyncSession, library_a: Tenant
 ) -> None:
-    """[circulation/members] 회원 한 명의 지금 이용 / 키오스크"""
+    """[circulation/members] 회원 한 명의 지금 이용 보기 / 키오스크"""
     member = await add_member(session, library_a.id, "M0001")
     assert (await kiosk_client.get(f"/members/{member['id']}/activity")).status_code == 403
