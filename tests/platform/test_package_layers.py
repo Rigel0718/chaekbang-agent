@@ -39,11 +39,14 @@ from tests.library.librarian_helpers import (
 APP = Path(__file__).resolve().parents[2] / "app"
 
 # 패키지별로 import하면 안 되는 위 층
+# 운영자 현황판(`app/operator/`)은 기관 개별 기능과 같은 높이다. 아래 층은 읽지만 서로는 모른다.
 FORBIDDEN = {
-    "core": ("app.agent", "app.central", "app.library", "app.features"),
-    "agent": ("app.central", "app.library", "app.features"),
-    "central": ("app.library", "app.features"),
-    "library": ("app.features",),
+    "core": ("app.agent", "app.central", "app.library", "app.features", "app.operator"),
+    "agent": ("app.central", "app.library", "app.features", "app.operator"),
+    "central": ("app.library", "app.features", "app.operator"),
+    "library": ("app.features", "app.operator"),
+    "features": ("app.operator",),
+    "operator": ("app.features",),
 }
 
 

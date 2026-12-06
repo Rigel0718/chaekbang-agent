@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 from app.core import clock
 from app.core.migrations import alembic_config, require_collation
 from app.core.text import JAMO_FUNCTION, KOREAN_COLLATION, jamo_starts
-from app.models import SHARED_TABLES, TENANT_TABLES, Base
+from app.models import OPERATOR_TABLES, SHARED_TABLES, TENANT_TABLES, Base
 from tests.conftest import Tenant
 from tests.helpers import (
     add_book,
@@ -35,6 +35,8 @@ ALL_TABLES = {
     "libraries",
     "staff_users",
     "staff_sessions",
+    "operator_users",
+    "operator_sessions",
     "books",
     "book_contributors",
     "official_book_embeddings",
@@ -76,7 +78,7 @@ async def test_upgrade_creates_all_tables(engine: AsyncEngine) -> None:
     conftest의 migrated_db가 base로 내린 뒤 head까지 올린 DB다.
     """
     assert await _table_names(engine) == ALL_TABLES
-    assert len(ALL_TABLES) == 29
+    assert len(ALL_TABLES) == 31
     async with engine.connect() as conn:
         extensions = set(await conn.scalars(text("select extname from pg_extension")))
         functions = set(await conn.scalars(text("select proname from pg_proc")))
@@ -92,7 +94,7 @@ async def test_korean_collation_present(engine: AsyncEngine) -> None:
     """
     async with engine.connect() as conn:
         await conn.run_sync(lambda c: require_collation(c, KOREAN_COLLATION))
-    assert len(await _table_names(engine)) == 29
+    assert len(await _table_names(engine)) == 31
 
 
 async def test_korean_collation_missing(engine: AsyncEngine) -> None:
@@ -588,8 +590,68 @@ async def test_models_match_migrations(engine: AsyncEngine) -> None:
 
 async def test_every_table_is_shared_or_tenant(engine: AsyncEngine) -> None:
     """[platform/database-schema] 기관 데이터 테이블 구분 / 구분되지 않은 테이블"""
-    assert not SHARED_TABLES & TENANT_TABLES, "둘 다에 속한 테이블이 있다"
-    assert await _table_names(engine) == SHARED_TABLES | TENANT_TABLES
+    groups = [SHARED_TABLES, OPERATOR_TABLES, TENANT_TABLES]
+    for i, one in enumerate(groups):
+        for other in groups[i + 1 :]:
+            assert not one & other, "둘 이상에 속한 테이블이 있다"
+    assert await _table_names(engine) == SHARED_TABLES | OPERATOR_TABLES | TENANT_TABLES
+
+
+async def test_operator_tables_are_not_tenant(engine: AsyncEngine) -> None:
+    """[platform/database-schema] 기관 데이터 테이블 구분 / 운영자 테이블은 기관과 무관"""
+    assert {"operator_users", "operator_sessions"} == OPERATOR_TABLES
+
+    def collect(sync_conn):
+        insp = inspect(sync_conn)
+        return {
+            table: (
+                {c["name"] for c in insp.get_columns(table)},
+                {fk["referred_table"] for fk in insp.get_foreign_keys(table)},
+            )
+            for table in OPERATOR_TABLES
+        }
+
+    async with engine.connect() as conn:
+        tables = await conn.run_sync(collect)
+    for table, (columns, referred) in tables.items():
+        assert "library_id" not in columns, table
+        assert referred <= OPERATOR_TABLES, f"{table}가 기관 테이블을 가리킨다"
+
+
+_OPERATOR_USER_INSERT = (
+    "INSERT INTO operator_users (login_id, password_hash) VALUES (:login_id, :password_hash)"
+)
+_OPERATOR_SESSION_INSERT = (
+    "INSERT INTO operator_sessions (operator_user_id, token_hash, expires_at) "
+    "VALUES (:operator_user_id, :token_hash, now())"
+)
+
+
+async def test_operator_tables_reject_bad_rows(session: AsyncSession) -> None:
+    """[platform/database-schema] 마이그레이션으로 스키마 생성 / 운영자 테이블 제약"""
+    user = {"login_id": "ops", "password_hash": "x"}
+    created = await session.execute(text(_OPERATOR_USER_INSERT + " RETURNING id"), user)
+    operator_id = created.scalar_one()
+    await assert_sql_rejected(
+        session, _OPERATOR_USER_INSERT, match="uq_operator_users_login_id", **user
+    )
+    await assert_sql_rejected(
+        session,
+        _OPERATOR_USER_INSERT,
+        match="login_id_not_empty",
+        **{"login_id": "", "password_hash": "x"},
+    )
+    token = {"operator_user_id": operator_id, "token_hash": "t1"}
+    await session.execute(text(_OPERATOR_SESSION_INSERT), token)
+    await assert_sql_rejected(
+        session, _OPERATOR_SESSION_INSERT, match="uq_operator_sessions_token_hash", **token
+    )
+    await assert_sql_rejected(
+        session,
+        _OPERATOR_SESSION_INSERT,
+        match="fk_operator_sessions_operator_user_id_operator_users",
+        **{"operator_user_id": operator_id + 100000, "token_hash": "t2"},
+    )
 
 
 async def test_tenant_tables_have_library_id(engine: AsyncEngine) -> None:

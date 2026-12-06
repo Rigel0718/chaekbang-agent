@@ -48,6 +48,7 @@ from app.library.api.purchase_requests import close_list_prices
 from app.library.hooks import register_hook, register_related_scope
 from app.library.librarian import build_librarian_profile
 from app.library.services.chat import purge_forever
+from app.operator.api import router as operator_router
 
 # 접속 기록에는 경로만 남긴다(주소의 회원 이름·검색어를 남기지 않는다).
 install_access_log_filter()
@@ -98,6 +99,7 @@ app.include_router(curations.published_router)
 app.include_router(overdue_notices.template_router)
 app.include_router(overdue_notices.notices_router)
 app.include_router(purchase_requests.router)
+app.include_router(operator_router)
 # 화면은 정적 파일로 내준다. README·CLAUDE.md가 밖에 있도록 public/만 마운트한다.
 app.mount(
     "/ui", StaticFiles(directory=Path(__file__).parent / "web" / "public", html=True), name="ui"

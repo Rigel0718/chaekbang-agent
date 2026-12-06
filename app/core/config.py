@@ -129,6 +129,8 @@ class Settings(BaseSettings):
     # 인증 토큰 만료 시간. 키오스크는 도서관 PC에 켜 두는 화면이라 길다.
     admin_token_hours: int = 12
     kiosk_token_hours: int = 720
+    # 운영자 현황판 로그인 토큰. 관리자와 같이 짧게 둔다.
+    operator_token_hours: int = 12
     # 키오스크의 회원 로그인 세션. 화면의 이용 상한(로그인부터 180초)과 같은 3분이다.
     member_session_minutes: int = 3
     # 회원이 담은 책: 담은 시각부터 보관하는 시간과 한 회원이 담을 수 있는 권수

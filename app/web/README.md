@@ -1,6 +1,6 @@
 # web
 
-화면 파일이다. FastAPI가 `public/`만 `/ui/`에 정적 파일로 내준다(`app/main.py`). 빌드가 없고 Python 코드도 없다. 로그인은 `/ui/login/`, 이용자 화면은 `/ui/librarian/`, 관리자 화면은 `/ui/admin/`이다. 이 README와 CLAUDE.md는 `public/` 밖이라 내주지 않는다.
+화면 파일이다. FastAPI가 `public/`만 `/ui/`에 정적 파일로 내준다(`app/main.py`). 빌드가 없고 Python 코드도 없다. 로그인은 `/ui/login/`, 이용자 화면은 `/ui/librarian/`, 관리자 화면은 `/ui/admin/`, 운영자 현황판은 `/ui/operator/`이다. 이 README와 CLAUDE.md는 `public/` 밖이라 내주지 않는다.
 
 ## 구성
 
@@ -8,14 +8,16 @@
 | --- | --- |
 | `public/shared/` | 화면들이 함께 쓰는 모듈: `api.js`(화면별 토큰, 역할 확인, 경로 함수, 오류 구분, 공통 실패 문구 `GENERIC_ERROR`), `sse.js`(fetch 스트림을 사건으로), `card.js`(책 카드, `safeUrl`, 저자·출판사 줄 `metaLine`), `dom.js`(글자만 넣는 요소 도우미), `phone.js`(휴대폰 번호 하이픈: 보이기와 입력칸), `dialog.js`(작은 창 열기·닫기), `base.css`(시각 체계: 토큰·글꼴·버튼 세 종류·책 카드·작은 창), `logo.svg`(표시와 탭 아이콘), `fonts/`(Pretendard 가변 글꼴 `PretendardVariable.woff2`, 출처 `orioncactus/pretendard` v1.3.9, 라이선스 SIL OFL 1.1 `OFL.txt`) |
 | `public/login/` | 로그인 화면: `index.html`, `login.css`, `login.js`(응답 역할로 행선지) |
+| `public/operator/` | 운영자 현황판(읽기 전용): `index.html`, `operator.css`, `main.js`(로그인 칸, 기관·서지·에이전트 표, 기간 고르기, [새로 고침]·[로그아웃]) |
 | `public/librarian/` | 이용자 화면: `index.html`, `librarian.css`, `suggest.js`(자동완성), `chat.js`(턴 흐름, 두 단계 검색 결과 블록), `basket.js`(담은 책: 서버 보관 `/basket`을 불러오고 담기·빼기·비우기, 사본은 메모리), `member.js`(회원 로그인 상태와 토큰 한 칸), `actions.js`(로그인·대출·반납·희망도서 입력칸), `idle.js`(두 시계), `main.js`(조립) |
 | `public/admin/` | 관리자 화면(한 페이지, 탭 여덟): `index.html`, `admin.css`, `main.js`(조립·탭·로그아웃), `ui.js`(상태 부품: 뼈대 줄·알림 띠·빈 결과 한 줄), `today.js`([오늘] 할 일과 오늘 운영), `chat.js`([AI 도우미] 대화와 결과 표·[초안 보기], 빈 화면의 예시 질문), `approvals.js`(승인 목록), `requests.js`(희망도서), `overdue.js`(오늘의 연체), `overdue-template.js`([도서관 안내] 맨 아래 칸: 연체 안내 양식), `imports.js`([도서 등록] 창의 "파일" 칸), `collection.js`(도서 목록과 [도서 등록] 창: "한 권"·"파일" 고르기), `members.js`(회원), `guide.js`([도서관 안내] 위 칸: 안내 고치기), `closures.js`([도서관 안내] 아래 칸: 임시 휴관일), `classify.js`([도서 분류] 버튼) |
 
 ## 규칙
 
 - **기존 API만 쓴다.** 화면 전용 API를 만들지 않는다. 필요해 보이면 먼저 묻는다. 부르는 경로는 `shared/api.js`에 모은다(로그인·내 정보·로그아웃, 회원 로그인 `/auth/member-login`·로그아웃 `/auth/member-logout`, 담은 책 `/basket`, 자동완성, 검색, 주제 검색 `/catalog/topic`, 비슷한 책, AI 사서 대화, 대화 종료, 도서관 안내 `/library/guide`(읽기, 관리자 화면은 바꾸기 `PUT`도), 게시된 큐레이션 `/librarian/curations`, 대출 `/loans`(관리자 화면은 연체 수 `GET /loans?status=overdue`도), 반납 `/loans/return`, 희망도서 `/book-requests`, 기관 정보 `/library`(관리자 화면은 대출 기간 바꾸기 `PATCH`도), 운영 에이전트 대화, 큐레이션·구매 요청서의 목록·상세·승인·반려·내리기, 연체 안내 양식 `/overdue-notice-template`(읽기·바꾸기 `PUT`·되돌리기 `DELETE`), 오늘의 연체 `/overdue-notices/today`, 파일 등록 `/holding-imports`의 올리기·목록·단건·행 목록·적용([등록])·미리 보기 삭제, 사본 `/holdings`·`/holdings/{id}`, 기관 도서 `/library-books`, 회원 `/members`·`/members/{id}`·지금 이용 `/members/{id}/activity`, 임시 휴관일 `/library/closures`·`/library/closures/{id}`, 도서 분류 `POST /children/refresh`). 테스트가 부르는 경로·메서드가 서버 OpenAPI에 있는지 맞춰 본다.
+- **운영자 화면은 부르는 API가 여섯뿐이다**: `POST /operator/auth/login`·`logout`, `GET /operator/auth/me`, `GET /operator/libraries`·`catalog`·`agents`(기간 `period=7d|30d`). 쓰기 버튼이 없고 서지 칸은 돌릴 명령(`scripts/enrich_books.py`, `scripts/embed_books.py --incremental`)을 글자로만 보인다. 토큰은 `sessionStorage`의 `chaekbang.operator.token`이고 직원 토큰 키·로그인 화면(`/ui/login/`)을 쓰지 않는다. 401이면 키를 지우고 자기 로그인 칸을 보인다.
 - **기관은 토큰으로 정한다.** 화면은 `library_id`를 보내지 않는다.
-- **브라우저에는 토큰만 저장한다. 화면마다 키 하나다.** 키오스크(이용자 화면)는 `localStorage`의 `chaekbang.kiosk.token`(PC를 다시 켜도 이어짐), 관리자 화면은 `sessionStorage`의 `chaekbang.admin.token`(탭을 닫으면 사라지고 키오스크 토큰을 덮어쓰지 않음)이다. 저장소 접근은 `api.js`에만 있고 화면은 처음에 `useScreen`으로 정한다. 대화, 검색어, 회원 토큰, 관리자 목록은 메모리에만 두고 새로 고치거나 비우면 사라진다(공용 PC). 새로 고치면 회원은 로그아웃된다. 담은 책도 화면에는 사본만 메모리에 두고(브라우저 저장소에 쓰지 않음), 서버가 회원별로 3시간 보관한다.
+- **브라우저에는 토큰만 저장한다. 화면마다 키 하나다.** 키오스크(이용자 화면)는 `localStorage`의 `chaekbang.kiosk.token`(PC를 다시 켜도 이어짐), 관리자 화면은 `sessionStorage`의 `chaekbang.admin.token`(탭을 닫으면 사라지고 키오스크 토큰을 덮어쓰지 않음), 운영자 화면은 `sessionStorage`의 `chaekbang.operator.token`이다. 저장소 접근은 `api.js`에만 있고 화면은 처음에 `useScreen`으로 정한다. 대화, 검색어, 회원 토큰, 관리자 목록은 메모리에만 두고 새로 고치거나 비우면 사라진다(공용 PC). 새로 고치면 회원은 로그아웃된다. 담은 책도 화면에는 사본만 메모리에 두고(브라우저 저장소에 쓰지 않음), 서버가 회원별로 3시간 보관한다.
 - **서버 값은 글자로만 넣는다.** `textContent`, `setAttribute`를 쓰고 `innerHTML` 계열, `eval`은 쓰지 않는다. 주소(표지, 상품 링크)는 `card.js`의 `safeUrl`을 거쳐 `http`·`https`만 쓴다.
 - **이용자 화면 배치**(`librarian/index.html`, `librarian.css`, change `polish-librarian-layout`)
   - 배치는 둘이다. 창 폭 1440px 이상인 가로 화면은 세 칸(왼쪽 메뉴 260px | 가운데 대화 | 오른쪽 회원 칸 300px, 로그인 중이면 그 아래 담은 책)이고, 그 밖의 가로 화면은 위 띠 + 가운데 대화(로그인 중이면 오른쪽 담은 책 칸)다. 세로이거나 폭 900px 이하는 위 띠 + 한 칸이고 담은 책은 위 띠 [담은 책]으로 연다. HTML·버튼은 한 벌이고(위 띠의 메뉴 묶음 `.menu`와 회원 묶음 `.member`), CSS가 자리만 바꾼다. 회원 칸의 "회원" 제목과 안내("로그인하면 책을 담고 빌릴 수 있어요.")는 세 칸 배치의 로그인 전에만 보이고 `.app.logged-in` 클래스 하나로 CSS가 정한다.

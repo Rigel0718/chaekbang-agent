@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>운영자 현황</title>
+  <link rel="icon" type="image/svg+xml" href="../shared/logo.svg">
+  <link rel="stylesheet" href="../shared/base.css">
+  <link rel="stylesheet" href="./operator.css">
+</head>
+<body class="admin operator">
+  <main id="login-card" class="login-card" hidden>
+    <div class="login-brand">
+      <img class="mark" src="../shared/logo.svg" alt="">
+      <span>AI 사서</span>
+    </div>
+    <h1>운영자 로그인</h1>
+    <form id="login-form" autocomplete="off">
+      <label>아이디
+        <input id="login-id" type="text" maxlength="100" autocomplete="off" autocapitalize="off" spellcheck="false" required>
+      </label>
+      <label>비밀번호
+        <input id="login-password" type="password" maxlength="200" autocomplete="off" required>
+      </label>
+      <button type="submit" id="login-submit" class="send">로그인</button>
+      <p id="login-error" class="login-error" role="alert" hidden></p>
+    </form>
+  </main>
+
+  <div id="board" hidden>
+    <header class="admin-top">
+      <div class="who"><img class="mark" src="../shared/logo.svg" alt=""> <strong>운영자 현황</strong> <span class="brand-sub">AI 사서</span></div>
+      <div class="me">
+        <select id="period" aria-label="기간">
+          <option value="7d">최근 7일</option>
+          <option value="30d">최근 30일</option>
+        </select>
+        <button type="button" id="refresh" class="btn">새로 고침</button>
+        <span id="operator-id" class="muted"></span>
+        <button type="button" id="logout" class="btn btn-quiet">로그아웃</button>
+      </div>
+    </header>
+    <main class="board-main">
+      <div id="board-error" role="alert"></div>
+      <p id="range" class="muted"></p>
+      <section>
+        <h2>기관</h2>
+        <div id="libraries" class="table-wrap"></div>
+      </section>
+      <section>
+        <h2>서지</h2>
+        <div id="catalog"></div>
+      </section>
+      <section>
+        <h2>에이전트</h2>
+        <div id="agents"></div>
+      </section>
+    </main>
+  </div>
+  <script type="module" src="./main.js"></script>
+</body>
+</html>

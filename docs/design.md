@@ -75,7 +75,7 @@ MVP는 작은도서관 하나에 집중하고, 독립서점은 같은 핵심 위
 - 공식 서지는 운영자가 소장 도서의 ISBN만 채운다. 사람은 예외만 보고, 대부분은 자동으로 채운다.
 - 운영자 실행은 공식 서지와 연결만 다룬다. 기관이 정한 값은 바꾸지 않는다.
 
-**패키지**: 코드도 같은 경계로 나눈다. `app/central/`(운영자), `app/library/`(기관 공통), `app/features/`(기관 개별)이고, `features → library → central → core` 방향으로만 의존한다. 공통 코드는 기능을 이름으로 부르지 않고 훅으로 사건만 알린다. 어린이 구분은 `app/features/children/`에 있고, 등록하지 않아도 공통은 그대로 동작한다. 공통 실행기 `app/agent/`는 `core`만 의존하고, 세 층이 필요하면 `agent`를 import한다.
+**패키지**: 코드도 같은 경계로 나눈다. `app/central/`(운영자), `app/library/`(기관 공통), `app/features/`(기관 개별)이고, 운영자 현황판 `app/operator/`가 `features`와 같은 높이에서 여러 기관을 집계로만 읽는다(`add-operator-dashboard`), `features → library → central → core` 방향으로만 의존한다. 공통 코드는 기능을 이름으로 부르지 않고 훅으로 사건만 알린다. 어린이 구분은 `app/features/children/`에 있고, 등록하지 않아도 공통은 그대로 동작한다. 공통 실행기 `app/agent/`는 `core`만 의존하고, 세 층이 필요하면 `agent`를 import한다.
 
 **공용 PC 고려**: 일정 시간 입력이 없으면 서버가 대화 세션을 끝내고 대화 내용을 지운다. 개인정보는 대출·희망도서 때 휴대폰 번호로 로그인한 회원 세션(3분)으로만 확인하고, 추천 대화에는 개인정보를 쓰지 않는다.
 
@@ -230,3 +230,4 @@ v1(`add-librarian-agent`)에는 `search_collection`, `get_book_detail`과 어린
 | chat_sessions, chat_messages | 진행 중인 이용자 대화. 메시지에는 가린 문장, 최종 답, 코드가 쓰는 책 표시와 책 id(관련 책 tool의 최근 기록). 세션이 끝나면 메시지를 지운다 | MVP |
 | agent_runs, agent_steps | 에이전트 실행, tool 호출 기록. 승인 상태는 초안 테이블마다 둔다(공통 승인 표 없음) | MVP |
 | recommendation_events | 추천 노출과 대출 전환 추적 | MVP |
+| operator_users, operator_sessions | 운영자 계정과 로그인 세션. `library_id`가 없고 기관 테이블을 가리키지 않는다. 계정은 `scripts/create_operator.py`로만 만든다 | MVP |

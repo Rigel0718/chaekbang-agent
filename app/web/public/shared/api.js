@@ -6,18 +6,22 @@
 
 const KIOSK_TOKEN_KEY = "chaekbang.kiosk.token";
 const ADMIN_TOKEN_KEY = "chaekbang.admin.token";
+const OPERATOR_TOKEN_KEY = "chaekbang.operator.token";
 const LOGIN_PATH = "/ui/login/";
 
 let screen = "kiosk";
 
 export function useScreen(name) {
-  if (name !== "kiosk" && name !== "admin") throw new Error(`모르는 화면: ${name}`);
+  if (name !== "kiosk" && name !== "admin" && name !== "operator") {
+    throw new Error(`모르는 화면: ${name}`);
+  }
   screen = name;
 }
 
 export function getToken() {
   try {
     if (screen === "admin") return sessionStorage.getItem(ADMIN_TOKEN_KEY);
+    if (screen === "operator") return sessionStorage.getItem(OPERATOR_TOKEN_KEY);
     return localStorage.getItem(KIOSK_TOKEN_KEY);
   } catch {
     return null;
@@ -27,6 +31,7 @@ export function getToken() {
 export function setToken(token) {
   try {
     if (screen === "admin") sessionStorage.setItem(ADMIN_TOKEN_KEY, token);
+    else if (screen === "operator") sessionStorage.setItem(OPERATOR_TOKEN_KEY, token);
     else localStorage.setItem(KIOSK_TOKEN_KEY, token);
   } catch {
     // 저장이 막혀 있으면 이번 화면에서만 쓴다
@@ -36,6 +41,7 @@ export function setToken(token) {
 export function clearToken() {
   try {
     if (screen === "admin") sessionStorage.removeItem(ADMIN_TOKEN_KEY);
+    else if (screen === "operator") sessionStorage.removeItem(OPERATOR_TOKEN_KEY);
     else localStorage.removeItem(KIOSK_TOKEN_KEY);
   } catch {
     // 저장이 막혀 있으면 지울 것도 없다
@@ -251,6 +257,16 @@ export const api = {
   updateGuide: (body) => request("/library/guide", { method: "PUT", body }).then((r) => r.json()),
   // 도서 분류: 지금은 어린이 도서 구분 하나다. 응답은 { updated }.
   refreshChildren: () => request("/children/refresh", { method: "POST" }).then((r) => r.json()),
+  // 운영자 화면(읽기 전용 현황판). 직원 로그인과 따로 운영자 계정·토큰을 쓴다.
+  operatorLogin: (loginId, password) =>
+    request("/operator/auth/login", { method: "POST", body: { login_id: loginId, password } }).then((r) =>
+      r.json(),
+    ),
+  operatorLogout: () => request("/operator/auth/logout", { method: "POST" }),
+  operatorMe: () => request("/operator/auth/me").then((r) => r.json()),
+  operatorLibraries: (period) => request(`/operator/libraries?period=${period}`).then((r) => r.json()),
+  operatorCatalog: () => request("/operator/catalog").then((r) => r.json()),
+  operatorAgents: (period) => request(`/operator/agents?period=${period}`).then((r) => r.json()),
 };
 
 // 열 때 이 화면의 토큰으로 역할을 확인한다. 토큰이 없거나 401이거나 역할이 다르면 이 화면의 토큰만 지우고
