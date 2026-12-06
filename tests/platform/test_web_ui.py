@@ -63,7 +63,8 @@ PUBLIC = WEB / "public"
 INDEX = PUBLIC / "librarian" / "index.html"
 LOGIN_INDEX = PUBLIC / "login" / "index.html"
 ADMIN_INDEX = PUBLIC / "admin" / "index.html"
-SCREEN_INDEXES = [INDEX, LOGIN_INDEX, ADMIN_INDEX]
+OPERATOR_INDEX = PUBLIC / "operator" / "index.html"
+SCREEN_INDEXES = [INDEX, LOGIN_INDEX, ADMIN_INDEX, OPERATOR_INDEX]
 
 
 def _js_files() -> list[Path]:
@@ -113,7 +114,7 @@ def _reachable() -> set[Path]:
 # 이용자 화면 내주기
 
 
-@pytest.mark.parametrize("url", ["/ui/librarian/", "/ui/login/", "/ui/admin/"])
+@pytest.mark.parametrize("url", ["/ui/librarian/", "/ui/login/", "/ui/admin/", "/ui/operator/"])
 async def test_screen_html_is_served_without_token(client: AsyncClient, url: str):
     """[web-ui] 화면 HTML(이용자·로그인·관리자): 토큰 없이 200이고 HTML이다."""
     response = await client.get(url)
@@ -211,6 +212,13 @@ ALLOWED_CALLS = {
     "/holding-imports/{id}/rows": {"GET"},
     "/holding-imports/{id}/apply": {"POST"},
     "/children/refresh": {"POST"},
+    # 운영자 화면(add-operator-dashboard): 로그인·로그아웃·내 정보와 현황 셋뿐
+    "/operator/auth/login": {"POST"},
+    "/operator/auth/logout": {"POST"},
+    "/operator/auth/me": {"GET"},
+    "/operator/libraries": {"GET"},
+    "/operator/catalog": {"GET"},
+    "/operator/agents": {"GET"},
 }
 
 
@@ -464,11 +472,16 @@ def test_token_keys_one_per_screen():
     assert re.findall(r'const (\w+_TOKEN_KEY) = "([^"]+)"', api) == [
         ("KIOSK_TOKEN_KEY", "chaekbang.kiosk.token"),
         ("ADMIN_TOKEN_KEY", "chaekbang.admin.token"),
+        ("OPERATOR_TOKEN_KEY", "chaekbang.operator.token"),
     ]
     local = re.findall(r"localStorage\.(\w+)Item\(\s*(\w+)", api)
     session = re.findall(r"sessionStorage\.(\w+)Item\(\s*(\w+)", api)
     assert local == [(op, "KIOSK_TOKEN_KEY") for op in ("get", "set", "remove")]
-    assert session == [(op, "ADMIN_TOKEN_KEY") for op in ("get", "set", "remove")]
+    assert sorted(session) == sorted(
+        (op, key)
+        for op in ("get", "set", "remove")
+        for key in ("ADMIN_TOKEN_KEY", "OPERATOR_TOKEN_KEY")
+    )
 
 
 def test_old_token_key_and_hash_token_are_gone():
@@ -3023,3 +3036,104 @@ def test_staff_login_card():
     box = rules[".login-card"]
     assert "var(--line)" in box and "var(--r-lg)" in box and "var(--card)" in box
     assert "box-shadow" not in css and not COLOR_LITERAL.search(css)
+
+
+# 운영자 화면(add-operator-dashboard)
+
+OPERATOR_DIR = PUBLIC / "operator"
+OPERATOR_APIS = {
+    "operatorLogin": ("/operator/auth/login", "POST"),
+    "operatorLogout": ("/operator/auth/logout", "POST"),
+    "operatorMe": ("/operator/auth/me", "GET"),
+    "operatorLibraries": ("/operator/libraries", "GET"),
+    "operatorCatalog": ("/operator/catalog", "GET"),
+    "operatorAgents": ("/operator/agents", "GET"),
+}
+
+
+def _operator_code() -> str:
+    return "\n".join(_code(path) for path in sorted(OPERATOR_DIR.glob("*.js")))
+
+
+def test_operator_token_key_is_only_the_operator_one():
+    """[web-ui] 운영자 화면 내주기와 로그인 / 토큰 키.
+
+    운영자 갈래만 쓰고 직원 키·localStorage·로그인 화면 이동이 없다.
+    """
+    code = _operator_code()
+    assert 'useScreen("operator")' in code
+    assert not re.search(r"localStorage|sessionStorage|chaekbang\.|goLogin|requireRole", code)
+    assert "/ui/login/" not in code
+    assert "/ui/login/" not in OPERATOR_INDEX.read_text(encoding="utf-8")
+    api = _code(API_JS)
+    assert 'if (screen === "operator") return sessionStorage.getItem(OPERATOR_TOKEN_KEY)' in api
+
+
+def test_operator_unauthorized_clears_token_and_shows_login():
+    """[web-ui] 운영자 화면 내주기와 로그인 / 401이면 로그인 칸: 키를 지우고 로그인 칸을 보인다."""
+    code = _operator_code()
+    assert "api.operatorMe()" in code
+    handler = code.split('error.kind === "unauthorized"')[1].split("}")[0]
+    assert "clearToken()" in handler and "showLogin" in handler
+
+
+def test_operator_login_inputs_disable_autocomplete():
+    """[web-ui] 운영자 화면 내주기와 로그인 / 입력칸: 모두 autocomplete="off"다."""
+    inputs = re.findall(r"<input[^>]*>", OPERATOR_INDEX.read_text(encoding="utf-8"))
+    assert inputs
+    for tag in inputs:
+        assert 'autocomplete="off"' in tag, tag
+
+
+def test_operator_screen_calls_only_the_six_apis():
+    """[web-ui] 운영자 화면 내용 / 부르는 API: 로그인·로그아웃·내 정보와 현황 셋뿐이다."""
+    code = _operator_code()
+    assert set(re.findall(r"api\.(\w+)\(", code)) == set(OPERATOR_APIS)
+    entries = _api_entries()
+    for name, call in OPERATOR_APIS.items():
+        assert _entry_calls(entries[name]) == {call}, name
+    assert not re.search(r"fetch\(|XMLHttpRequest", code)
+
+
+def test_operator_screen_has_no_write_buttons():
+    """[web-ui] 운영자 화면 내용 / 쓰기 버튼 없음.
+
+    버튼은 로그인·새로 고침·로그아웃이고 기간은 고르기 칸이다.
+    """
+    html = OPERATOR_INDEX.read_text(encoding="utf-8")
+    labels = {m.strip() for m in re.findall(r"<button[^>]*>\s*([^<]+?)\s*<", html)}
+    assert labels == {"로그인", "새로 고침", "로그아웃"}
+    assert 'value="7d"' in html and 'value="30d"' in html
+    code = _operator_code()
+    assert not re.search(r"button\(|createElement\(\s*[\"']button", code)
+
+
+def test_operator_period_and_refresh_reload_all_three():
+    """[web-ui] 운영자 화면 내용 / 기간과 새로 고침.
+
+    둘 다 세 현황 API를 다시 부르고 로그아웃은 서버를 부른다.
+    """
+    code = _operator_code()
+    assert re.search(r'period\.addEventListener\("change", load', code)
+    assert re.search(r'refresh\.addEventListener\("click", load', code)
+    body = code[code.index("async function load") :].split("\n}\n")[0]
+    for name in ("operatorLibraries", "operatorCatalog", "operatorAgents"):
+        assert f"api.{name}(" in body
+    assert "api.operatorLogout()" in code
+
+
+def test_operator_catalog_shows_commands_but_never_runs_them():
+    """[web-ui] 운영자 화면 표시 / 돌릴 명령 안내: 명령 글자가 있고 실행하는 API는 없다."""
+    code = _operator_code()
+    assert "uv run python scripts/enrich_books.py" in code
+    assert "uv run python scripts/embed_books.py --incremental" in code
+    assert "official_without_vector" in code and "without_vector" in code
+
+
+def test_operator_empty_values_and_units():
+    """[web-ui] 운영자 화면 표시 / 빈 값과 단위: 빈 값은 –, 비용은 $, 비율은 %, 지연은 초다."""
+    code = _operator_code()
+    assert 'const EMPTY = "–"' in code
+    assert "`$${" in code and "%`" in code and "초`" in code
+    for field in ("failure_rate", "available_rate", "latency_p50_ms", "latency_p95_ms", "cost_usd"):
+        assert field in code

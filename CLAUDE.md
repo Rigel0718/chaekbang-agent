@@ -16,7 +16,7 @@ MVP 대상은 작은도서관이다. 독립서점은 2단계 '모드'(대출 대
 ## 현재 단계
 
 <!-- 이 절은 세 줄까지만. 결정·수치·미룬 일은 docs/roadmap.md에 쓴다. -->
-진행 중: 없음(`remove-loan-mode` archive 끝) · 다음: VM 배포(`add-deploy`에서 미룬 C5~C9)
+진행 중: 없음(`add-operator-dashboard` archive 끝) · 다음: VM 배포(`add-deploy`에서 미룬 C5~C9)
 change 순서와 상태, 확정된 기본값(임베딩 텍스트, 주제로 찾기, 비슷한 책, 최근 기록), 미룬 일은 `docs/roadmap.md`에 있다.
 
 ## OpenSpec 작업 규칙
@@ -78,6 +78,7 @@ uv run alembic revision --autogenerate -m "" # 마이그레이션 생성
 uv run python scripts/seed.py                # 시드 데이터
 uv run uvicorn app.main:app --reload         # 서버 (Swagger: /docs)
 # 로그인 /ui/login/ → 이용자 화면 /ui/librarian/ (키오스크 계정), 관리자 화면 /ui/admin/ (관리자 계정)
+# 운영자 현황판 /ui/operator/ (운영자 계정은 기관에 속하지 않는다, 읽기 전용)
 uv run pytest                                # 테스트
 uv run ruff check . && uv run ruff format .  # 린트·포맷
 uv run python scripts/enrich_books.py        # 운영자: 공식 서지 채움, 정보나루·카카오·YES24 세 키 필요 (--limit, --retry-failed)
@@ -85,6 +86,7 @@ docker compose --profile embedding up -d embedder      # 임베딩 서버 (메�
 uv run python scripts/embed_books.py --incremental     # 운영자: 두 층 임베딩 적재 (--full, --layer official|library, --library-id, --batch-size, --kind)
 uv run python scripts/embedding_search.py "질의" --sample  # 임베딩 확인: 표본 적재 후 상위 5권 (--library-id N)
 uv run python scripts/rebuild_contributors.py         # 운영자: 기여자·저자 키를 지금 규칙으로 (--check는 차이만)
+uv run python scripts/create_operator.py --login-id ops  # 운영자: 현황판 계정 (비밀번호는 실행 중 입력, 만드는 API 없음)
 uv run python scripts/create_library.py --name "…" --prefix demo  # 운영자: 새 기관·첫 계정 둘·운영 시간 처음 값 (비밀번호는 실행 중 입력, --loan-days)
 uv run python -m evals.catalog_search        # 서명·저자 찾기 평가 (표본 필요, LLM 없음)
 uv run python -m evals.conversation           # 대화 추천 평가 (LLM 호출, 승인 먼저. 실험 장서·임베딩 서버 필요)
@@ -97,7 +99,7 @@ uv run python -m evals.admin_agent            # 운영 에이전트 분석 질�
 
 코드 배치는 저장소를 읽어 확인한다. 패키지마다 `README.md`(역할과 규칙)가 있고, 그 패키지 파일을 다루면 패키지의 `CLAUDE.md`가 README를 불러온다. 코드만 봐서는 알기 어려운 것만 적는다.
 
-- `app/central/`(운영자 층), `app/library/`(기관 공통), `app/features/`(기관 개별), `app/agent/`(공통 실행기), `app/core/`(공통 도구). 조립은 `app/main.py`(라우터, 기능 등록, 프로필)와 `app/models.py`(모든 모델 등록, Alembic·테스트용)다.
+- `app/central/`(운영자 층), `app/library/`(기관 공통), `app/features/`(기관 개별), `app/operator/`(운영자 현황판, `features`와 같은 높이), `app/agent/`(공통 실행기), `app/core/`(공통 도구). 조립은 `app/main.py`(라우터, 기능 등록, 프로필)와 `app/models.py`(모든 모델 등록, Alembic·테스트용)다.
 - `app/agent/`는 어떤 tool이 있는지 모른다. tool은 패키지별 `tools.py`가 내놓고 `app/main.py`가 조립한다.
 - 어린이 필터는 기능(`app/features/children/`)에 두고, 공통의 추천 코드(`app/library/recommendation/`)는 훅(`app/library/hooks.py`)으로만 부른다.
 - 운영자 실행은 `scripts/`(기관 만들기, 채움, 임베딩 적재, 기여자 다시 만들기, 실험 장서 적재)에 있고 기관 API에는 실행 경로가 없다.
@@ -106,7 +108,7 @@ uv run python -m evals.admin_agent            # 운영 에이전트 분석 질�
 ## 설계 원칙 (반드시 지킬 것)
 
 1. **라우터는 얇게, 로직은 service에.** REST API와 에이전트 tool이 같은 service 함수를 호출한다. 라우터에 비즈니스 로직을 넣지 않는다. 패키지마다 같다.
-2. **기관 데이터는 항상 분리한다.** 모든 기관 데이터는 `library_id`로 나눈다. 조회·쓰기·에이전트 tool·자연어 SQL 모두 현재 로그인한 기관 범위를 코드에서 강제한다. 요청 값으로 받은 library_id를 그대로 믿지 않는다. 공식 서지(`books`)는 기관이 쓸 수 없고, 기관의 판단과 입력 값은 기관 도서(`library_books`)에 둔다. 의존 방향은 `features → library → central → core`이고 테스트가 강제한다. 운영자 층(`app/central/`)은 기관 모델과 어린이 구분을 모른다. 어린이 구분은 MVP 작은도서관에 필요한 기관 개별 기능(`app/features/children/`)이고, 공통 코드는 훅으로 사건만 알린다.
+2. **기관 데이터는 항상 분리한다.** 모든 기관 데이터는 `library_id`로 나눈다. 조회·쓰기·에이전트 tool·자연어 SQL 모두 현재 로그인한 기관 범위를 코드에서 강제한다. 요청 값으로 받은 library_id를 그대로 믿지 않는다. 공식 서지(`books`)는 기관이 쓸 수 없고, 기관의 판단과 입력 값은 기관 도서(`library_books`)에 둔다. 의존 방향은 `features → library → central → core`이고 테스트가 강제한다. 운영자 층(`app/central/`)은 기관 모델과 어린이 구분을 모른다. 어린이 구분은 MVP 작은도서관에 필요한 기관 개별 기능(`app/features/children/`)이고, 공통 코드는 훅으로 사건만 알린다. 운영자 현황판(`app/operator/`)만 예외로 여러 기관을 **집계(수와 시각)로만** 읽고, 회원 값과 대화 문장은 내보내지 않는다. 운영자 계정은 기관에 속하지 않고(`operator_users`) 직원 토큰과 서로의 API에서 401이다.
 3. **확정 작업은 승인 흐름을 거친다.** 큐레이션 게시, 구매 요청서 확정은 `draft → pending_approval → approved → (published | confirmed)` 상태를 따르고, 게시본을 내리면 `archived`다. 승인 대기 상태는 DB에 저장하고, 승인 뒤 실행은 에이전트가 아니라 코드가 한다. 연체 안내 양식은 승인 없이 기본 양식을 쓰고 [도서관 안내]에서 고치며, 그 양식으로 만드는 목록은 코드가 계산한다. 이용자 쪽 쓰기는 대출·반납과 희망도서 신청만 허용한다.
 4. **소장 도서만 추천한다.** 추천 결과는 항상 해당 기관의 holdings에 있는 책이다. 대출 중이면 표시하고, 없으면 희망도서 신청으로 연결한다. 어린이 요청에는 그 기관에서 어린이 도서로 분류된 책(`library_book_audiences`의 `children`)만 추천하고, 분류가 확실하지 않은 책은 일반 도서로 둔다. 이 규칙은 LLM이 아니라 코드(필터)로 강제한다.
 5. **대출은 이 시스템에서 한다.** 모든 기관이 이용자 화면에서 빌리고 반납한다(화면의 [대출·반납]이 REST로 처리하고 AI 사서에는 쓰기 tool이 없다). 도서는 한 권씩 또는 엑셀·CSV 파일로 등록하고, 담당자가 같은 정보를 두 번 입력하게 만들지 않는다.
