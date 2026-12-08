@@ -19,7 +19,7 @@
 
 **묶음 2: VM 실행 (사용자가 명령을 한 줄씩 실행하고 결과를 붙여 넣는다)**
 
-- C5 VM(GCP 무료 체험 `e2-standard-2`, 서울, Ubuntu 24.04, 디스크 40GB, 고정 외부 IP)·도메인 사기·DNS
+- C5 VM(GCP 무료 체험 `e2-standard-2`, 서울, Ubuntu 24.04, 디스크 40GB, 고정 외부 IP). 도메인 사기·DNS는 2026-12-08 사용자 결정으로 뺐고 주소는 임시 이름(`<IP>.sslip.io`)을 쓴다
 - C6 띄우기(인증서, 로그인 화면, 바깥에서 DB 포트 닫힘, 임베딩 서버)
 - C7 데모 기관 → 파일 등록(`import-samples/demo-collection.csv` 110권) → 채움 → 도서 분류 → 시드 → 임베딩 → 운영자 계정
 - C8 데모 흐름, C9 백업 복원 뒤 건수 비교와 내 PC로 내려받기, C10 운영자 현황판과 IP 제한
@@ -43,5 +43,5 @@
 - 문서: `deploy/README.md`, `docs/demo.md`, `check-samples/add-deploy.md`, `check-samples/add-deploy.env`, archive 때 `docs/roadmap.md`와 `CLAUDE.md` "현재 단계"
 - 테스트: `tests/platform/test_deployment.py`
 - 앱 코드(`app/`)와 DB 스키마는 바뀌지 않는다. 운영자 API의 401 규칙(`platform/operator-auth`)도 그대로이고, 그 앞에 IP 제한이 한 겹 더 생긴다.
-- 외부: GCP VM 한 대(무료 체험 90일), 도메인 하나, 외부 API 호출(C7 채움 최대 330회, C8 LLM 호출. 둘 다 실행 직전에 승인받는다)
+- 외부: GCP VM 한 대(무료 체험 90일), 외부 API 호출(C7 채움 최대 330회, C8 LLM 호출. 둘 다 실행 직전에 승인받는다)
 - 개발 DB(`chaekbang`)는 건드리지 않는다. 묶음 1의 확인은 프로젝트 이름 `chaekbang-check`의 따로 띄운 compose로 한다.
