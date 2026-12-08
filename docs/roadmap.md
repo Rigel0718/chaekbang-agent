@@ -59,6 +59,7 @@ MVP는 약 8주다. 이전 방향(무인 서점)의 1주차 결과는 저장소 
 | 35 | `register-books-from-file` | 파일로 도서 등록. 장서 파일은 이제 도서를 등록하는 한 방법이다(예: 새로 산 20권의 엑셀 목록). 행 결과는 `create`·`existing`·`skipped` 셋: 없는 등록번호만 새 사본(늘 대출 가능, 값은 파일에서만), 이미 있는 등록번호(제적 포함)는 건드리지 않고 건너뜀. 맞추기·제적·대량 제적 확인(`confirm_withdraw`)·파일의 상태(대출 상태) 열 읽기 없앰, 기관 행 잠금으로 동시 등록 방지. 두 운영 방식 모두 쓸 수 있음(`internal` 409 없앰). 화면은 [도서 등록] 창 하나에 "한 권"·"파일"(처음 "한 권", 파일은 넓은 창), [적용]→[등록]("N권을 등록할까요?" 한 번), "등록할 도서" 목록 20줄씩. 마이그레이션 없음(`holding_imports`·지난 기록 그대로, 예전 기록은 없는 값을 0으로 읽음). 스펙 `catalog/holdings-import` 다섯 고치고 둘 없앰, `catalog/holdings`·`platform/web-ui` 고침 | 헤드리스 확인 45개 통과(sunny·forest 두 계정, 700px, 넘침 0, 확인에서 예전 기록의 `status` 열 이름 숨김으로 고침, 확인용 DB는 덤프로 되돌림, LLM 없음), pytest 2478 통과·7 스킵 | 끝남(2026-12-05) |
 | 36 | `remove-loan-mode` | 운영 방식(`loan_mode`: 외부 대출/자체 대출)을 없애고 모든 기관을 지금의 자체 대출 기관처럼 동작하게 함(2026-12-04 사용자 결정). DB `libraries.loan_mode`·`holdings.last_synced_at` 지움, 마이그레이션은 대출 행 없는 대출 중 사본을 대출 가능으로. API에서 `loan_mode`·`due_is_estimate`·`status_synced_at`·`last_synced_at`·인기 근거 `imported_status`와 외부 대출 409 갈래 없앰. 프로필은 AI 사서·운영 에이전트 하나씩(프롬프트 글·버전 그대로 v9·v7). `create_library.py --loan-mode` 없앰, 푸른숲 대출 시드. 화면은 [대출·반납]·[오늘의 연체]·[반납]·회원 대출 중 열이 늘 보이고 시작 카드 셋째는 늘 빌리기·반납, 외부 대출 안내·"예상"·"대출 상태 … 기준"·[오늘]의 "마지막 가져오기" 줄 없앰, 예시 질문 한 벌. 평가 AI 사서 37개·운영 32개(외부 대출 시나리오 뺌). 이름 바뀐 요구사항은 REMOVED+ADDED, 추적 검사는 진행 중 change의 REMOVED를 뺌. CLAUDE.md 포지션·원칙 5 | pytest 2468 통과·7 스킵, 평가는 돌리지 않음(프롬프트 글이 같음을 테스트로 확인, 사용자 결정), 개발 DB 마이그레이션은 사용자가 | 끝남(2026-12-05) |
 | 37 | `add-operator-dashboard` | 읽기 전용 운영자 현황판. 기관에 안 묶인 운영자 계정(`operator_users`·`operator_sessions`, 새 패키지 `app/operator/`, 토큰 12시간 코드값)과 `scripts/create_operator.py`(만드는 API 없음). `GET /operator/libraries`·`catalog`·`agents`(기간 `7d`·`30d`, 집계 수와 시각만, 회원 값·대화 문장 없음): 기관 표, 서지 채움 상태·벡터 없는 책(추천 가능한 연결 안 된 기관 도서만), 프로필·기관별 실행·실패율·지연 p50/p95·토큰·추정 비용·못 하는 분석·추천 노출. 화면 `/ui/operator/`(토큰 `sessionStorage` `chaekbang.operator.token`, 쓰기 버튼 없음). 테이블 31개, 스펙 `platform/operator-auth`·`operator-dashboard` 새로, `database-schema`·`web-ui` 고침, CLAUDE.md 원칙 2 | pytest 2534 통과·7 스킵, 브라우저 확인과 개발 DB 마이그레이션·계정 만들기는 사용자가 | 끝남(2026-12-06) |
+| 38 | `deploy-demo-vm` | 데모를 VM에 배포. 묶음 1(저장소 정리): Caddy가 운영자 경로(`/operator`, `/operator/*`, `/ui/operator`, `/ui/operator/*`)를 배포 `.env`의 `OPERATOR_ALLOWED_IPS`에서 온 요청만 앱에 넘기고 나머지는 404(목록이 비면 모두 404), `deploy/README.md`(`--loan-mode` 삭제, [도서 등록] 창의 "파일", 운영자 계정·VM 지우기 절), `docs/demo.md`. 묶음 2(VM 실행): GCP 무료 체험 `e2-standard-2` 서울, 데모 장서 110권(채움 110/110, 어린이 54권), 시드 기관 둘, 벡터 155건, 운영자 계정. 도메인은 사지 않고 임시 이름(`sslip.io`)을 씀(2026-12-08 사용자 결정). 스펙 `platform/deployment` 고침 | pytest 2536 통과·7 스킵, VM에서 영상 순서 1~11·백업 복원 건수 같음·허용 안 된 IP에서 운영자 경로 404(C5~C10) | 끝남(2026-12-08) |
 | – | `add-loan-signal-store` (가칭) | 함께 대출·정보나루 인기의 운영자 층 테이블과 갱신 실행, 제품의 대출 신호 공급, 미룬 일 D.1·D.2 | | 정보나루 약관 확인 뒤, 순서 미정 |
 
 **진행 순서(2026-11-24, 24c·24f 끝남 2026-11-25, 24b·24g 끝남 2026-11-26, 24h 끝남 2026-11-27, 25 끝남 2026-11-30, 26 끝남 2026-12-03, 27~33 끝남 2026-12-04, 34~36 끝남 2026-12-05)**: 24d → 24e → 24c → 24f → 24b → 24g → 24h(24c를 24b 앞으로 당겼다: 담은 책을 서가에서 쓰는 장면이 3분 상한과 맞지 않아서). 번호는 가칭을 먼저 쓴 순서라 24b·24c가 뒤에 온다(archive된 문서의 24b·24c는 옛 번호 그대로 분석 UI·담은 책 이어 보기다). 정비 전용 `polish-web-ui` change는 열지 않는다: README·소스 검사 테스트 정비는 걸린 점이 아니라서 24d·24e에서 그 파일을 다룰 때 함께 본다.
@@ -96,7 +97,7 @@ MVP는 약 8주다. 이전 방향(무인 서점)의 1주차 결과는 저장소 
 | 화면 문구 | 용어(도서명·책 목록·AI 도우미·연체 안내 양식·대출 가능, 제적 그대로)와 문장 규칙(해요체, 짧은 버튼, "~이 없어요." 빈 화면, 실패는 "잠시 뒤 다시 해 주세요." 하나, 질문 먼저인 확인창, 마침표). 화면에 나오는 서버 문구는 해요체이고 id·영어 값·겸용 조사가 없다. 스펙·코드의 도메인 용어는 그대로 | `app/web/README.md` "화면 문구", `app/library/README.md` 규칙, `docs/glossary.md` "화면에서 쓰는 말", `openspec/changes/archive/2026-11-27-polish-ui-copy/design.md` |
 | 접속 기록 | 서버 접속 기록(`uvicorn.access`)에는 경로만 남기고 질의 문자열(회원 이름, 검색어)은 앱이 불러올 때 붙이는 필터가 지운다 | `openspec/changes/archive/2026-11-26-add-admin-collection-ui/design.md` |
 | 공식 서지 출처 | 정보나루·카카오·YES24를 필드별 순서로 합친다(`app/central/sources.py`의 `merge`). YES24를 빼면 대체로 낮다(최근 기록 조정 -0.224). 순서는 `docs/data-sources.md` | `archive/…-add-bibliographic-sources` |
-| 배포 구성 | VM 한 대에 배포용 compose(`deploy/docker-compose.yml`, 개발 compose와 따로): 앱·DB·임베딩 서버(기본으로 켬)·Caddy. 바깥 포트는 Caddy의 80·443뿐, 앱은 시작 때 마이그레이션이 실패하면 뜨지 않음, Swagger(`/docs`)는 켜 둠(끄기는 VM 배포에서 정함. 안내 고치기와 도서 분류는 `add-admin-guide-ui`에서 관리자 화면으로 옮김), 백업은 수동 `pg_dump -Fc` | `add-deploy` |
+| 배포 구성 | VM 한 대에 배포용 compose(`deploy/docker-compose.yml`, 개발 compose와 따로): 앱·DB·임베딩 서버(기본으로 켬)·Caddy. 바깥 포트는 Caddy의 80·443뿐, 앱은 시작 때 마이그레이션이 실패하면 뜨지 않음, Swagger(`/docs`)는 켜 둠(끄기는 미룸. 안내 고치기와 도서 분류는 `add-admin-guide-ui`에서 관리자 화면으로 옮김), 백업은 수동 `pg_dump -Fc`. 운영자 경로는 Caddy가 배포 `.env`의 허용 IP(`OPERATOR_ALLOWED_IPS`)에서만 열고 나머지는 404, 목록이 비면 모두 404(`remote_ip`, VM에서 실제 주소를 봄). `DOMAIN`은 이름이어야 한다(IP를 그대로 넣으면 열리지 않음) | `add-deploy`, `archive/2026-12-08-deploy-demo-vm/design.md` |
 | 화면 시각 체계 | 숲(`pine`): 색 토큰 14개, 키오스크 본문 20px·관리자 16px, 간격 8단계, 모서리 8·12·20px과 알약 버튼, 그림자 없음. 글꼴은 Pretendard 가변 woff2 하나를 서버가 내주고(외부 주소 없음) 표시는 `shared/logo.svg` 한 장(탭 아이콘 겸용). 버튼은 주(채움)·보조(테두리)·조용한(글자만) 셋, 높이는 키오스크 56px(카드 안 48px, 입력칸 옆 72px)·관리자 40px. 색 직접 값은 `base.css`에만, 움직임은 누름 100ms·칸 200ms만이고 `prefers-reduced-motion`이면 끈다(테스트가 검사) | `docs/ui-ux.md` 8절, `app/web/README.md` 규칙, `openspec/changes/archive/2026-12-03-polish-ui-look/design.md` |
 | 관리자 화면 배치 | 첫 탭이자 기본 탭은 [오늘](숨긴 탭 주소도 [오늘]). 할 일 수는 기존 API로 센다: 승인 대기는 목록 길이, 희망도서는 `total`, 연체는 `GET /loans?status=overdue`의 `total`(양식이 없어도 센다, `polish-admin-members`), 양식이 없으면 `GET /overdue-notices/today`의 409 서버 문구를 따로 경고 줄 + [AI 도우미]로. 회원 값이 든 응답에서는 수와 신청 날짜만 읽는다. 채운 버튼은 수가 1 이상인 첫 줄 하나. 예시 질문은 `admin/chat.js`의 상수 한 벌 4개(`remove-loan-mode`부터, 전에는 운영 방식별 두 벌). 줄 행동은 조용한 버튼, [삭제]는 오류 색 조용한 버튼(테두리 위험 버튼은 승인 상세 안에서만). 기다림은 뼈대 줄 3개(움직이지 않음), 오류는 `role="alert"` 띠, 움직임은 점 세 개뿐. 상태 부품 모양은 `shared/base.css` 한곳 | `docs/ui-ux.md` 5·6·7절, `app/web/README.md` 규칙, `openspec/changes/archive/2026-12-04-polish-admin-layout/design.md` |
 | 도서관 안내 고치기와 도서 분류 | 관리자 화면 [도서관 안내] 탭(위 안내 양식, 아래 임시 휴관일, 따로 저장). 저장은 늘 양식 전체를 `PUT /library/guide`로 보내고(서버가 전체 바꾸기), 읽기 전에는 [저장]이 꺼진다. 화면이 먼저 막는 것은 시각 순서·같은 요일 겹침·빈 항목 셋이고 나머지는 서버 422(일반 실패 문구). 칸 상한은 `GuideUpdate`와 같다(테스트). [도서 분류]는 이름을 분류 종류에 묶지 않고 지금은 어린이 구분 갱신 하나, 확인창 없음, 채움 뒤 관리자가 누른다(채움 스크립트는 훅을 부르지 않음). 성공 문구 예외 둘("저장했어요.", 분류 결과) | `app/web/README.md` 규칙, `openspec/changes/archive/2026-12-04-add-admin-guide-ui/design.md` |
@@ -245,9 +246,9 @@ MVP는 약 8주다. 이전 방향(무인 서점)의 1주차 결과는 저장소 
   - 대량 제적 표시 `confirm_withdraw`를 서버 문구 대신 응답 값으로
   - 화면 문구를 한곳에 모으기(`shared/messages.js`)
 - **`add-deploy`에서 미룸**(2026-11-27 탐색, 2026-11-30 사용자 결정, MVP 우선이라 개선 사항으로 둠)
-  - **VM 배포 실행**: VM·도메인·DNS 준비와 VM 확인(띄우기, 데모 장서 채움, 데모 흐름, 백업 복원). 절차는 `deploy/README.md`와 `docs/demo.md`에 있고, 내 PC 확인은 끝났다
+  - ~~**VM 배포 실행**~~ → `deploy-demo-vm`에서 끝남(2026-12-08, 도메인 제외). VM·도메인·DNS 준비와 VM 확인(띄우기, 데모 장서 채움, 데모 흐름, 백업 복원). 절차는 `deploy/README.md`와 `docs/demo.md`에 있고, 내 PC 확인은 끝났다
   - CI 첫 실행 결과 보기(push 뒤). 느린 러너에서 시간·찾기 속도 테스트가 흔들리면 그때 기준을 따로 묻는다
-  - Swagger 끄기(VM 배포에서 정한다)
+  - Swagger 끄기(`deploy-demo-vm`에서도 하지 않음, 아래 그 change의 미룬 일)
   - ~~도서관 안내·어린이 구분 갱신 관리자 화면(지금은 Swagger로만)~~ → `add-admin-guide-ui`에서 [도서관 안내] 탭과 [도서 분류]
   - 자동 백업, 자동 배포(CD), 이미지 레지스트리, Langfuse(또는 자체 호스팅 트레이싱), Playwright 연기 테스트
 - **`polish-ui-look`에서 미룸**(2026-12-03)
@@ -292,7 +293,7 @@ MVP는 약 8주다. 이전 방향(무인 서점)의 1주차 결과는 저장소 
   - AI 사서 평가(`evals.librarian`)의 `not-held`, `not-held-near`, `book-request-how`를 v9로 돌려 희망도서 안내가 답에서 빠졌는지 확인(이번에는 대화·운영 평가만 돌림)
   - 운영 에이전트의 큐레이션 같은 시리즈 2권 상한은 프롬프트뿐이고 평가로 재지 않는다(평가 장서에 시리즈가 거의 없음)
 - **`add-admin-guide-ui`에서 미룸**(2026-12-04)
-  - Swagger 끄기(VM 배포 change에서 정한다)
+  - Swagger 끄기(`deploy-demo-vm`에서도 하지 않음)
   - ~~대출 기간 고치기(`PATCH /library`)~~ → `polish-admin-members`에서 [도서관 안내] 칸으로. 책 하나의 어린이 구분 손으로 고치기(`PUT /children/books/{id}`)
   - 분류 기능 여러 개를 한 버튼으로 모으는 구조(다른 분류가 생길 때 정한다)
   - 저장하지 않은 안내 양식 경고, 두 관리자의 동시 수정 감지
@@ -328,4 +329,10 @@ MVP는 약 8주다. 이전 방향(무인 서점)의 1주차 결과는 저장소 
   - 화면 쓰기(기관 만들기·계정 끄기·운영 시간, 공식 서지 고치기, 채움·임베딩 실행 버튼), 운영자 비밀번호 바꾸기·계정 끄기 스크립트
   - 일별 추이 차트, 기간 직접 고르기, 기관 표 정렬·찾기
   - 추천 품질 지표(최근 평가 결과), 대출로 이어진 추천 비율, `agent_runs(started_at)` 인덱스, 가격표 확인 날짜, 실패율 알림
-  - VM 배포 change에서 Caddy로 `/operator/*`·`/ui/operator/`를 운영자 IP로만 열기
+  - ~~VM 배포 change에서 Caddy로 `/operator/*`·`/ui/operator/`를 운영자 IP로만 열기~~ → `deploy-demo-vm`에서 끝남
+- **`deploy-demo-vm`에서 미룸**(2026-12-08, 자세한 것은 `openspec/changes/archive/2026-12-08-deploy-demo-vm/design.md`)
+  - 진짜 도메인 연결(사용자 결정으로 뺌). 지금 주소는 임시 이름(`sslip.io`)이고 남이 운영하는 공개 DNS다. 실제 기관을 받기 전에 도메인으로 바꾼다(`DOMAIN`만 고치고 Caddy를 다시 만듦)
+  - 공개 서버 잠그기: Swagger(`/docs`, `/openapi.json`) 끄기, 직원·운영자 로그인 시도 횟수 제한. 인증서를 받은 날 모르는 방문자가 로그인 화면을 열어 봤다
+  - 자동 백업, 자동 배포(CD), Langfuse. 바뀌는 집 IP 대신 쓸 방법, 허용 IP를 바꿀 때 앱까지 다시 만들어지는 것
+  - 파일 등록 요약 "N권을 등록해요."와 등록 뒤 "N권을 등록했어요."가 한 글자 차이라 헷갈림
+  - GCP 무료 체험이 2027-03-07쯤 끝난다. 그 전에 백업을 한 번 더 내 PC로 받고, 안 쓰면 VM을 지우고 고정 IP를 해제한다(`deploy/README.md` 13)
