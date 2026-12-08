@@ -22,9 +22,18 @@ from app.central.external.data4library.definitions import (
     FORMAT_JSON,
     FORMAT_PARAM,
     ISBN_PARAM,
+    ITEM_PAGE_SIZE,
+    ITEM_REQUEST_TIMEOUT_SECONDS,
+    ITEM_TYPE_ALL,
+    ITEM_TYPE_PARAM,
+    LIBRARY_CODE_PARAM,
+    LIBRARY_ITEMS,
+    LIBRARY_LIST,
+    LIBRARY_PAGE_SIZE,
     LIMIT_ERROR_WORDS,
     MIN_CALL_INTERVAL_SECONDS,
     NOT_FOUND_ERROR_CODES,
+    PAGE_NO_PARAM,
     PAGE_SIZE_PARAM,
     POPULAR_LOANS,
     RESPONSE_KEY,
@@ -36,9 +45,13 @@ from app.central.external.data4library.definitions import (
 )
 from app.central.external.data4library.parsing import (
     Data4LibraryRecord,
+    ItemPage,
+    LibraryPage,
     PopularLoans,
     UsageAnalysis,
     parse_book,
+    parse_items,
+    parse_libraries,
     parse_popular,
     parse_usage,
 )
@@ -57,12 +70,18 @@ class Data4LibraryClient:
         self._api_key = api_key
         self._limiter = limiter or RateLimiter(MIN_CALL_INTERVAL_SECONDS)
 
-    async def get(self, endpoint: Endpoint, params: dict[str, str]) -> dict[str, Any]:
-        """응답의 `response`를 돌려준다. 멈춰야 하면 SourceStopped다."""
+    async def get(
+        self, endpoint: Endpoint, params: dict[str, str], *, timeout_seconds: float | None = None
+    ) -> dict[str, Any]:
+        """응답의 `response`를 돌려준다. 멈춰야 하면 SourceStopped다.
+
+        `timeout_seconds`를 주면 이 호출만 그 시간 제한을 쓴다(큰 쪽을 받는 장서 조회).
+        """
         await self._limiter.wait()
         query = {**params, FORMAT_PARAM: FORMAT_JSON, API_KEY_PARAM: self._api_key}
+        options = {} if timeout_seconds is None else {"timeout": timeout_seconds}
         try:
-            response = await self._http.get(endpoint.path, params=query)
+            response = await self._http.get(endpoint.path, params=query, **options)
         except httpx.HTTPError:
             raise _stopped(StopReason.UPSTREAM_UNAVAILABLE) from None
 
@@ -136,3 +155,30 @@ async def popular_loans(
     if age.age is not None:
         params[AGE_PARAM] = age.age
     return parse_popular(await client.get(POPULAR_LOANS, params))
+
+
+# --- 벤치 장서 (`add-bench-collection`). 서비스 코드는 부르지 않는다 ---
+
+
+def _page(page: int, page_size: int) -> dict[str, str]:
+    return {PAGE_NO_PARAM: str(page), PAGE_SIZE_PARAM: str(page_size)}
+
+
+async def library_list(
+    client: Data4LibraryClient, page: int, page_size: int = LIBRARY_PAGE_SIZE
+) -> LibraryPage:
+    """정보공개 도서관 목록의 한 쪽(1부터)."""
+    return parse_libraries(await client.get(LIBRARY_LIST, _page(page, page_size)))
+
+
+async def library_items(
+    client: Data4LibraryClient, library_code: str, page: int, page_size: int = ITEM_PAGE_SIZE
+) -> ItemPage:
+    """도서관 하나의 장서 목록 한 쪽(1부터, 등록일이 최신인 것부터)."""
+    params = {
+        LIBRARY_CODE_PARAM: library_code,
+        ITEM_TYPE_PARAM: ITEM_TYPE_ALL,
+        **_page(page, page_size),
+    }
+    data = await client.get(LIBRARY_ITEMS, params, timeout_seconds=ITEM_REQUEST_TIMEOUT_SECONDS)
+    return parse_items(data)

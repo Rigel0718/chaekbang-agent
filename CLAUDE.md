@@ -16,7 +16,7 @@ MVP 대상은 작은도서관이다. 독립서점은 2단계 '모드'(대출 대
 ## 현재 단계
 
 <!-- 이 절은 세 줄까지만. 결정·수치·미룬 일은 docs/roadmap.md에 쓴다. -->
-진행 중: 없음(`deploy-demo-vm` archive 끝) · 다음: 미정(후보는 `docs/roadmap.md`의 미룬 일)
+진행 중: `add-bench-collection`(벤치 장서 받아 싣기, 묶음 1~3 끝, archive 전) · 다음: 벤치 장서의 벡터 적재와 검색 재기
 change 순서와 상태, 확정된 기본값(임베딩 텍스트, 주제로 찾기, 비슷한 책, 최근 기록), 미룬 일은 `docs/roadmap.md`에 있다.
 
 ## OpenSpec 작업 규칙
@@ -91,9 +91,10 @@ uv run python scripts/create_library.py --name "…" --prefix demo  # 운영자:
 uv run python -m evals.catalog_search        # 서명·저자 찾기 평가 (표본 필요, LLM 없음)
 uv run python -m evals.conversation           # 대화 추천 평가 (LLM 호출, 승인 먼저. 실험 장서·임베딩 서버 필요)
 uv run python -m evals.admin_agent            # 운영 에이전트 분석 질문 평가 (LLM 호출, 승인 먼저. 가상 기관, 임베딩 서버 없음)
+uv run python -m evals.bench.report           # 벤치 장서 요약: 벤치용 DB(chaekbang_bench)의 겹침과 적재 숫자 (읽기만. 받기·싣기는 정보나루 호출이라 승인 먼저)
 ```
 
-추천 실험과 실험 장서 명령은 `evals/recommendation/README.md`, `evals/collection/README.md`에 있다.
+추천 실험과 실험 장서 명령은 `evals/recommendation/README.md`, `evals/collection/README.md`에, 벤치 장서 명령은 `evals/bench/README.md`에 있다.
 
 ## 디렉터리 구조
 
@@ -127,7 +128,7 @@ uv run python -m evals.admin_agent            # 운영 에이전트 분석 질�
 - 설정은 `app/core/config.py`의 `Settings` 하나다. `.env`에서 읽는 값은 비밀과 설치마다 다른 값(DB 접속, 외부 API 키, 시드 비밀번호, 임베딩 서버 주소·켜기)뿐이고 `ENV_FIELDS`에 적는다. 나머지(토큰 수명, 세션·실행 상한, LLM 모델, 시간 제한)는 코드값이며 환경변수와 `.env`로 덮이지 않는다. 새 설정은 코드값이 기본이다. 외부 API 키와 DB URL은 코드에 하드코딩하지 않고, `.env.example`을 함께 관리한다.
 - 임베딩 모델 이름과 입력 한도는 `config.py`와 `docker-compose.yml`에 같은 값으로 둔다(테스트가 비교한다).
 - 외부 도서 API의 표지 이미지는 저장하지 않고 원본 URL로만 표시하며, 출처를 함께 보여준다.
-- 공식 서지는 소장 도서의 ISBN만 채운다. YES24 이용 조건이 전체 도서 정보의 축적과 재배포를 금지하므로 미리 대량으로 받아 두지 않는다. 받은 원본은 저장소에 넣지 않는다. 예외(평가 표본, 실험 장서, 출처 값, 대출 신호 파일)와 저장하지 않는 값(카카오 판매가·판매 상태, 정보나루 표지)은 `docs/data-sources.md`에 있다.
+- 공식 서지는 소장 도서의 ISBN만 채운다. YES24 이용 조건이 전체 도서 정보의 축적과 재배포를 금지하므로 미리 대량으로 받아 두지 않는다. 받은 원본은 저장소에 넣지 않는다. 예외(평가 표본, 실험 장서, 출처 값, 대출 신호 파일, 벤치 장서)와 저장하지 않는 값(카카오 판매가·판매 상태, 정보나루 표지)은 `docs/data-sources.md`에 있다.
 - 에이전트는 공통 실행기 하나에 프로필(프롬프트, tool 묶음, 권한)만 바꿔 쓴다. tool은 같은 프로세스에서 service를 감싸고, 이름·설명·JSON Schema로 정의한다. `library_id`는 실행기가 코드로 주입하고 LLM이 정하지 않는다.
 - 기관 개별 기능의 값은 공통 테이블과 공통 API에 넣지 않는다. 기능은 `app/main.py`에서 등록하고, 서버를 거치지 않는 새 진입점을 만들면 등록을 함께 챙긴다.
 - 새 service 함수에는 테스트를 같이 작성한다. 기관 분리(다른 기관 데이터가 보이지 않는지) 테스트를 빠뜨리지 않는다.
@@ -150,6 +151,7 @@ uv run python -m evals.admin_agent            # 운영 에이전트 분석 질�
 - **회원 로그인 / 회원 세션**: 키오스크에서 휴대폰 번호 하나로(비밀번호 없음) 하는 로그인. 키오스크 세션에 묶인 3분짜리 세션이고 화면 메모리에만 둔다. 없거나 끝나면 403.
 - **담은 책**: 로그인한 회원이 담은 책 id와 담은 시각. 서버에 3시간, 10권까지 보관하고 추천·분석·기록에는 쓰지 않는다. 로그아웃해도 서버에는 남는다.
 - **실험 장서**: 추천 실험용 525권. 개발 DB의 `실험용 가상 작은도서관`만 소장하고 서비스 데이터가 아니다.
+- **벤치 장서**: 규모를 재려고 받은 공개 도서관 장서(정보나루). 벤치용 DB(`chaekbang_bench`)에만 있고 서비스 데이터가 아니다. 개발 DB에는 싣지 않는다.
 
 ## 하지 말 것
 

@@ -216,3 +216,81 @@ def d4l_popular_doc(isbn: str, ranking: int, loan_count: int = 500) -> dict[str,
 def d4l_popular(*docs: dict[str, Any]) -> httpx.Response:
     body = {"response": {"request": {}, "numFound": len(docs), "docs": [{"doc": d} for d in docs]}}
     return httpx.Response(200, json=body)
+
+
+# --- 벤치 장서 (`add-bench-collection`): 도서관 목록과 장서 조회 ---
+
+
+def d4l_library(code: str, name: str = "", book_count: Any = "1200") -> dict[str, Any]:
+    return {
+        "libCode": code,
+        "libName": name or f"도서관 {code}",
+        "address": "서울특별시 어딘가",
+        "tel": "02-000-0000",
+        "homepage": "https://library.example",
+        "BookCount": book_count,
+    }
+
+
+def d4l_library_page(libraries: list[dict[str, Any]], total: int | None = None) -> httpx.Response:
+    body = {
+        "response": {
+            "request": {},
+            "pageNo": 1,
+            "pageSize": len(libraries),
+            "numFound": len(libraries) if total is None else total,
+            "resultNum": len(libraries),
+            "libs": [{"lib": library} for library in libraries],
+        }
+    }
+    return httpx.Response(200, json=body)
+
+
+def d4l_call_number(book_code: str = "권74ㄱ", **overrides: Any) -> dict[str, Any]:
+    values = {
+        "separate_shelf_code": "",
+        "separate_shelf_name": "",
+        "book_code": book_code,
+        "shelf_loc_code": "AA",
+        "shelf_loc_name": "종합자료실",
+        "copy_code": "",
+    }
+    return {**values, **overrides}
+
+
+def d4l_item(isbn: str, call_numbers: list[dict[str, Any]] | None = None, **overrides: Any) -> dict:
+    """장서 조회의 한 줄(책 한 종). 청구기호를 주지 않으면 사본 1권이다."""
+    values = {
+        "bookname": f"책 {isbn}",
+        "authors": "권정생 지음",
+        "publisher": "길벗어린이",
+        "publication_year": "2020",
+        "isbn13": isbn,
+        "set_isbn13": "",
+        "bookImageURL": "https://image.example/d4l/item.jpg",
+        "addition_symbol": "73810",
+        "vol": "",
+        "class_no": "813",
+        "class_nm": "문학 > 한국문학 > 소설",
+        "callNumbers": [
+            {"callNumber": number}
+            for number in ([d4l_call_number()] if call_numbers is None else call_numbers)
+        ],
+        "reg_date": "2026-01-02",
+    }
+    return {**values, **overrides}
+
+
+def d4l_item_page(items: list[dict[str, Any]], total: int | None = None) -> httpx.Response:
+    body = {
+        "response": {
+            "request": {},
+            "libNm": "어느 도서관",
+            "pageNo": 1,
+            "pageSize": len(items),
+            "numFound": len(items) if total is None else total,
+            "resultNum": len(items),
+            "docs": [{"doc": item} for item in items],
+        }
+    }
+    return httpx.Response(200, json=body)
