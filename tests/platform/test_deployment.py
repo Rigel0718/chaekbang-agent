@@ -5,8 +5,10 @@
 확인 절차(C10)로 본다.
 """
 
+import os
 import re
 import shutil
+import stat
 import subprocess
 from pathlib import Path
 
@@ -518,6 +520,17 @@ def test_deploy_script_succeeds_in_order(tmp_path: Path) -> None:
     assert OLD_COMMIT in run.output
     assert NEW_COMMIT in run.output
     assert run.backups[0].name in run.output
+
+
+def test_deploy_script_backup_is_owner_only(tmp_path: Path) -> None:
+    """[platform/deployment] 배포 순서 / 백업 파일은 소유자만 읽음"""
+    previous = os.umask(0o002)
+    try:
+        run = _run_deploy(tmp_path)
+    finally:
+        os.umask(previous)
+    assert run.code == 0, run.output
+    assert stat.S_IMODE(run.backups[0].stat().st_mode) == 0o600
 
 
 def test_deploy_script_stops_when_backup_fails(tmp_path: Path) -> None:

@@ -43,7 +43,7 @@
 - 러너는 `google-github-actions/auth`로 Workload Identity 공급자에게 GitHub의 OIDC 토큰을 내고 배포용 서비스 계정의 짧은 토큰을 받는다. 그 뒤 `gcloud compute ssh --tunnel-through-iap`로 들어간다.
 - SSH 키는 `gcloud`가 실행마다 러너에서 새로 만들어 VM의 메타데이터에 넣는다(`--ssh-key-expire-after`로 짧게). 오래 가는 키가 어디에도 남지 않는다.
 - 접속하는 리눅스 사용자는 지금 브라우저 SSH로 쓰는 그 사용자다(저장소와 docker 권한이 그 사용자에게 있다).
-- 공급자의 조건은 이 저장소의 `demo` 환경에서 온 토큰만 받는 것이다(`assertion.sub == 'repo:<소유자>/<저장소>:environment:demo'`). fork의 pull request나 다른 브랜치의 워크플로는 이 토큰을 받지 못한다. 승인 없이는 `demo` 환경의 작업이 돌지 않으므로, 승인이 곧 접속의 문이다.
+- 공급자의 조건은 이 저장소의 `demo` 환경에서 온 토큰만 받는 것이다(`assertion.repository == '<소유자>/<저장소>' && assertion.environment == 'demo'`). 처음에는 `assertion.sub` 한 줄로 걸었지만 첫 실행에서 거절됐다(결과 절). fork의 pull request나 다른 브랜치의 워크플로는 이 토큰을 받지 못한다. 승인 없이는 `demo` 환경의 작업이 돌지 않으므로, 승인이 곧 접속의 문이다.
 - 워크플로 권한은 `contents: read`, `id-token: write` 둘뿐이다.
 - 액션 버전(2026-12-08에 각 저장소의 태그로 확인): `google-github-actions/auth@v3`(최신 v3.0.0), `google-github-actions/setup-gcloud@v3`(최신 v3.0.1). `actions/checkout`은 v7까지 나왔지만 CI와 같은 `@v5`를 쓴다(올리기는 미룬다).
 - 22번 방화벽은 IAP 범위(35.235.240.0/20)만 남긴다. 집 IP가 바뀌어도 상관없다.
@@ -62,7 +62,7 @@
 | `GCP_ZONE` | VM의 영역 |
 | `DEPLOY_SSH_TARGET` | `<리눅스 사용자>@<VM 이름>` |
 
-- 이 값들은 비밀번호 같은 비밀은 아니다. 그래도 secret으로 두는 이유는 공개 실행 기록에서 가려지기 때문이다.
+- 이 값들은 비밀번호 같은 비밀은 아니다. 그래도 secret으로 두는 이유는 공개 실행 기록에서 가려지기 때문이다. 다만 VM 이름은 `<리눅스 사용자>@<VM 이름>` 한 덩어리의 일부라 따로는 가려지지 않는다(결과 절, 그대로 두기로 함).
 - 저장소 파일에는 이름만 있고 값이 없다. 도메인과 VM의 IP도 워크플로에 적지 않는다(D5).
 - 새 `.env` 값은 없다.
 
@@ -119,9 +119,9 @@
 
 1. API 켜기: IAM Service Account Credentials, Security Token Service, Cloud IAP.
 2. 서비스 계정 하나(배포용).
-3. Workload Identity 풀과 OIDC 공급자: 발급자 `https://token.actions.githubusercontent.com`, 매핑 `google.subject = assertion.sub`, 조건은 D2의 한 줄.
-4. 서비스 계정에 "이 풀의 그 subject가 이 계정을 쓸 수 있음"(`roles/iam.workloadIdentityUser`).
-5. 서비스 계정의 역할: IAP 터널 사용(`roles/iap.tunnelResourceAccessor`), VM에 SSH 키 넣기(그 VM의 `roles/compute.instanceAdmin.v1`), VM에 붙은 서비스 계정 쓰기(`roles/iam.serviceAccountUser`).
+3. Workload Identity 풀과 OIDC 공급자: 발급자 `https://token.actions.githubusercontent.com`, 매핑 `google.subject = assertion.sub`와 `attribute.repository = assertion.repository`, 조건은 D2의 한 줄.
+4. 서비스 계정에 "이 풀에서 이 저장소로 온 토큰이 이 계정을 쓸 수 있음"(`roles/iam.workloadIdentityUser`, 대상은 `attribute.repository`). `demo` 환경이 아닌 토큰은 3의 조건에서 걸러진다.
+5. 서비스 계정의 역할: IAP 터널 사용(`roles/iap.tunnelResourceAccessor`), 프로젝트의 Compute 정보 읽기(`roles/compute.viewer`, 첫 실행에서 더함), VM에 SSH 키 넣기(그 VM의 `roles/compute.instanceAdmin.v1`), VM에 붙은 서비스 계정 쓰기(`roles/iam.serviceAccountUser`).
 6. VM의 OS Login이 꺼져 있는지 확인한다(켜져 있으면 멈추고 알린다, D2).
 7. 방화벽(D8의 순서).
 
@@ -147,7 +147,34 @@
 3. 방화벽을 좁힌다.
 4. 되돌리기: 워크플로를 쓰지 않으면 된다. 손 배포(8절)는 그대로 남아 있다. 방화벽은 콘솔에서 규칙을 다시 켠다. GCP의 풀과 서비스 계정은 지워도 서비스에 영향이 없다.
 
+## 결과 (2026-12-09, 묶음 2)
+
+확인표는 `check-samples/add-deploy-workflow.md`(저장소에 넣지 않음)이고 여기에 요약한다.
+
+| 번호 | 결과 |
+| --- | --- |
+| W1 main이 아닌 브랜치 | 됨. 확인용 브랜치로 누르자 승인 요청 없이 건너뜀으로 끝났고 VM이 그대로였다 |
+| W2 승인 대기에서 거절 | 됨. 승인 대기로 멈췄고, 거절하자 VM이 그대로였다 |
+| W3 승인해서 배포 | 됨(세 번째 시도). VM 커밋이 main 최신이 됐고 백업 파일이 생겼고 로그인 화면이 열렸다. 1분 44초 |
+| W4 실행 기록 | 됨. 프로젝트 ID·영역은 가려지고 앱 로그와 `.env` 값이 없다. VM 이름과 인스턴스 숫자 ID는 보인다 |
+| W5 새 커밋 없이 한 번 더 | W8과 합쳤다(같은 일) |
+| W6 전체 허용 규칙 끄기 | 됨. 브라우저 SSH가 된다 |
+| W7 내 PC에서 22번 | 됨. 접속되지 않는다 |
+| W8 한 번 더 배포 | 됨. 새 커밋 없이 53초 |
+
+설계와 달랐던 곳:
+
+- **공급자 조건**: `assertion.sub == 'repo:<소유자>/<저장소>:environment:demo'`는 "rejected by the attribute condition"으로 거절됐다. `assertion.repository`와 `assertion.environment` 두 값으로 바꾸고 서비스 계정의 대상을 `attribute.repository`로 바꾸자 로그인이 됐다. 까닭은 GitHub가 2026년에 바꾼 `sub` 형식(새 저장소는 소유자·저장소 이름 뒤에 ID가 붙는다)으로 본다. 실제 토큰을 들여다보지는 않았다.
+- **더한 역할**: 프로젝트의 `roles/compute.viewer`. 없으면 `gcloud compute ssh`가 `compute.projects.get` 권한이 없다고 멈춘다.
+- **SSH 키가 들어가는 곳**: `gcloud`는 프로젝트 메타데이터에 먼저 쓰려다 권한이 없어 실패하고 그 VM의 메타데이터에 쓴다. 실행 기록에 "failed"가 한 번 찍히지만 의도한 동작이다. `block-project-ssh-keys`는 넣지 않았다.
+- **VM 이름이 실행 기록에 보인다**: secret이 한 덩어리라 부분은 가려지지 않는다. 비밀이 아니고 프로젝트 ID가 가려져 있어 그대로 둔다(사용자 결정).
+- **백업 파일 권한**: 버튼 배포의 백업이 `-rw-rw-r--`로 만들어졌다. 폴더가 `drwx------`라 읽히지는 않았지만, 스크립트가 파일을 600으로 만들게 고쳤다(스펙에 시나리오 하나를 더함). 이 고침은 다음 배포부터 적용된다.
+- **콘솔 화면 이름**: 방화벽 [수정] 버튼을 찾지 못했다. 문서는 Cloud Shell 명령으로 적었다.
+
 ## 미룰 일
+
+- 공급자 조건을 저장소 이름 대신 바뀌지 않는 ID(`repository_id`, `repository_owner_id`)로 걸기.
+- secret을 나눠 VM 이름까지 가리기.
 
 - main merge 때 자동 배포, 태그·커밋 골라 배포, 버튼으로 되돌리기.
 - 이미지 레지스트리(GHCR)에서 받아 띄우기(VM에서 빌드하지 않기), 무중단 배포.

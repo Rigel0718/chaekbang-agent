@@ -246,7 +246,7 @@ GitHub의 [Actions] → [Deploy] → [Run workflow]로 배포한다([워크플�
 
 - main에서만, 한 번에 하나만 돈다. 입력 칸은 없고 늘 main의 최신을 배포한다.
 - 배포하는 동안 몇 초에서 몇 분 화면이 열리지 않는다. 이용자가 없을 때 누른다.
-- 배포할 때마다 백업 파일이 하나 생긴다. 지우는 것은 손으로 한다. 내 PC로 내려받기는 9번을 따른다.
+- 배포할 때마다 백업 파일이 하나 생긴다(소유자만 읽는 권한). 지우는 것은 손으로 한다. 내 PC로 내려받기는 9번을 따른다.
 - 실행 기록은 누구나 볼 수 있다(공개 저장소). 그래서 앱 로그와 `.env` 값은 실행 기록에 나오지 않는다.
 
 ### 누르는 방법
@@ -254,6 +254,13 @@ GitHub의 [Actions] → [Deploy] → [Run workflow]로 배포한다([워크플�
 1. 저장소의 [Actions] 탭 → 왼쪽의 [Deploy] → [Run workflow] → 브랜치 `main` → [Run workflow].
 2. 실행이 "Waiting"으로 멈춘다. 실행을 열어 [Review deployments] → `demo` 체크 → [Approve and deploy].
 3. 끝나면 실행 기록 끝에 이전 커밋, 새 커밋, 백업 파일 이름이 나온다. 브라우저에서 로그인 화면을 한 번 열어 본다.
+
+실행 기록을 읽을 때 알아 둘 것:
+
+- 색: 노란색은 승인 대기나 진행 중, 초록색은 성공, 빨간색은 실패, 회색은 건너뜀이다. main이 아닌 브랜치를 골라 누르면 승인 요청 없이 회색으로 끝난다. 승인 대기에서 [Reject]를 누르면 배포하지 않고 끝난다.
+- "Updating project ssh metadata... failed." 뒤에 "Updating instance ssh metadata... done."이 나오는 것은 정상이다. 배포용 계정이 프로젝트 전체가 아니라 그 VM에만 키를 넣을 수 있어서다.
+- 프로젝트 ID와 영역은 `***`로 가려진다. VM 이름과 인스턴스 숫자 ID는 `gcloud`가 찍는 줄에 보인다(비밀이 아니다).
+- 새 커밋이 적으면 1~2분쯤 걸린다(의존성이 바뀌면 더 걸린다).
 
 ### 실패했을 때
 
@@ -268,16 +275,31 @@ GitHub의 [Actions] → [Deploy] → [Run workflow]로 배포한다([워크플�
 
 러너는 GitHub가 실행마다 주는 짧은 토큰으로 GCP에 로그인하고(Workload Identity), IAP 터널로 VM에 들어간다. SSH 키는 실행마다 새로 만들어 15분만 쓴다. GitHub에 키를 두지 않는다.
 
-아래 명령은 GCP 콘솔 오른쪽 위의 Cloud Shell에서 한 줄씩 실행한다. `<...>`는 내 값으로 바꾼다. 콘솔 화면에서 같은 일을 해도 된다.
+아래 명령은 GCP 콘솔 오른쪽 위의 Cloud Shell(`>_` 아이콘)에서 한 줄씩 실행한다. `<...>`는 꺾쇠까지 내 값으로 바꾼다. 콘솔 화면에서 같은 일을 해도 된다.
+
+창이 둘이니 헷갈리지 않게 프롬프트를 본다. 이 절의 `gcloud` 명령은 모두 Cloud Shell에서 한다.
+
+| 창 | 프롬프트 | 쓰는 일 |
+| --- | --- | --- |
+| Cloud Shell | `…@cloudshell` | 프로젝트 설정(계정, 역할, 방화벽). 콘솔에 로그인한 내 권한으로 돈다 |
+| VM의 브라우저 SSH | `…@<VM 이름>` | VM 안의 저장소와 앱 보기. VM의 서비스 계정 권한이라 설정 명령은 실패한다 |
+
+명령을 복사할 때 프롬프트(`…$`)까지 붙이지 않는다.
 
 - `<프로젝트 ID>`, `<프로젝트 번호>`: 콘솔 첫 화면의 프로젝트 정보.
 - `<소유자>/<저장소>`: GitHub 저장소 주소의 두 부분.
-- `<VM 이름>`, `<영역>`: Compute Engine의 VM 인스턴스 목록.
+- `<VM 이름>`, `<영역>`: `gcloud compute instances list`의 `NAME`과 `ZONE`.
 
 먼저 VM의 OS Login이 꺼져 있는지 본다. 아무것도 나오지 않거나 `FALSE`여야 한다. `TRUE`면 여기서 멈춘다(브라우저 SSH의 사용자 이름이 달라져 이 방법이 맞지 않는다).
 
 ```bash
 gcloud compute instances describe <VM 이름> --zone <영역> --format="value(metadata.items.enable-oslogin)"
+```
+
+프로젝트 단위로 켜져 있을 수도 있으니 이것도 본다. 기준은 같다.
+
+```bash
+gcloud compute project-info describe --format="value(commonInstanceMetadata.items.enable-oslogin)"
 ```
 
 API 셋을 켠다.
@@ -292,26 +314,34 @@ gcloud services enable iamcredentials.googleapis.com sts.googleapis.com iap.goog
 gcloud iam service-accounts create deploy-demo --display-name "demo deploy"
 ```
 
-Workload Identity 풀과 공급자를 만든다. 조건은 "이 저장소의 `demo` 환경에서 온 토큰만"이다. 승인 없이는 `demo` 환경의 작업이 돌지 않으므로 승인이 곧 접속의 문이다.
+Workload Identity 풀과 공급자를 만든다. 조건은 "이 저장소의 `demo` 환경에서 온 토큰만"이다. 승인 없이는 `demo` 환경의 작업이 돌지 않으므로 승인이 곧 접속의 문이다. `<소유자>/<저장소>`는 대소문자까지 GitHub 주소와 같게 적는다.
+
+조건은 토큰의 `sub` 한 줄이 아니라 `repository`와 `environment` 두 값으로 건다. GitHub가 `sub`의 모양을 바꿔서(새 저장소는 이름 뒤에 ID가 붙는다) `sub == 'repo:<소유자>/<저장소>:environment:demo'`로 걸면 "rejected by the attribute condition"으로 로그인이 막힌다.
 
 ```bash
 gcloud iam workload-identity-pools create github --location global
 ```
 
 ```bash
-gcloud iam workload-identity-pools providers create-oidc github-actions --location global --workload-identity-pool github --issuer-uri "https://token.actions.githubusercontent.com" --attribute-mapping "google.subject=assertion.sub" --attribute-condition "assertion.sub == 'repo:<소유자>/<저장소>:environment:demo'"
+gcloud iam workload-identity-pools providers create-oidc github-actions --location global --workload-identity-pool github --issuer-uri "https://token.actions.githubusercontent.com" --attribute-mapping "google.subject=assertion.sub,attribute.repository=assertion.repository" --attribute-condition "assertion.repository == '<소유자>/<저장소>' && assertion.environment == 'demo'"
 ```
 
-그 토큰이 서비스 계정을 쓸 수 있게 한다.
+그 토큰이 서비스 계정을 쓸 수 있게 한다. 대상은 "이 저장소에서 온 토큰"이고, `demo` 환경이 아닌 토큰은 앞의 조건에서 이미 걸러진다. `projects/` 뒤는 프로젝트 ID가 아니라 번호(숫자)다.
 
 ```bash
-gcloud iam service-accounts add-iam-policy-binding deploy-demo@<프로젝트 ID>.iam.gserviceaccount.com --role roles/iam.workloadIdentityUser --member "principal://iam.googleapis.com/projects/<프로젝트 번호>/locations/global/workloadIdentityPools/github/subject/repo:<소유자>/<저장소>:environment:demo"
+gcloud iam service-accounts add-iam-policy-binding deploy-demo@<프로젝트 ID>.iam.gserviceaccount.com --role roles/iam.workloadIdentityUser --member "principalSet://iam.googleapis.com/projects/<프로젝트 번호>/locations/global/workloadIdentityPools/github/attribute.repository/<소유자>/<저장소>"
 ```
 
-서비스 계정에 역할 셋을 준다: IAP 터널 쓰기, 그 VM에 SSH 키 넣기, VM에 붙은 서비스 계정 쓰기. `<VM의 서비스 계정>`은 VM 세부 정보의 "서비스 계정" 칸에 있는 이메일이다.
+서비스 계정에 역할 넷을 준다: IAP 터널 쓰기, 프로젝트의 Compute 정보 읽기, 그 VM에 SSH 키 넣기, VM에 붙은 서비스 계정 쓰기. `<VM의 서비스 계정>`은 VM 세부 정보의 "서비스 계정" 칸에 있는 이메일이다.
 
 ```bash
-gcloud projects add-iam-policy-binding <프로젝트 ID> --member "serviceAccount:deploy-demo@<프로젝트 ID>.iam.gserviceaccount.com" --role roles/iap.tunnelResourceAccessor
+gcloud projects add-iam-policy-binding <프로젝트 ID> --member "serviceAccount:deploy-demo@<프로젝트 ID>.iam.gserviceaccount.com" --role roles/iap.tunnelResourceAccessor --condition=None
+```
+
+읽기 역할이 없으면 `gcloud compute ssh`가 "Required 'compute.projects.get' permission"으로 멈춘다. 볼 수만 있고 바꾸지는 못하는 역할이다.
+
+```bash
+gcloud projects add-iam-policy-binding <프로젝트 ID> --member "serviceAccount:deploy-demo@<프로젝트 ID>.iam.gserviceaccount.com" --role roles/compute.viewer --condition=None
 ```
 
 ```bash
@@ -328,6 +358,12 @@ gcloud iam service-accounts add-iam-policy-binding <VM의 서비스 계정> --me
 gcloud compute firewall-rules create allow-ssh-iap --network default --allow tcp:22 --source-ranges 35.235.240.0/20
 ```
 
+22번을 여는 규칙이 둘인지 본다(`default-allow-ssh`와 `allow-ssh-iap`).
+
+```bash
+gcloud compute firewall-rules list --format="table(name,sourceRanges.list(),allowed[].map().firewall_rule().list(),disabled)"
+```
+
 GitHub에 넣을 공급자의 전체 이름은 이 명령으로 본다.
 
 ```bash
@@ -336,13 +372,13 @@ gcloud iam workload-identity-pools providers describe github-actions --location 
 
 ### 한 번 할 설정: GitHub
 
-저장소의 [Settings] → [Environments] → [New environment] → 이름 `demo`.
+저장소의 [Settings] → [Environments] → [New environment] → 이름 `demo` → [Configure environment]. 아래 셋은 모두 그 화면에서 한다.
 
-- **Required reviewers**: 나를 넣는다. 이것이 승인 단계다.
-- **Deployment branches and tags**: "Selected branches and tags"를 골라 `main`만 넣는다.
-- **Environment secrets**에 아래 다섯 개를 넣는다. 저장소 secret(Repository secrets)이 아니라 이 환경의 secret이어야 한다. 비밀번호 같은 값은 아니지만, 공개 실행 기록에서 가려지게 secret으로 둔다.
+- **Required reviewers**: 체크하고, 검색 칸에 내 아이디를 적은 뒤 **목록에서 골라** 넣는다(적기만 하면 들어가지 않고 [Save protection rules]가 눌리지 않는다). "Prevent self-review"는 체크하지 않는다(혼자 쓰는 저장소에서는 아무도 승인하지 못하게 된다). [Save protection rules]를 누른다. 이것이 승인 단계다.
+- **Deployment branches and tags**: "Selected branches and tags"를 골라 [Add deployment branch or tag rule]로 `main`만 넣는다.
+- **Environment secrets**에 [Add environment secret]으로 아래 다섯 개를 넣는다. 왼쪽 메뉴 [Secrets and variables]의 저장소 secret(Repository secrets)이 아니라 이 환경의 secret이어야 한다. 비밀번호 같은 값은 아니지만, 공개 실행 기록에서 가려지게 secret으로 둔다. Name 칸에는 표의 이름을(영문·숫자·밑줄만), Value 칸에는 값을 넣는다.
 
-| 이름 | 값 |
+| 이름(Name) | 값(Value) |
 | --- | --- |
 | `GCP_WORKLOAD_IDENTITY_PROVIDER` | 공급자의 전체 이름(`projects/<프로젝트 번호>/locations/global/workloadIdentityPools/github/providers/github-actions`) |
 | `GCP_SERVICE_ACCOUNT` | `deploy-demo@<프로젝트 ID>.iam.gserviceaccount.com` |
@@ -354,8 +390,18 @@ gcloud iam workload-identity-pools providers describe github-actions --location 
 
 버튼 배포가 한 번 성공한 뒤에 한다. 방화벽은 SSH 없이 콘솔에서 고칠 수 있으므로, 잘못돼도 규칙을 다시 켜면 된다.
 
-1. 콘솔의 [VPC 네트워크] → [방화벽]에서 `default-allow-ssh`(소스 `0.0.0.0/0`, tcp:22)를 **사용 중지**한다(지우지 않는다).
-2. 브라우저 SSH가 되는지 본다. 안 되면 규칙을 다시 사용으로 바꾼다.
+1. `default-allow-ssh`(소스 `0.0.0.0/0`, tcp:22)를 **끈다**(지우지 않는다). Cloud Shell에서 한다.
+
+```bash
+gcloud compute firewall-rules update default-allow-ssh --disabled
+```
+
+2. 브라우저 SSH가 되는지 본다. 열려 있는 창은 두고 새 창으로 연다. 안 되면 규칙을 다시 켠다(Cloud Shell은 22번과 상관없이 된다).
+
+```bash
+gcloud compute firewall-rules update default-allow-ssh --no-disabled
+```
+
 3. 내 PC에서 22번이 닫혔는지 본다. 접속되지 않아야 한다.
 
 ```bash
@@ -363,3 +409,9 @@ nc -vz -w 5 <VM IP> 22
 ```
 
 4. 버튼으로 한 번 더 배포해 본다. 되면 꺼 둔 규칙을 지운다.
+
+```bash
+gcloud compute firewall-rules delete default-allow-ssh
+```
+
+그 뒤로 이 프로젝트의 VM에는 내 PC의 `ssh`로 바로 들어갈 수 없다. 브라우저 SSH와 `gcloud compute ssh --tunnel-through-iap`은 된다.
