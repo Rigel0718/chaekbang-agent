@@ -9,12 +9,12 @@
 | `db` | PostgreSQL 16 + pgvector | 없음 |
 | `embedder` | 임베딩 서버(TEI). 처음에 모델 2.3GB를 내려받고 메모리를 약 4GB 쓴다 | 없음 |
 
-명령은 모두 VM의 저장소 루트에서 실행한다. 설정은 [docker-compose.yml](docker-compose.yml), 앞단은 [Caddyfile](Caddyfile)이다.
+명령은 모두 VM의 저장소 루트에서 실행한다. SSH 창을 새로 열면 홈 폴더에서 시작하므로 `cd ~/chaekbang-agent`부터 한다. 설정은 [docker-compose.yml](docker-compose.yml), 앞단은 [Caddyfile](Caddyfile)이다.
 
 ## 1. VM 준비
 
 - Ubuntu 24.04, 메모리 8GB, 디스크 40GB 이상.
-- 방화벽(클라우드 콘솔의 보안 그룹)은 들어오는 22(SSH), 80, 443(TCP·UDP)만 연다. DB(5432)·앱(8000)·임베딩(8090)은 열지 않는다.
+- 방화벽(클라우드 콘솔의 보안 그룹)은 들어오는 22(SSH), 80, 443(TCP·UDP)만 연다. DB(5432)·앱(8000)·임베딩(8090)은 열지 않는다. GCP는 VM을 만들 때 "HTTP 트래픽 허용"·"HTTPS 트래픽 허용"을 체크해야 80·443 규칙이 생긴다(빠뜨렸으면 VM [수정]에서 체크한다).
 - 스왑 2GB를 만든다. 임베딩 서버와 이미지 빌드가 겹치면 메모리가 모자랄 수 있다.
 
 ```bash
@@ -30,6 +30,9 @@ sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapf
 ```bash
 getent hosts <도메인>
 ```
+
+- `DOMAIN`에 IP 주소를 그대로 넣으면 브라우저가 열지 못한다(IP로 접속하면 브라우저가 이름을 보내지 않아 Caddy가 인증서를 고르지 못한다).
+- 도메인을 사기 전에 잠깐 확인할 때는 IP의 점을 하이픈으로 바꾼 `<a-b-c-d>.sslip.io`를 `DOMAIN`에 쓸 수 있다. 남이 운영하는 공개 DNS라 데모 영상과 실제 운영에는 쓰지 않는다.
 
 ## 3. 저장소 받기
 
@@ -139,7 +142,7 @@ docker compose -f deploy/docker-compose.yml up -d --build
 자동 백업은 없다. 업데이트 전과, 장서를 크게 바꾼 뒤에 받는다.
 
 ```bash
-mkdir -p ~/backups && docker compose -f deploy/docker-compose.yml exec -T db sh -c 'pg_dump -Fc -U "$POSTGRES_USER" "$POSTGRES_DB"' > ~/backups/chaekbang-$(date +%Y%m%d-%H%M).dump && ls -lh ~/backups
+mkdir -p ~/backups && chmod 700 ~/backups && docker compose -f deploy/docker-compose.yml exec -T db sh -c 'pg_dump -Fc -U "$POSTGRES_USER" "$POSTGRES_DB"' > ~/backups/chaekbang-$(date +%Y%m%d-%H%M).dump && ls -lh ~/backups
 ```
 
 백업에는 회원 이름·전화번호가 들어 있다. 내 PC로 내려받고(VM이 없어져도 남게) 공유하지 않는다.
@@ -147,6 +150,8 @@ mkdir -p ~/backups && docker compose -f deploy/docker-compose.yml exec -T db sh 
 ```bash
 scp <사용자>@<VM IP>:backups/<파일 이름>.dump .
 ```
+
+GCP의 브라우저 SSH를 쓰면 `scp` 대신 창 오른쪽 위의 [파일 다운로드]에 전체 경로(`/home/<사용자>/backups/<파일 이름>.dump`)를 넣는다. 받은 파일의 크기가 VM의 `ls -l ~/backups`와 같은지 본다.
 
 ## 10. 되돌리기
 
