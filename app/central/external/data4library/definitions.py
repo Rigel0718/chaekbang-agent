@@ -33,7 +33,9 @@ DETAIL_KEY = "detail"
 BOOK_KEY = "book"
 # 오류 문구에 이 낱말이 있으면 그 사유로 본다. 그 밖의 오류는 외부 장애다
 AUTH_ERROR_WORDS = ("인증", "authKey")
-LIMIT_ERROR_WORDS = ("초과", "한도", "제한")
+# "IP 등록": 등록하지 않은 IP는 하루 500건까지다(확인 2026-12-08: "1일 500건 이상 요청 시 IP 등록이
+# 필요합니다."). 한도에 닿은 것이라 한도 초과로 본다
+LIMIT_ERROR_WORDS = ("초과", "한도", "제한", "IP 등록")
 
 
 @dataclass(frozen=True)
@@ -97,3 +99,58 @@ AGE_CHILDREN = AgeGroup("children", "0;6;8")
 AGE_TEEN = AgeGroup("teen", "14")
 AGE_ADULT = AgeGroup("adult", "20;30;40;50;60")
 AGE_GROUPS = (AGE_ALL, AGE_CHILDREN, AGE_TEEN, AGE_ADULT)
+
+# --- 벤치 장서 (`add-bench-collection`) ---
+# 서비스 코드는 이 둘을 부르지 않는다. `evals/bench/`만 쓴다.
+# 정보공개 도서관 조회(1번)와 도서관별 장서 조회(2번, `type=ALL`)
+LIBRARY_LIST = Endpoint("/libSrch")
+LIBRARY_ITEMS = Endpoint("/itemSrch")
+
+PAGE_NO_PARAM = "pageNo"
+LIBRARY_CODE_PARAM = "libCode"
+ITEM_TYPE_PARAM = "type"
+ITEM_TYPE_ALL = "ALL"
+# 한 번에 받는 건수. 장서 조회는 500까지 확인했다(2026-12-08: 1,000과 10,000은 빈 응답)
+LIBRARY_PAGE_SIZE = 500
+ITEM_PAGE_SIZE = 500
+# 장서 조회는 쪽이 커서 길게 둔다(500건이 0.8초, 느릴 때 5초)
+ITEM_REQUEST_TIMEOUT_SECONDS = 30.0
+
+TOTAL_KEY = "numFound"
+LIBRARIES_KEY = "libs"
+LIBRARY_KEY = "lib"
+LIBRARY_CODE_KEY = "libCode"
+LIBRARY_NAME_KEY = "libName"
+LIBRARY_BOOK_COUNT_KEY = "BookCount"  # 단행본 수(권). 종 수와 다를 수 있다
+ITEM_DOCS_KEY = "docs"
+ITEM_DOC_KEY = "doc"
+CALL_NUMBERS_KEY = "callNumbers"
+CALL_NUMBER_KEY = "callNumber"
+# 받은 파일에 남기는 값. 여기에 없는 키(표지 `bookImageURL` 포함)는 읽지 않는다.
+# 서지 값의 키는 도서 상세(`BOOK_FIELDS`)와 같아 같은 해석(`parse_book`)을 쓴다
+ITEM_KEYS = (
+    "bookname",
+    "authors",
+    "publisher",
+    "publication_year",
+    "isbn13",
+    "set_isbn13",
+    "addition_symbol",
+    "vol",
+    "class_no",
+    "class_nm",
+    "reg_date",
+)
+CALL_NUMBER_KEYS = (
+    "separate_shelf_code",
+    "separate_shelf_name",
+    "book_code",
+    "shelf_loc_code",
+    "shelf_loc_name",
+    "copy_code",
+)
+# 청구기호로 잇는 순서: 별치기호, 주제분류, 도서기호, 복본기호. 주제분류는 책의 값(`class_no`)이다
+CALL_NUMBER_PREFIX_KEY = "separate_shelf_code"
+CALL_NUMBER_BOOK_KEY = "book_code"
+CALL_NUMBER_COPY_KEY = "copy_code"
+CALL_NUMBER_MAX_LENGTH = 100

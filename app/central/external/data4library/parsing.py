@@ -9,7 +9,22 @@ from typing import Any
 from app.central.external.data4library.definitions import (
     ADDITION_SYMBOL_LENGTH,
     BOOK_FIELDS,
+    CALL_NUMBER_BOOK_KEY,
+    CALL_NUMBER_COPY_KEY,
+    CALL_NUMBER_KEY,
+    CALL_NUMBER_KEYS,
+    CALL_NUMBER_MAX_LENGTH,
+    CALL_NUMBER_PREFIX_KEY,
+    CALL_NUMBERS_KEY,
     CO_LOANS_KEY,
+    ITEM_DOC_KEY,
+    ITEM_DOCS_KEY,
+    ITEM_KEYS,
+    LIBRARIES_KEY,
+    LIBRARY_BOOK_COUNT_KEY,
+    LIBRARY_CODE_KEY,
+    LIBRARY_KEY,
+    LIBRARY_NAME_KEY,
     LIST_ISBN_KEY,
     MANIA_KEY,
     POPULAR_DOC_KEY,
@@ -18,6 +33,7 @@ from app.central.external.data4library.definitions import (
     READER_KEY,
     SUBTITLE_MAX_LENGTH,
     TITLE_MAX_LENGTH,
+    TOTAL_KEY,
     USAGE_BOOK_KEY,
     USAGE_LOAN_COUNT_KEY,
 )
@@ -189,3 +205,76 @@ def parse_popular(data: dict[str, Any]) -> PopularLoans:
         _entries(data.get(POPULAR_DOCS_KEY), POPULAR_DOC_KEY), POPULAR_LOAN_COUNT_KEY
     )
     return PopularLoans(tuple(isbns), tuple(counts))
+
+
+# --- 벤치 장서 (`add-bench-collection`) ---
+
+
+@dataclass(frozen=True)
+class LibraryRow:
+    code: str
+    name: str
+    book_count: int | None  # 비었거나 숫자가 아니면 None
+
+
+@dataclass(frozen=True)
+class LibraryPage:
+    total: int  # 외부가 알려 준 전체 도서관 수
+    libraries: tuple[LibraryRow, ...]
+
+
+@dataclass(frozen=True)
+class ItemPage:
+    total: int  # 외부가 알려 준 그 도서관의 전체 건수(종)
+    items: tuple[dict[str, Any], ...]  # `ITEM_KEYS`와 청구기호 목록만 남긴 원본
+
+
+def _total(data: dict[str, Any], found: int) -> int:
+    total = _count(data.get(TOTAL_KEY))
+    return found if total is None else total
+
+
+def parse_libraries(data: dict[str, Any]) -> LibraryPage:
+    """도서관 목록 한 쪽. 코드나 이름이 없는 줄은 읽지 않는다."""
+    rows = []
+    for entry in _entries(data.get(LIBRARIES_KEY), LIBRARY_KEY):
+        code, name = clean(entry.get(LIBRARY_CODE_KEY)), clean(entry.get(LIBRARY_NAME_KEY))
+        if code and name:
+            rows.append(LibraryRow(code, name, _count(entry.get(LIBRARY_BOOK_COUNT_KEY))))
+    return LibraryPage(_total(data, len(rows)), tuple(rows))
+
+
+def _item(doc: dict[str, Any]) -> dict[str, Any]:
+    """파일에 남길 한 줄. 정해 둔 키만 옮긴다(표지 주소는 옮기지 않는다)."""
+    item: dict[str, Any] = {key: clean(doc.get(key)) for key in ITEM_KEYS}
+    item[CALL_NUMBERS_KEY] = [
+        {key: clean(number.get(key)) for key in CALL_NUMBER_KEYS}
+        for number in _entries(doc.get(CALL_NUMBERS_KEY) or [], CALL_NUMBER_KEY)
+    ]
+    return item
+
+
+def parse_items(data: dict[str, Any]) -> ItemPage:
+    """장서 조회 한 쪽. 한 줄이 책 한 종이고 그 안의 청구기호 목록이 사본이다."""
+    items = tuple(_item(doc) for doc in _entries(data.get(ITEM_DOCS_KEY) or [], ITEM_DOC_KEY))
+    return ItemPage(_total(data, len(items)), items)
+
+
+def item_call_numbers(item: dict[str, Any]) -> list[str | None]:
+    """사본마다의 청구기호: 별치기호, 주제분류, 도서기호, 복본기호를 공백으로 잇는다.
+
+    사본에 제 값(별치기호·도서기호·복본기호)이 하나도 없으면 None이다. 너무 긴 값도 비운다.
+    """
+    kdc = clean(item.get(BOOK_FIELDS["kdc"].key))
+    numbers: list[str | None] = []
+    for number in item.get(CALL_NUMBERS_KEY) or []:
+        prefix, book, copy = (
+            clean(number.get(key))
+            for key in (CALL_NUMBER_PREFIX_KEY, CALL_NUMBER_BOOK_KEY, CALL_NUMBER_COPY_KEY)
+        )
+        if not (prefix or book or copy):
+            numbers.append(None)
+            continue
+        joined = " ".join(part for part in (prefix, kdc, book, copy) if part)
+        numbers.append(fit(joined, CALL_NUMBER_MAX_LENGTH))
+    return numbers

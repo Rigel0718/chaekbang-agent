@@ -18,6 +18,7 @@ evals/collection/data/
 evals/recommendation/data/
 evals/conversation/data/
 evals/admin_agent/data/
+evals/bench/data/
 
 # 이미지에 필요 없는 것
 .git/
