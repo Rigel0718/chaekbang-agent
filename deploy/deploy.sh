@@ -41,6 +41,9 @@ main() {
   local backup
   backup="$backup_dir/chaekbang-$(date +%Y%m%d-%H%M%S).dump"
   local backup_name="${backup##*/}"
+  # 백업에는 회원 값이 들어 있다. 파일을 소유자만 읽게 먼저 만들어 둔다
+  # (umask는 이 한 줄에만 건다. 저장소 파일의 권한까지 바꾸면 빌드한 앱이 못 읽는다)
+  (umask 077 && : >"$backup")
   # shellcheck disable=SC2016  # $POSTGRES_USER는 컨테이너 안에서 풀린다
   if ! "${compose[@]}" exec -T db sh -c 'pg_dump -Fc -U "$POSTGRES_USER" "$POSTGRES_DB"' </dev/null >"$backup"; then
     rm -f "$backup"
