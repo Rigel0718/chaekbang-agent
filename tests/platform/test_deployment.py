@@ -1,7 +1,8 @@
 """platform/deployment 스펙 테스트: 배포 묶음과 CI 파일을 읽어 검사한다.
 
 실제로 띄워야 보이는 동작(빈 DB 시작, HTTPS, `/` 넘김)은 확인 절차
-(check-samples/add-deploy.md)로 본다.
+(check-samples/add-deploy.md)로 본다. 운영자 경로의 IP 제한도 실제로 막히는지는
+확인 절차(C10)로 본다.
 """
 
 import re
@@ -154,10 +155,52 @@ def test_root_redirects_to_login() -> None:
     assert "reverse_proxy app:8000" in lines
 
 
+# --- 운영자 경로의 IP 제한 ---
+
+OPERATOR_PATHS = {"/operator", "/operator/*", "/ui/operator", "/ui/operator/*"}
+
+
+def _operator_block() -> tuple[str, list[str]]:
+    """IP 제한 조건의 이름과 그 블록 안의 줄."""
+    text = (DEPLOY / "Caddyfile").read_text(encoding="utf-8")
+    blocks = re.findall(r"^\s*(@\w+)\s*\{\n(.*?)^\s*\}", text, flags=re.MULTILINE | re.DOTALL)
+    found = [(name, body) for name, body in blocks if "OPERATOR_ALLOWED_IPS" in body]
+    assert len(found) == 1, "허용 IP 목록을 쓰는 조건 블록이 하나여야 한다"
+    name, body = found[0]
+    return name, [line.strip() for line in body.splitlines() if line.strip()]
+
+
+def test_operator_paths_are_blocked_before_proxy() -> None:
+    """[platform/deployment] 운영자 경로의 IP 제한 / 운영자 경로 넷을 모두 막는다"""
+    name, body = _operator_block()
+    path_lines = [line for line in body if line.startswith("path ")]
+    assert len(path_lines) == 1
+    assert set(path_lines[0].split()[1:]) == OPERATOR_PATHS
+    # 허용 목록에 없는 요청만 고른다
+    assert "not remote_ip {$OPERATOR_ALLOWED_IPS}" in body
+    # 고른 요청은 404이고, 이 줄이 앱으로 넘기는 줄보다 앞이다
+    lines = _lines(DEPLOY / "Caddyfile")
+    assert f"respond {name} 404" in lines
+    assert lines.index(f"respond {name} 404") < lines.index("reverse_proxy app:8000")
+
+
+def test_operator_allowed_ips_come_from_env() -> None:
+    """[platform/deployment] 운영자 경로의 IP 제한 / 허용 IP는 환경 값"""
+    _operator_block()
+    text = (DEPLOY / "Caddyfile").read_text(encoding="utf-8")
+    # 실제 IP 주소처럼 보이는 문자열(IPv4, IPv6)이 없다
+    assert not re.search(r"\b\d{1,3}(\.\d{1,3}){3}\b", text)
+    assert not re.search(r"\b[0-9a-fA-F]{1,4}(:[0-9a-fA-F]{0,4}){2,}", text)
+    caddy = _yaml(DEPLOY_COMPOSE)["services"]["caddy"]
+    # 없어도 뜨고(빈 값), 값은 배포 .env에서 온다
+    assert caddy["environment"]["OPERATOR_ALLOWED_IPS"] == "${OPERATOR_ALLOWED_IPS:-}"
+
+
 # --- 배포 환경 값 ---
 
 DEPLOY_ENV_KEYS = {
     "DOMAIN",
+    "OPERATOR_ALLOWED_IPS",
     "POSTGRES_USER",
     "POSTGRES_PASSWORD",
     "POSTGRES_DB",
@@ -168,6 +211,8 @@ DEPLOY_ENV_KEYS = {
     "SEED_ADMIN_PASSWORD",
     "SEED_KIOSK_PASSWORD",
 }
+# 앱이 읽지 않고 compose와 앞단만 쓰는 키
+FRONT_KEYS = {"DOMAIN", "OPERATOR_ALLOWED_IPS", "POSTGRES_USER", "POSTGRES_PASSWORD", "POSTGRES_DB"}
 SECRET_KEYS = DEPLOY_ENV_KEYS - {"DOMAIN", "POSTGRES_USER", "POSTGRES_DB"}
 
 
@@ -180,12 +225,7 @@ def test_deploy_env_example_keys() -> None:
         assert pairs[key] == "", key
     # 앱이 읽는 키는 모두 환경 필드다(DB·임베딩 주소는 compose가 정한다)
     app_keys = {key.lower() for key in pairs} & set(ENV_FIELDS)
-    assert app_keys == {key.lower() for key in DEPLOY_ENV_KEYS} - {
-        "domain",
-        "postgres_user",
-        "postgres_password",
-        "postgres_db",
-    }
+    assert app_keys == {key.lower() for key in DEPLOY_ENV_KEYS - FRONT_KEYS}
 
 
 @pytest.mark.skipif(shutil.which("git") is None, reason="git이 없다")

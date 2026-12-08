@@ -4,7 +4,7 @@
 
 | 서비스 | 하는 일 | 바깥 포트 |
 | --- | --- | --- |
-| `caddy` | HTTPS 앞단. 도메인 인증서를 자동으로 받고 갱신한다. `/`는 로그인 화면으로 보낸다 | 80, 443 |
+| `caddy` | HTTPS 앞단. 도메인 인증서를 자동으로 받고 갱신한다. `/`는 로그인 화면으로 보낸다. 운영자 경로는 허용한 IP에서만 연다(12번) | 80, 443 |
 | `app` | FastAPI 서버. 시작할 때 DB 마이그레이션을 적용한다 | 없음 |
 | `db` | PostgreSQL 16 + pgvector | 없음 |
 | `embedder` | 임베딩 서버(TEI). 처음에 모델 2.3GB를 내려받고 메모리를 약 4GB 쓴다 | 없음 |
@@ -48,6 +48,7 @@ cp deploy/.env.example deploy/.env && chmod 600 deploy/.env
 | 키 | 값 |
 | --- | --- |
 | `DOMAIN` | 2번의 도메인 |
+| `OPERATOR_ALLOWED_IPS` | 운영자 현황판을 열 IP. 빈칸으로 나눠 여러 개를 적는다. 비워 두면 운영자 경로는 어디서 열어도 404다(12번) |
 | `POSTGRES_USER`, `POSTGRES_DB` | 그대로 `chaekbang` |
 | `POSTGRES_PASSWORD` | 영문·숫자만(접속 주소에 그대로 들어간다). `openssl rand -hex 24`의 결과를 쓰면 된다 |
 | `LIBRARY_BIGDATA_KEY`, `KAKAO_REST_API_KEY`, `YES24_API_KEY` | 서지정보 채움용. 구매 요청서의 정가 조회는 `YES24_API_KEY`를 쓴다 |
@@ -82,10 +83,10 @@ docker compose -f deploy/docker-compose.yml ps
 ## 6. 기관 만들기
 
 ```bash
-docker compose -f deploy/docker-compose.yml exec app python scripts/create_library.py --name "<기관 이름>" --loan-mode external --prefix <접두어>
+docker compose -f deploy/docker-compose.yml exec app python scripts/create_library.py --name "<기관 이름>" --prefix <접두어>
 ```
 
-- `--loan-mode`: `external`(기존 대출 프로그램에서 대출) / `internal`(이 서비스에서 대출). 기본 대출 기간은 14일이고 `--loan-days`로 바꾼다.
+- 기본 대출 기간은 14일이고 `--loan-days`로 바꾼다.
 - 계정은 `<접두어>-admin`(관리자), `<접두어>-kiosk`(도서관 PC)다. 비밀번호는 계정마다 두 번 입력한다.
 - 출력의 `id`를 적어 둔다(7번에서 쓴다).
 - 운영 시간은 처음 값(화–토 10:00–18:00, 공휴일 휴관)이다. 고치거나 대표 연락처·이용 안내를 넣으려면 `<접두어>-admin`으로 관리자 화면에 로그인해 [도서관 안내] 탭에서 고치고 [저장]한다(양식 전체가 저장된다).
@@ -93,9 +94,9 @@ docker compose -f deploy/docker-compose.yml exec app python scripts/create_libra
 
 ## 7. 장서 넣기
 
-외부 대출(`external`) 기관만 파일 가져오기를 쓴다.
+책은 한 권씩 또는 엑셀·CSV 파일로 등록한다. 여기서는 파일로 넣는 순서를 적는다.
 
-1. **가져오기**: 관리자 화면의 [책 가져오기]에서 엑셀·CSV를 올리고 미리 보기를 확인한 뒤 [적용]한다. 필수 열은 등록번호, 도서명, 저자다.
+1. **파일 등록**: 그 기관 관리자로 로그인해 [도서 목록] → [도서 등록] → "파일"에서 엑셀·CSV를 [올리기]하고 요약을 확인한 뒤 [등록]한다. 필수 열은 등록번호, 도서명, 저자다. 파일은 브라우저를 연 PC에 있으면 된다(VM에 올리지 않는다).
 2. **채움**: ISBN으로 세 출처(정보나루, 카카오, YES24)를 조회해 공식 서지를 만든다. ISBN 하나에 외부 호출이 최대 3번이다. 먼저 처리할 ISBN 수를 확인한다.
 
 ```bash
@@ -110,7 +111,7 @@ docker compose -f deploy/docker-compose.yml exec app python scripts/enrich_books
 
 - `--limit`은 이번에 처리할 ISBN 수다(기본 100). 중간에 멈추면 다시 실행하면 이어서 한다. 못 찾은 책까지 다시 조회하려면 `--retry-failed`.
 
-3. **도서 분류**: 그 기관 관리자로 로그인해 [책 가져오기] 칸 머리의 [도서 분류]를 누른다(채운 서지로 어린이 도서 구분을 다시 맞춘다. 직접 정한 구분은 바뀌지 않는다).
+3. **도서 분류**: 그 기관 관리자로 로그인해 [도서 목록] 칸 머리의 [도서 분류]를 누른다(채운 서지로 어린이 도서 구분을 다시 맞춘다. 직접 정한 구분은 바뀌지 않는다).
 4. **임베딩**: 벡터가 없는 책만 만든다. CPU에서 한 권에 약 1.5초다. 새 책을 넣거나 등록할 때마다 채움 뒤에 다시 돌린다.
 
 ```bash
@@ -184,3 +185,41 @@ docker compose -f deploy/docker-compose.yml logs --tail 100 app
 - `app` 대신 `caddy`(인증서), `db`, `embedder`를 볼 수 있다. 앱의 접속 기록에는 주소의 경로만 남는다.
 - 인증서가 안 나오면 DNS와 80·443 방화벽을 먼저 본다.
 - 멈추기는 `docker compose -f deploy/docker-compose.yml down`이다. **`down -v`는 DB를 지우므로 쓰지 않는다.**
+
+## 12. 운영자 계정과 현황판
+
+운영자 현황판(`https://<도메인>/ui/operator/`)은 여러 기관의 수와 시각만 보여 주는 읽기 전용 화면이다. 운영자 계정은 기관에 속하지 않고 스크립트로만 만든다.
+
+```bash
+docker compose -f deploy/docker-compose.yml exec app python scripts/create_operator.py --login-id <아이디>
+```
+
+- 비밀번호(8자 이상)는 두 번 입력한다. 화면에 보이지 않는다.
+
+운영자 경로(`/operator/*`, `/ui/operator/*`)는 `deploy/.env`의 `OPERATOR_ALLOWED_IPS`에 적은 IP에서 온 요청만 받는다. 다른 IP에서는 없는 주소처럼 404다.
+
+- 내 IP는 현황판을 열 PC에서 본다.
+
+```bash
+curl -4 ifconfig.me
+```
+
+- `deploy/.env`의 `OPERATOR_ALLOWED_IPS=`에 그 값을 적는다. 여러 개는 빈칸으로 나누고 범위(`주소/24`)도 된다. 고친 뒤 앞단을 다시 만든다.
+
+```bash
+docker compose -f deploy/docker-compose.yml up -d caddy
+```
+
+  `.env`가 바뀌었으므로 앱도 함께 다시 만들어져 몇 초 동안 화면이 열리지 않는다. 이용자가 없을 때 한다.
+
+- **현황판이 갑자기 404면** 고장이 아니라 내 IP가 바뀐 것일 수 있다(집 인터넷의 IP는 가끔 바뀐다). 내 IP를 다시 보고 위 순서대로 고친다.
+- 비워 두면 모두 막힌다. 현황판을 쓰지 않을 때는 비워 둔다.
+
+## 13. VM 지우기
+
+클라우드 무료 체험(GCP는 90일)이 끝나면 VM이 멈춘다. 끝나기 전에 아래 순서로 한다.
+
+1. 백업을 받고 내 PC로 내려받는다(9번). 내 PC의 파일 크기가 VM과 같은지 본다.
+2. 클라우드 콘솔에서 VM을 지운다.
+3. **고정 외부 IP를 해제한다.** VM에 붙어 있지 않은 고정 IP는 요금이 나온다.
+4. 도메인의 A 레코드를 지운다.
