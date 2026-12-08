@@ -6,11 +6,11 @@ VM 없이 내 PC에서 할 때는 README 4~5만 하고 `deploy/.env`의 `DOMAIN`
 
 | 기관 | 책 | 보여 주는 것 |
 | --- | --- | --- |
-| 데모 작은도서관 (`demo-admin`, `demo-kiosk`) | 실제 ISBN 장서 파일(100~200권) | 추천, 찾기, 희망도서, 분석, 큐레이션, 구매 요청서 |
+| 데모 작은도서관 (`demo-admin`, `demo-kiosk`) | 실제 ISBN 장서 파일 `import-samples/demo-collection.csv`(110권) | 추천, 찾기, 희망도서, 분석, 큐레이션, 구매 요청서 |
 | 햇살 작은도서관 (`sunny-admin`, `sunny-kiosk`) | 시드의 가짜 책 | 회원 로그인, 대출·반납, 연체 안내, 대출 분석 |
 
 - 햇살의 책·회원은 만들어 낸 가짜 데이터다. 영상에서 햇살의 서지를 실제 책처럼 말하지 않는다.
-- 장서 파일은 직접 마련한다. 실험 장서(525권)는 쓰지 않는다([data-sources.md](data-sources.md)). 파일은 저장소에 넣지 않는다.
+- 장서 파일은 `import-samples/demo-collection.csv`다. 저장소에 넣지 않는 파일이라 `git clone`으로는 따라오지 않고, 브라우저를 연 내 PC에서 올린다. 실험 장서(525권)는 쓰지 않는다([data-sources.md](data-sources.md)).
 - 표지는 원본 URL로만 보이고 출처가 함께 보인다.
 
 ## 준비 순서
@@ -39,7 +39,7 @@ ISBNS=$(docker compose -f deploy/docker-compose.yml exec -T app python -c "from 
 docker compose -f deploy/docker-compose.yml exec app python scripts/enrich_books.py --limit 300
 ```
 
-5. **도서 분류**: `demo-admin`으로 관리자 화면에 로그인해 [책 가져오기] 칸 머리의 [도서 분류]를 누른다(어린이 도서 구분을 채운 서지에 맞춘다). "N권의 분류가 바뀌었어요."가 보이면 된다.
+5. **도서 분류**: `demo-admin`으로 관리자 화면에 로그인해 [도서 목록] 칸 머리의 [도서 분류]를 누른다(어린이 도서 구분을 채운 서지에 맞춘다). "N권의 분류가 바뀌었어요."가 보이면 된다.
 
 6. **시드** (`.env`의 `SEED_ADMIN_PASSWORD`, `SEED_KIOSK_PASSWORD`가 채워져 있어야 한다. 바꿨으면 `up -d app`으로 다시 만든다)
 
@@ -55,7 +55,13 @@ docker compose -f deploy/docker-compose.yml exec app python scripts/seed.py
 docker compose -f deploy/docker-compose.yml exec app python scripts/embed_books.py --incremental
 ```
 
-8. **확인**: `demo-kiosk`로 "공룡 책"처럼 데모 장서에 맞는 질문을 해 카드가 나오는지 본다(LLM 호출).
+8. **운영자 계정** ([README 12](../deploy/README.md)): 현황판을 볼 계정을 만들고, `deploy/.env`의 `OPERATOR_ALLOWED_IPS`에 내 IP가 들어 있는지 본다.
+
+```bash
+docker compose -f deploy/docker-compose.yml exec app python scripts/create_operator.py --login-id <아이디>
+```
+
+9. **확인**: `demo-kiosk`로 "공룡 책"처럼 데모 장서에 맞는 질문을 해 카드가 나오는지 본다(LLM 호출).
 
 ## 영상 순서
 
@@ -72,12 +78,12 @@ docker compose -f deploy/docker-compose.yml exec app python scripts/embed_books.
 | 7 | 햇살 · 이용자 | [회원 로그인](휴대폰 번호) → [대출·반납]으로 빌리고 반납 | 대출·반납 완료 |
 | 8 | 햇살 · 관리자 | [AI 도우미]에 "분야별로 책이 몇 권인지 알려 주세요" | 표와 막대 |
 | 9 | 데모 · 관리자 | [AI 도우미]로 큐레이션 초안 → [초안 보기] → 승인 | 게시됨, 이용자 화면에서 보임 |
-| 10 | 햇살 · 관리자 | [AI 도우미]로 연체 안내 양식 → 승인 → [오늘의 연체] | 회원별 문안 |
+| 10 | 햇살 · 관리자 | [오늘의 연체] (양식은 기본 양식 그대로. 고치려면 [도서관 안내]의 연체 안내 양식) | 회원별 문안 |
 | 11 | 데모 · 관리자 | [희망도서] 확인 → [AI 도우미]로 구매 요청서 → 승인 | 정가와 총액이 기록된 확정본 |
 
 - 6번과 11번의 희망도서에는 **데모 장서에 없는 실제 ISBN**을 적는다. 구매 요청서의 정가는 YES24를 그때 조회하므로 햇살의 가짜 ISBN으로는 안 된다.
 - 6번의 회원은 데모 기관 [회원] 탭에서 먼저 등록한다(영상용 가상 이름·번호. 실제 사람 번호를 쓰지 않는다).
-- 7번의 회원 번호는 햇살 관리자 [회원] 탭에서, 빌릴 책의 등록번호는 [책 목록]에서 확인해 둔다.
+- 7번의 회원 번호는 햇살 관리자 [회원] 탭에서, 빌릴 책의 등록번호는 [도서 목록]에서 확인해 둔다.
 - 대출·반납은 두 기관 모두 된다. 데모 기관에서 보이려면 [회원]에서 회원을 먼저 등록한다.
 - 영상 전에 8번까지 한 번 돌려 본다. 실행 수 상한(기관마다 하루 AI 사서 500, AI 도우미 200) 안이다.
 

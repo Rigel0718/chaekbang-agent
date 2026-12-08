@@ -65,6 +65,8 @@ services:
     image: caddy:2.10.2-alpine
     environment:
       DOMAIN: ${DOMAIN:?DOMAIN이 필요합니다}
+      # 운영자 경로를 열 IP 목록(빈칸으로 나눔). 없거나 비면 운영자 경로는 모두 404다
+      OPERATOR_ALLOWED_IPS: ${OPERATOR_ALLOWED_IPS:-}
     ports:
       - "80:80"
       - "443:443"

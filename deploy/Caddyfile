@@ -6,5 +6,14 @@
 	# 첫 주소는 로그인 화면
 	redir / /ui/login/ 302
 
+	# 운영자 경로(현황판 화면과 API)는 deploy/.env의 OPERATOR_ALLOWED_IPS에서 온 요청만 받는다.
+	# 목록에 없는 IP는 앱에 넘기지 않고 404로 답한다. 목록이 비면 모두 404다.
+	# /operator/*는 끝 빗금 없는 /operator에 맞지 않아 넷을 모두 적는다.
+	@operator_blocked {
+		path /operator /operator/* /ui/operator /ui/operator/*
+		not remote_ip {$OPERATOR_ALLOWED_IPS}
+	}
+	respond @operator_blocked 404
+
 	reverse_proxy app:8000
 }
