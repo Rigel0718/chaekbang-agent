@@ -85,4 +85,4 @@
 - [x] 12.1 `docs/data-sources.md`에 벤치 장서 예외를 적는다(정보나루 장서 목록, 벤치용 DB에만, 표지 저장 안 함, 원본은 저장소 밖)
 - [x] 12.2 `CLAUDE.md`의 "자주 쓰는 명령"에 벤치 명령 한 줄, "도메인 용어"에 "벤치 장서"를 더한다. `docs/glossary.md`에도 더한다
 - [x] 12.4 (구현 중 더함) 하루 한도를 1,000건으로 적은 문서를 확인한 값으로 고친다(`docs/data-sources.md`, `evals/collection/README.md`, `api-guides/data4library_project.md`). `CLAUDE.md`의 "현재 단계"를 진행 중으로 고친다
-- [ ] 12.3 `docs/roadmap.md`에 이 change의 상태와 미룬 일(design의 "미룰 일")을 적는다(archive 때)
+- [x] 12.3 `docs/roadmap.md`에 이 change의 상태와 미룬 일(design의 "미룰 일")을 적는다(archive 때)
