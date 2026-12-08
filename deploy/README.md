@@ -14,7 +14,7 @@
 ## 1. VM 준비
 
 - Ubuntu 24.04, 메모리 8GB, 디스크 40GB 이상.
-- 방화벽(클라우드 콘솔의 보안 그룹)은 들어오는 22(SSH), 80, 443(TCP·UDP)만 연다. DB(5432)·앱(8000)·임베딩(8090)은 열지 않는다. GCP는 VM을 만들 때 "HTTP 트래픽 허용"·"HTTPS 트래픽 허용"을 체크해야 80·443 규칙이 생긴다(빠뜨렸으면 VM [수정]에서 체크한다).
+- 방화벽(클라우드 콘솔의 보안 그룹)은 들어오는 22(SSH), 80, 443(TCP·UDP)만 연다. 22는 인터넷 전체가 아니라 IAP 범위(`35.235.240.0/20`)에서만 연다(14번). DB(5432)·앱(8000)·임베딩(8090)은 열지 않는다. GCP는 VM을 만들 때 "HTTP 트래픽 허용"·"HTTPS 트래픽 허용"을 체크해야 80·443 규칙이 생긴다(빠뜨렸으면 VM [수정]에서 체크한다).
 - 스왑 2GB를 만든다. 임베딩 서버와 이미지 빌드가 겹치면 메모리가 모자랄 수 있다.
 
 ```bash
@@ -125,6 +125,8 @@ docker compose -f deploy/docker-compose.yml exec app python scripts/embed_books.
 
 ## 8. 업데이트
 
+보통은 버튼으로 배포한다(14번). 버튼 배포가 아래 순서(백업 → 받기 → 띄우기 → 확인)를 그대로 한다. 여기는 손으로 할 때의 순서다.
+
 항상 백업부터 한다(9번).
 
 ```bash
@@ -177,6 +179,8 @@ git checkout <이전 커밋>
 docker compose -f deploy/docker-compose.yml up -d --build
 ```
 
+되돌린 뒤에는 저장소가 main 브랜치가 아니다. 이 상태에서는 버튼 배포(14번)가 백업 전에 멈춘다. 문제를 고친 커밋이 main에 들어가면 `git switch main` 뒤에 다시 배포한다.
+
 ## 11. 로그와 상태
 
 ```bash
@@ -228,3 +232,134 @@ docker compose -f deploy/docker-compose.yml up -d caddy
 2. 클라우드 콘솔에서 VM을 지운다.
 3. **고정 외부 IP를 해제한다.** VM에 붙어 있지 않은 고정 IP는 요금이 나온다.
 4. 도메인의 A 레코드를 지운다.
+5. 버튼 배포를 위해 만든 것을 지운다(14번): 배포용 서비스 계정, Workload Identity 풀, 방화벽 규칙. GitHub의 Environment `demo`도 지운다.
+
+## 14. 버튼으로 배포
+
+GitHub의 [Actions] → [Deploy] → [Run workflow]로 배포한다([워크플로](../.github/workflows/deploy.yml)). 승인한 뒤에 돌고, VM에서 [deploy.sh](deploy.sh)가 아래 순서를 한다.
+
+1. VM의 저장소가 main이고 고친 파일이 없는지 본다. 아니면 멈춘다.
+2. DB를 `~/backups`에 백업한다(9번과 같은 `pg_dump -Fc`). 실패하거나 비어 있으면 멈춘다.
+3. main의 최신 커밋으로 맞춘다(빨리 감기만).
+4. 다시 빌드해 띄운다(8번과 같은 명령). 앱이 시작하면서 마이그레이션을 적용한다.
+5. 로그인 화면(`/ui/login/`)이 200으로 답하는지 5초마다, 5분까지 본다.
+
+- main에서만, 한 번에 하나만 돈다. 입력 칸은 없고 늘 main의 최신을 배포한다.
+- 배포하는 동안 몇 초에서 몇 분 화면이 열리지 않는다. 이용자가 없을 때 누른다.
+- 배포할 때마다 백업 파일이 하나 생긴다. 지우는 것은 손으로 한다. 내 PC로 내려받기는 9번을 따른다.
+- 실행 기록은 누구나 볼 수 있다(공개 저장소). 그래서 앱 로그와 `.env` 값은 실행 기록에 나오지 않는다.
+
+### 누르는 방법
+
+1. 저장소의 [Actions] 탭 → 왼쪽의 [Deploy] → [Run workflow] → 브랜치 `main` → [Run workflow].
+2. 실행이 "Waiting"으로 멈춘다. 실행을 열어 [Review deployments] → `demo` 체크 → [Approve and deploy].
+3. 끝나면 실행 기록 끝에 이전 커밋, 새 커밋, 백업 파일 이름이 나온다. 브라우저에서 로그인 화면을 한 번 열어 본다.
+
+### 실패했을 때
+
+실행이 빨간색으로 끝난다. 자동으로 되돌리지 않는다.
+
+1. 실행 기록 끝의 "실패:" 줄, 이전 커밋, 백업 파일 이름, 서비스 상태를 본다.
+2. "멈춤:"으로 끝났으면 코드가 바뀌기 전이다(백업 실패, main이 아님, 고친 파일). 문구대로 고치고 다시 누른다.
+3. "실패:"로 끝났으면 브라우저 SSH로 들어가 로그를 본다(11번). 마이그레이션이 실패하면 앱이 뜨지 않는다.
+4. 고칠 수 있으면 고친 커밋을 main에 넣고 다시 누른다. 급하면 이전 커밋과 그 백업으로 되돌린다(10번). **복원하면 그 백업 뒤의 대출·신청·승인은 사라진다.**
+
+### 한 번 할 설정: GCP
+
+러너는 GitHub가 실행마다 주는 짧은 토큰으로 GCP에 로그인하고(Workload Identity), IAP 터널로 VM에 들어간다. SSH 키는 실행마다 새로 만들어 15분만 쓴다. GitHub에 키를 두지 않는다.
+
+아래 명령은 GCP 콘솔 오른쪽 위의 Cloud Shell에서 한 줄씩 실행한다. `<...>`는 내 값으로 바꾼다. 콘솔 화면에서 같은 일을 해도 된다.
+
+- `<프로젝트 ID>`, `<프로젝트 번호>`: 콘솔 첫 화면의 프로젝트 정보.
+- `<소유자>/<저장소>`: GitHub 저장소 주소의 두 부분.
+- `<VM 이름>`, `<영역>`: Compute Engine의 VM 인스턴스 목록.
+
+먼저 VM의 OS Login이 꺼져 있는지 본다. 아무것도 나오지 않거나 `FALSE`여야 한다. `TRUE`면 여기서 멈춘다(브라우저 SSH의 사용자 이름이 달라져 이 방법이 맞지 않는다).
+
+```bash
+gcloud compute instances describe <VM 이름> --zone <영역> --format="value(metadata.items.enable-oslogin)"
+```
+
+API 셋을 켠다.
+
+```bash
+gcloud services enable iamcredentials.googleapis.com sts.googleapis.com iap.googleapis.com
+```
+
+배포용 서비스 계정을 만든다. 이메일은 `deploy-demo@<프로젝트 ID>.iam.gserviceaccount.com`이 된다.
+
+```bash
+gcloud iam service-accounts create deploy-demo --display-name "demo deploy"
+```
+
+Workload Identity 풀과 공급자를 만든다. 조건은 "이 저장소의 `demo` 환경에서 온 토큰만"이다. 승인 없이는 `demo` 환경의 작업이 돌지 않으므로 승인이 곧 접속의 문이다.
+
+```bash
+gcloud iam workload-identity-pools create github --location global
+```
+
+```bash
+gcloud iam workload-identity-pools providers create-oidc github-actions --location global --workload-identity-pool github --issuer-uri "https://token.actions.githubusercontent.com" --attribute-mapping "google.subject=assertion.sub" --attribute-condition "assertion.sub == 'repo:<소유자>/<저장소>:environment:demo'"
+```
+
+그 토큰이 서비스 계정을 쓸 수 있게 한다.
+
+```bash
+gcloud iam service-accounts add-iam-policy-binding deploy-demo@<프로젝트 ID>.iam.gserviceaccount.com --role roles/iam.workloadIdentityUser --member "principal://iam.googleapis.com/projects/<프로젝트 번호>/locations/global/workloadIdentityPools/github/subject/repo:<소유자>/<저장소>:environment:demo"
+```
+
+서비스 계정에 역할 셋을 준다: IAP 터널 쓰기, 그 VM에 SSH 키 넣기, VM에 붙은 서비스 계정 쓰기. `<VM의 서비스 계정>`은 VM 세부 정보의 "서비스 계정" 칸에 있는 이메일이다.
+
+```bash
+gcloud projects add-iam-policy-binding <프로젝트 ID> --member "serviceAccount:deploy-demo@<프로젝트 ID>.iam.gserviceaccount.com" --role roles/iap.tunnelResourceAccessor
+```
+
+```bash
+gcloud compute instances add-iam-policy-binding <VM 이름> --zone <영역> --member "serviceAccount:deploy-demo@<프로젝트 ID>.iam.gserviceaccount.com" --role roles/compute.instanceAdmin.v1
+```
+
+```bash
+gcloud iam service-accounts add-iam-policy-binding <VM의 서비스 계정> --member "serviceAccount:deploy-demo@<프로젝트 ID>.iam.gserviceaccount.com" --role roles/iam.serviceAccountUser
+```
+
+방화벽에 IAP 범위에서 22번을 여는 규칙을 더한다. 전체에 열린 기본 규칙(`default-allow-ssh`)은 버튼 배포가 되는 것을 본 뒤에 끈다(아래 "22번 좁히기").
+
+```bash
+gcloud compute firewall-rules create allow-ssh-iap --network default --allow tcp:22 --source-ranges 35.235.240.0/20
+```
+
+GitHub에 넣을 공급자의 전체 이름은 이 명령으로 본다.
+
+```bash
+gcloud iam workload-identity-pools providers describe github-actions --location global --workload-identity-pool github --format="value(name)"
+```
+
+### 한 번 할 설정: GitHub
+
+저장소의 [Settings] → [Environments] → [New environment] → 이름 `demo`.
+
+- **Required reviewers**: 나를 넣는다. 이것이 승인 단계다.
+- **Deployment branches and tags**: "Selected branches and tags"를 골라 `main`만 넣는다.
+- **Environment secrets**에 아래 다섯 개를 넣는다. 저장소 secret(Repository secrets)이 아니라 이 환경의 secret이어야 한다. 비밀번호 같은 값은 아니지만, 공개 실행 기록에서 가려지게 secret으로 둔다.
+
+| 이름 | 값 |
+| --- | --- |
+| `GCP_WORKLOAD_IDENTITY_PROVIDER` | 공급자의 전체 이름(`projects/<프로젝트 번호>/locations/global/workloadIdentityPools/github/providers/github-actions`) |
+| `GCP_SERVICE_ACCOUNT` | `deploy-demo@<프로젝트 ID>.iam.gserviceaccount.com` |
+| `GCP_PROJECT_ID` | 프로젝트 ID |
+| `GCP_ZONE` | VM의 영역 |
+| `DEPLOY_SSH_TARGET` | `<리눅스 사용자>@<VM 이름>`. 리눅스 사용자는 브라우저 SSH 창의 프롬프트(`사용자@VM`)에 보이는 이름이다. 저장소가 그 사용자의 홈에 있어야 한다 |
+
+### 22번 좁히기
+
+버튼 배포가 한 번 성공한 뒤에 한다. 방화벽은 SSH 없이 콘솔에서 고칠 수 있으므로, 잘못돼도 규칙을 다시 켜면 된다.
+
+1. 콘솔의 [VPC 네트워크] → [방화벽]에서 `default-allow-ssh`(소스 `0.0.0.0/0`, tcp:22)를 **사용 중지**한다(지우지 않는다).
+2. 브라우저 SSH가 되는지 본다. 안 되면 규칙을 다시 사용으로 바꾼다.
+3. 내 PC에서 22번이 닫혔는지 본다. 접속되지 않아야 한다.
+
+```bash
+nc -vz -w 5 <VM IP> 22
+```
+
+4. 버튼으로 한 번 더 배포해 본다. 되면 꺼 둔 규칙을 지운다.

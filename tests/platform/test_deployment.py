@@ -274,3 +274,343 @@ def test_ci_uses_no_secrets() -> None:
     assert "secrets." not in text
     for key in ("OPENAI_API_KEY", "YES24_API_KEY", "KAKAO_REST_API_KEY", "LIBRARY_BIGDATA_KEY"):
         assert key not in text, key
+
+
+# --- 배포 워크플로 ---
+
+DEPLOY_WORKFLOW = ROOT / ".github" / "workflows" / "deploy.yml"
+DEPLOY_SCRIPT = DEPLOY / "deploy.sh"
+DEPLOY_SECRETS = {
+    "GCP_WORKLOAD_IDENTITY_PROVIDER",
+    "GCP_SERVICE_ACCOUNT",
+    "GCP_PROJECT_ID",
+    "GCP_ZONE",
+    "DEPLOY_SSH_TARGET",
+}
+
+
+def _deploy_job() -> dict:
+    jobs = _yaml(DEPLOY_WORKFLOW)["jobs"]
+    assert list(jobs) == ["deploy"], "배포 작업은 하나다"
+    return jobs["deploy"]
+
+
+def _deploy_runs() -> list[str]:
+    return [step["run"] for step in _deploy_job()["steps"] if "run" in step]
+
+
+def test_deploy_starts_only_from_button() -> None:
+    """[platform/deployment] 배포 워크플로의 시작과 승인 / 버튼으로만 시작"""
+    workflow = _yaml(DEPLOY_WORKFLOW)
+    # PyYAML은 `on:`을 True로 읽는다
+    triggers = workflow.get("on", workflow.get(True))
+    assert list(triggers) == ["workflow_dispatch"]
+    assert not (triggers["workflow_dispatch"] or {}).get("inputs")
+
+
+def test_deploy_job_is_bound_to_environment() -> None:
+    """[platform/deployment] 배포 워크플로의 시작과 승인 / 배포 환경에 묶임"""
+    job = _deploy_job()
+    assert job["environment"] == "demo"
+    assert job["if"] == "github.ref == 'refs/heads/main'"
+
+
+def test_deploy_runs_one_at_a_time() -> None:
+    """[platform/deployment] 배포 워크플로의 시작과 승인 / 한 번에 하나"""
+    concurrency = _yaml(DEPLOY_WORKFLOW)["concurrency"]
+    assert concurrency["group"] == "deploy-demo"
+    assert concurrency["cancel-in-progress"] is False
+
+
+def test_deploy_logs_in_with_short_lived_token() -> None:
+    """[platform/deployment] 배포 워크플로의 인증과 권한 / 짧은 토큰으로 로그인"""
+    auth = [
+        step
+        for step in _deploy_job()["steps"]
+        if step.get("uses", "").startswith("google-github-actions/auth@")
+    ]
+    assert len(auth) == 1
+    assert auth[0]["with"] == {
+        "workload_identity_provider": "${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}",
+        "service_account": "${{ secrets.GCP_SERVICE_ACCOUNT }}",
+    }
+    text = DEPLOY_WORKFLOW.read_text(encoding="utf-8")
+    assert "credentials_json" not in text
+    assert "PRIVATE KEY" not in text
+    # 쓰는 값은 정해 둔 다섯 개뿐이고 SSH 키 값이 없다
+    assert set(re.findall(r"secrets\.([A-Z0-9_]+)", text)) == DEPLOY_SECRETS
+
+
+def test_deploy_permissions_are_minimal() -> None:
+    """[platform/deployment] 배포 워크플로의 인증과 권한 / 권한은 둘뿐"""
+    assert _yaml(DEPLOY_WORKFLOW)["permissions"] == {"contents": "read", "id-token": "write"}
+    assert "permissions" not in _deploy_job()
+
+
+def test_deploy_actions_are_pinned() -> None:
+    """[platform/deployment] 배포 워크플로의 인증과 권한 / 액션 버전 고정"""
+    uses = [step["uses"] for step in _deploy_job()["steps"] if "uses" in step]
+    assert uses
+    for item in uses:
+        _, _, version = item.partition("@")
+        assert version and version not in ("main", "master"), item
+
+
+def test_deploy_runs_have_no_expressions() -> None:
+    """[platform/deployment] 배포 워크플로의 인증과 권한 / 셸에 표현식을 넣지 않음"""
+    runs = _deploy_runs()
+    assert runs
+    for run in runs:
+        assert "${{" not in run, run
+
+
+def test_ci_has_no_deploy_access() -> None:
+    """[platform/deployment] 배포 워크플로의 인증과 권한 / CI는 그대로 비밀 없이"""
+    text = CI.read_text(encoding="utf-8")
+    assert "google-github-actions" not in text
+    assert "id-token" not in text
+    assert "environment" not in _yaml(CI)["jobs"]["test"]
+    for name in DEPLOY_SECRETS:
+        assert name not in text, name
+
+
+def test_deploy_reaches_vm_through_tunnel() -> None:
+    """[platform/deployment] 배포의 VM 접속 경로 / 터널로 들어감"""
+    ssh = [run for run in _deploy_runs() if "gcloud compute ssh" in run]
+    assert len(ssh) == 1
+    assert "--tunnel-through-iap" in ssh[0]
+    # main의 스크립트를 표준 입력으로 보낸다
+    assert "< deploy/deploy.sh" in ssh[0]
+    text = DEPLOY_WORKFLOW.read_text(encoding="utf-8")
+    assert not re.search(r"\b\d{1,3}(\.\d{1,3}){3}\b", text)
+    assert "sslip.io" not in text
+
+
+# --- 배포 스크립트: 가짜 git·docker·curl로 실제로 돌려 본다 ---
+
+FAKE_SECRET = "fake-secret-do-not-print"
+OLD_COMMIT = "a" * 40
+NEW_COMMIT = "b" * 40
+
+FAKE_GIT = """#!/usr/bin/env bash
+echo "git $*" >> "$FAKE_LOG"
+case "$1 ${2:-} ${3:-}" in
+  "rev-parse --abbrev-ref HEAD") echo "${FAKE_BRANCH:-main}" ;;
+  "rev-parse HEAD "*)
+    if [ -e "$FAKE_STATE/merged" ]; then echo "NEW"; else echo "OLD"; fi ;;
+  "status "*) printf '%s' "${FAKE_DIRTY:-}" ;;
+  "fetch "*) exit "${FAKE_FETCH_RC:-0}" ;;
+  "merge "*)
+    [ "${FAKE_MERGE_RC:-0}" = "0" ] || exit "$FAKE_MERGE_RC"
+    touch "$FAKE_STATE/merged" ;;
+esac
+""".replace("NEW", NEW_COMMIT).replace("OLD", OLD_COMMIT)
+
+FAKE_DOCKER = """#!/usr/bin/env bash
+echo "docker $*" >> "$FAKE_LOG"
+# 표준 입력을 읽는 명령 흉내(스크립트가 표준 입력으로 들어올 때 남은 줄을 먹는지 본다)
+[ "${FAKE_READ_STDIN:-0}" = "1" ] && cat > /dev/null
+case " $* " in
+  *" exec "*)
+    [ "${FAKE_BACKUP_RC:-0}" = "0" ] || exit "$FAKE_BACKUP_RC"
+    printf '%s' "${FAKE_BACKUP_BYTES-dump-bytes}" ;;
+  *" up "*) exit "${FAKE_UP_RC:-0}" ;;
+  *" ps "*|*" ps") echo "app   running" ;;
+  *" logs "*) echo "app log line" ;;
+esac
+"""
+
+FAKE_CURL = """#!/usr/bin/env bash
+echo "curl $*" >> "$FAKE_LOG"
+printf '%s' "${FAKE_HTTP:-200}"
+"""
+
+
+class _DeployRun:
+    def __init__(self, result: subprocess.CompletedProcess[str], home: Path) -> None:
+        self.code = result.returncode
+        self.output = result.stdout + result.stderr
+        log = home / "calls.log"
+        self.calls = log.read_text(encoding="utf-8").splitlines() if log.exists() else []
+        self.backups = (
+            sorted((home / "backups").glob("*.dump")) if (home / "backups").exists() else []
+        )
+
+    def index(self, needle: str) -> int:
+        """그 말이 든 첫 호출의 자리. 없으면 실패한다."""
+        for i, call in enumerate(self.calls):
+            if needle in call:
+                return i
+        raise AssertionError(f"{needle!r} 호출이 없다: {self.calls}")
+
+    def called(self, needle: str) -> bool:
+        return any(needle in call for call in self.calls)
+
+
+def _run_deploy(tmp_path: Path, *, via_stdin: bool = False, **fake: str) -> _DeployRun:
+    """임시 HOME에서 배포 스크립트를 돌린다. 진짜 저장소와 Docker는 건드리지 않는다."""
+    home = tmp_path / "home"
+    repo = home / "chaekbang-agent"
+    (repo / "deploy").mkdir(parents=True)
+    (repo / "deploy" / ".env").write_text(
+        f"DOMAIN=demo.example.test\nPOSTGRES_PASSWORD={FAKE_SECRET}\nOPENAI_API_KEY={FAKE_SECRET}\n",
+        encoding="utf-8",
+    )
+    state = tmp_path / "state"
+    state.mkdir()
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    for name, body in (("git", FAKE_GIT), ("docker", FAKE_DOCKER), ("curl", FAKE_CURL)):
+        path = bin_dir / name
+        path.write_text(body, encoding="utf-8")
+        path.chmod(0o755)
+    env = {
+        "HOME": str(home),
+        "PATH": f"{bin_dir}:/usr/bin:/bin",
+        "FAKE_LOG": str(home / "calls.log"),
+        "FAKE_STATE": str(state),
+        "DEPLOY_CHECK_TRIES": "3",
+        "DEPLOY_CHECK_INTERVAL": "0",
+        **fake,
+    }
+    if via_stdin:
+        with DEPLOY_SCRIPT.open(encoding="utf-8") as script:
+            result = subprocess.run(
+                ["bash", "-s"],
+                stdin=script,
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=60,
+                check=False,
+            )
+    else:
+        result = subprocess.run(
+            ["bash", str(DEPLOY_SCRIPT)],
+            stdin=subprocess.DEVNULL,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+        )
+    return _DeployRun(result, home)
+
+
+def test_fake_commands_record_calls(tmp_path: Path) -> None:
+    """가짜 명령 틀: 부른 명령이 기록에 남는다."""
+    run = _run_deploy(tmp_path)
+    assert run.called("git rev-parse --abbrev-ref HEAD")
+
+
+def test_deploy_script_succeeds_in_order(tmp_path: Path) -> None:
+    """[platform/deployment] 배포 순서 / 성공하는 배포"""
+    run = _run_deploy(tmp_path)
+    assert run.code == 0, run.output
+    backup = run.index("exec -T db")
+    fetch = run.index("git fetch origin main")
+    merge = run.index("git merge --ff-only origin/main")
+    up = run.index("up -d --build")
+    check = run.index("curl ")
+    assert backup < fetch < merge < up < check
+    assert "/ui/login/" in run.calls[check]
+    assert len(run.backups) == 1 and run.backups[0].stat().st_size > 0
+    assert OLD_COMMIT in run.output
+    assert NEW_COMMIT in run.output
+    assert run.backups[0].name in run.output
+
+
+def test_deploy_script_stops_when_backup_fails(tmp_path: Path) -> None:
+    """[platform/deployment] 배포 순서 / 백업 실패"""
+    run = _run_deploy(tmp_path, FAKE_BACKUP_RC="1")
+    assert run.code != 0
+    assert not run.called("git fetch")
+    assert not run.called("git merge")
+    assert not run.called(" up ")
+
+
+def test_deploy_script_stops_on_empty_backup(tmp_path: Path) -> None:
+    """[platform/deployment] 배포 순서 / 빈 백업 파일"""
+    run = _run_deploy(tmp_path, FAKE_BACKUP_BYTES="")
+    assert run.code != 0
+    assert not run.called("git fetch")
+    assert not run.called("git merge")
+    assert not run.called(" up ")
+
+
+def test_deploy_script_stops_when_not_on_main(tmp_path: Path) -> None:
+    """[platform/deployment] 배포 순서 / main 브랜치가 아님"""
+    run = _run_deploy(tmp_path, FAKE_BRANCH="HEAD")
+    assert run.code != 0
+    assert not run.called("exec -T db")
+    assert not run.called(" up ")
+    assert "HEAD" in run.output
+    assert not run.backups
+
+
+def test_deploy_script_stops_on_local_changes(tmp_path: Path) -> None:
+    """[platform/deployment] 배포 순서 / 고친 파일이 있음"""
+    run = _run_deploy(tmp_path, FAKE_DIRTY=" M deploy/Caddyfile")
+    assert run.code != 0
+    assert not run.called("exec -T db")
+    assert not run.called(" up ")
+    assert not run.backups
+
+
+def test_deploy_script_stops_when_not_fast_forward(tmp_path: Path) -> None:
+    """[platform/deployment] 배포 순서 / 빨리 감기가 안 됨"""
+    run = _run_deploy(tmp_path, FAKE_MERGE_RC="1")
+    assert run.code != 0
+    assert not run.called(" up ")
+    assert len(run.backups) == 1
+    assert run.backups[0].name in run.output
+
+
+def test_deploy_script_fails_when_login_does_not_answer(tmp_path: Path) -> None:
+    """[platform/deployment] 배포 실패 때의 동작 / 로그인 화면이 응답하지 않음"""
+    run = _run_deploy(tmp_path, FAKE_HTTP="502")
+    assert run.code != 0
+    # 정해진 횟수만큼만 다시 본다
+    assert sum("curl " in call for call in run.calls) == 3
+    assert OLD_COMMIT in run.output
+    assert run.backups[0].name in run.output
+    assert "deploy/README.md" in run.output and "10" in run.output
+
+
+def test_deploy_script_never_rolls_back(tmp_path: Path) -> None:
+    """[platform/deployment] 배포 실패 때의 동작 / 자동으로 되돌리지 않음"""
+    run = _run_deploy(tmp_path, FAKE_HTTP="502")
+    assert run.code != 0
+    for word in ("pg_restore", "dropdb", "git checkout", "git reset", " down", "volume"):
+        assert not run.called(word), word
+    # 스크립트에 그런 명령이 아예 없다
+    text = "\n".join(_lines(DEPLOY_SCRIPT))
+    for word in ("pg_restore", "dropdb", "git checkout", "git reset", "compose down", " down "):
+        assert word not in text, word
+
+
+def test_deploy_script_prints_no_logs_or_env_values(tmp_path: Path) -> None:
+    """[platform/deployment] 배포 실패 때의 동작 / 앱 로그와 환경 값을 내보내지 않음"""
+    for fake in ({"FAKE_HTTP": "502"}, {"FAKE_UP_RC": "1"}, {}):
+        run = _run_deploy(tmp_path / str(len(fake)) / next(iter(fake), "ok"), **fake)
+        assert not run.called(" logs"), run.calls
+        assert FAKE_SECRET not in run.output
+        assert "app log line" not in run.output
+    text = DEPLOY_SCRIPT.read_text(encoding="utf-8")
+    assert "set -x" not in text and "xtrace" not in text
+
+
+def test_deploy_script_runs_from_stdin(tmp_path: Path) -> None:
+    """[platform/deployment] 배포 순서 / 성공하는 배포 (표준 입력으로 넣어도 끝까지 돈다)"""
+    run = _run_deploy(tmp_path, via_stdin=True, FAKE_READ_STDIN="1")
+    assert run.code == 0, run.output
+    assert run.index("exec -T db") < run.index("up -d --build") < run.index("curl ")
+    assert NEW_COMMIT in run.output
+
+
+def test_deploy_readme_names_the_same_secrets() -> None:
+    """배포 문서(14절)의 값 이름 다섯 개가 워크플로가 쓰는 이름과 같다."""
+    readme = (DEPLOY / "README.md").read_text(encoding="utf-8")
+    section = readme.split("## 14. 버튼으로 배포", 1)[1]
+    rows = set(re.findall(r"^\| `([A-Z0-9_]+)` \|", section, flags=re.MULTILINE))
+    assert rows == DEPLOY_SECRETS
