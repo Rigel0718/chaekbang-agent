@@ -1,0 +1,48 @@
+# 데모 서버 배포. [Run workflow] 버튼으로만 시작하고, Environment `demo`의 승인 뒤에 돈다.
+# main에서만 돌고 한 번에 하나만 돈다. 한 번 할 설정과 실패했을 때는 deploy/README.md 14절에 있다.
+#
+# GCP에는 실행마다 받는 짧은 토큰(OIDC)으로 로그인하고 VM에는 IAP 터널로 들어간다.
+# SSH 키와 서비스 계정 키 파일을 두지 않는다. 값 다섯 개는 Environment `demo`의 secret이다
+# (비밀번호는 아니지만 공개 실행 기록에서 가려지게 secret으로 둔다).
+# 실행 기록이 공개이므로 앱 로그와 .env 값을 내보내지 않는다(deploy/deploy.sh).
+name: Deploy
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: deploy-demo
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: demo
+    steps:
+      - uses: actions/checkout@v5
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+      - uses: google-github-actions/setup-gcloud@v3
+      - name: VM에서 배포 스크립트 실행
+        # 값은 환경변수로만 넘긴다. 셸 명령에 워크플로 표현식을 직접 넣지 않는다.
+        env:
+          GCP_PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
+          GCP_ZONE: ${{ secrets.GCP_ZONE }}
+          DEPLOY_SSH_TARGET: ${{ secrets.DEPLOY_SSH_TARGET }}
+        # main의 스크립트를 표준 입력으로 보낸다(VM에 있는 옛 스크립트가 아니라).
+        run: |
+          gcloud compute ssh "$DEPLOY_SSH_TARGET" \
+            --project "$GCP_PROJECT_ID" \
+            --zone "$GCP_ZONE" \
+            --tunnel-through-iap \
+            --ssh-key-expire-after 15m \
+            --quiet \
+            --command 'bash -s' < deploy/deploy.sh
