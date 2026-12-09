@@ -117,7 +117,7 @@ uv run python -m evals.bench.index --drop                 # 이 실행이 만든
 
 ### 결과 (2026-12-09, 내 PC: CPU 8개·WSL2·메모리 7.8GB, PostgreSQL 기본 설정 `shared_buffers` 128MB)
 
-자세한 값과 해석은 `openspec/changes/add-bench-vector-search/design.md`의 "결과" 절(archive 뒤에는 archive 폴더)에 있다.
+자세한 값과 해석은 `openspec/changes/archive/2026-12-10-add-bench-vector-search/design.md`의 "결과" 절에 있다.
 
 - 벡터: 260,666건, Colab T4 1,096초, 싣기 308초, 벡터 테이블 1,449MB. 로컬 서버와의 일치는 표본 100건 코사인 최소 0.999999975.
 - 주제로 찾기 시간(ms, 질의 30개 × 5번):
