@@ -74,6 +74,7 @@
 - 사본 찾기 `GET /holdings?q=`(관리자 화면 [장서])는 등록번호가 같거나 서명·저자(기관 값과 공식 서지 값 중 하나라도)에 글자가 든 사본이다. 대소문자 무시, `%`·`_`는 글자 그대로, 오타 허용 없음. `q`만 있으면 제적까지 모든 상태를 돌려준다(분실·제적을 되돌리려고 찾기 때문). `/catalog/search`는 추천 가능한 책만 찾으므로 관리용으로 쓰지 않는다.
 - 저자 키(`library_books.author_keys`)는 저자를 쓸 때 모델(`LibraryBook._set_author_keys`)이 함께 정한다. 등록, 수정, 파일 등록이 모두 ORM이라 따로 부르지 않는다. Core `insert`로 기관 도서를 넣는 곳(시드)은 `app/core/contributors.py`의 `author_keys`로 값을 넣어야 하고, 빠뜨리면 DB가 거부한다(기본값 없음). Core `update`로 저자를 바꾸지 않는다(`tests/catalog/test_library_book_author_keys.py`가 소스를 검사한다).
 - 분류기호(`kdc`)는 쓸 때 KDC 숫자 문자열로 맞춘다(`813.7`). 읽을 수 없는 값은 공백만 정리해 둔다. 이미 저장된 행은 바꾸지 않는다.
+- 키워드 검색의 비교용 값 열(`books`의 `title_compact`·`subtitle_compact`·`series_name_compact`·`author_compact`·`description_compact`, `library_books`의 `title_compact`·`author_compact`·`description_compact`)은 DB가 SQL 함수 `ko_compact`로 계산하는 생성 열이다. 코드에서 쓰지 않고, 원래 값이 NULL이면 NULL이다. 규칙은 `app/core/text.py`의 `compact`이고 `compact_sql`도 같은 함수를 부른다. 규칙을 바꾸면 함수만 바꿔서는 저장된 값이 그대로라 새 리비전에서 열을 지우고 다시 만든다.
 - 서명·저자 찾기 키(`title_jamo_starts`, `author_jamo_starts`)는 DB가 계산하는 생성 열이다. 코드에서 쓰지 않는다. 규칙은 `app/core/text.py`의 `jamo_starts`이고 SQL 함수 `ko_jamo_starts`와 같아야 한다. SQL 함수 안에서 우리 함수는 `public.ko_jamo`처럼 스키마 이름을 붙여 부른다(`pg_restore`는 `search_path`를 비워 복원하므로, 빠지면 백업이 복원되지 않는다. `test_lookup_keys_with_empty_search_path`).
 - 화면에 그대로 나오는 오류 문구(`NotFoundError`, `ConflictError` 등과 `HTTPException`의 글자)는 해요체 문장에 마침표로 쓴다.
   - 내부 id, 영어 값(상태 값), 따옴표로 감싼 입력, "을(를)" 같은 겸용 조사는 넣지 않는다. 조사는 `app/core/text.py`의 `with_particle`로 고른다.
@@ -109,7 +110,7 @@
 ## AI 사서
 
 - 추천 가능한 책은 대출 가능이나 대출 중 사본이 있는 그 기관의 책이다(`recommendation/search.py`의 `recommendable_ids`). 검색과 소장 검사가 이 한 곳을 쓴다.
-- 키워드 검색은 표시 값의 서명(4), 부제·시리즈·저자(3), 소개(1)를 공백을 지운 부분 문자열로 찾고 가중치를 더한다. 최대 10권이다. AI 사서의 소장 도서 검색 tool은 이 순위와 벡터 순위를 합친 주제로 찾기(`services/topic.py`)를 쓰고, 결과는 `{books, note}`다.
+- 키워드 검색은 표시 값의 서명(4), 부제·시리즈·저자(3), 소개(1)를 공백을 지운 부분 문자열로 찾고 가중치를 더한다. 최대 10권이다. 비교는 검색할 때 맞추지 않고 DB가 저장한 비교용 값 열(`<칸>_compact`, 공식 서지 5칸·기관 도서 3칸)을 칸마다 `coalesce(공식, 기관)`으로 읽는다(부제·시리즈는 공식만). 공식 값과 기관 값을 한 칸에 합치지 않는다. 49,940권 벤치 기관에서 키워드 순위 p50이 1,493 → 174ms였다(`add-compact-search-columns`). AI 사서의 소장 도서 검색 tool은 이 순위와 벡터 순위를 합친 주제로 찾기(`services/topic.py`)를 쓰고, 결과는 `{books, note}`다.
 - 기관 개별 기능은 `LibrarianExtension`(tool, 최종 검사, 프롬프트 문구)으로 끼운다. 이 패키지는 기능을 이름으로 부르지 않는다. 조립은 `app/main.py`가 하고, 평가도 같은 `build_librarian_profile`을 부른다.
 - 쓰기 tool은 없다. 회원 로그인·대출·반납·희망도서 신청은 이용자 화면의 입력칸이 REST(`/auth/member-login`, `POST /loans`, `/loans/return`, `/book-requests`)로 바로 처리하고, 프롬프트는 화면의 [대출·반납]·[희망도서 신청]과 로그인 필요를 안내만 한다. 회원번호·휴대폰 번호·회원 토큰이 LLM·대화 기록·실행 기록에 들어갈 길을 만들지 않기 위해서다.
 - `chat_messages`에는 가린 이용자 문장과 최종 답만 둔다. 최종 답에는 코드가 `[추천한 책: #id 서명]`을 덧붙인다. 끝난 세션은 `lifespan`의 작업이 1분마다 지운다.

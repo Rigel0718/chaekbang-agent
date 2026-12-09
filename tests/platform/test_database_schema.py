@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from app.core import clock
 from app.core.migrations import alembic_config, require_collation
-from app.core.text import JAMO_FUNCTION, KOREAN_COLLATION, jamo_starts
+from app.core.text import JAMO_FUNCTION, KOREAN_COLLATION, compact, jamo_starts
 from app.models import OPERATOR_TABLES, SHARED_TABLES, TENANT_TABLES, Base
 from tests.conftest import Tenant
 from tests.helpers import (
@@ -1240,6 +1240,107 @@ async def test_lookup_keys_with_empty_search_path(session: AsyncSession) -> None
     ).one()
     assert tuple(keys) == tuple(expected)
     assert list(keys[0]) == jamo_starts(title)
+
+
+# 비교용 맞춘 값 열(add-compact-search-columns) 바로 앞 revision
+BEFORE_COMPACT_COLUMNS = "c4f81a2d7e55"
+BOOK_COMPACT_COLUMNS = {
+    "title_compact",
+    "subtitle_compact",
+    "series_name_compact",
+    "author_compact",
+    "description_compact",
+}
+LIBRARY_BOOK_COMPACT_COLUMNS = {"title_compact", "author_compact", "description_compact"}
+
+
+async def test_compact_columns_follow_value(session: AsyncSession, library_a: Tenant) -> None:
+    """[platform/database-schema] 비교용 맞춘 값 열 / 맞춘 값 열의 자동 계산"""
+    book = await add_library_book(
+        session, library_a.id, None, title="마을 이야기", author="ａ 지음"
+    )
+    assert book["title_compact"] == compact("마을 이야기")
+    assert book["author_compact"] == compact("ａ 지음")
+    await session.execute(
+        text("UPDATE library_books SET title = 'ＡＢＣ　마을 공룡 이야기' WHERE id = :id"),
+        {"id": book["id"]},
+    )
+    changed = await session.scalar(
+        text("SELECT title_compact FROM library_books WHERE id = :id"), {"id": book["id"]}
+    )
+    assert changed == compact("ＡＢＣ　마을 공룡 이야기") == "abc마을공룡이야기"
+    official = await add_book(
+        session, make_isbn(78), subtitle="부제 Ｘ", series_name="시리즈 1", description="소개 글"
+    )
+    assert official["subtitle_compact"] == "부제x"
+    assert official["series_name_compact"] == "시리즈1"
+    assert official["description_compact"] == "소개글"
+
+
+async def test_compact_columns_null(session: AsyncSession, library_a: Tenant) -> None:
+    """[platform/database-schema] 비교용 맞춘 값 열 / 비어 있는 칸"""
+    official = await add_book(session, make_isbn(79))
+    assert official["description_compact"] is None
+    assert official["subtitle_compact"] is None
+    assert official["series_name_compact"] is None
+    book = await add_library_book(session, library_a.id, None)
+    assert book["description_compact"] is None
+
+
+async def test_compact_columns_reject_direct_write(
+    session: AsyncSession, library_a: Tenant
+) -> None:
+    """[platform/database-schema] 비교용 맞춘 값 열 / 맞춘 값 열에 직접 쓰기"""
+    book = await add_library_book(session, library_a.id, None)
+    await assert_sql_rejected(
+        session,
+        "UPDATE library_books SET title_compact = 'x' WHERE id = :id",
+        error=DBAPIError,
+        match="title_compact",
+        id=book["id"],
+    )
+
+
+async def test_compact_columns_with_empty_search_path(session: AsyncSession) -> None:
+    """[platform/database-schema] 비교용 맞춘 값 열 / 검색 경로가 빈 상태의 맞춘 값"""
+    title, author = "꼬마 공룡 (개정판) ＡＢＣ", "홍길동\u00a0지음\u200b"
+    await session.execute(text("SET LOCAL search_path = ''"))
+    row = (
+        await session.execute(
+            text(
+                "INSERT INTO public.books (isbn, title, author, description)"
+                " VALUES (:isbn, :title, :author, :description)"
+                " RETURNING title_compact, author_compact, description_compact"
+            ),
+            {"isbn": make_isbn(9002), "title": title, "author": author, "description": title},
+        )
+    ).one()
+    await session.execute(text("SET LOCAL search_path = public"))
+    assert tuple(row) == (compact(title), compact(author), compact(title))
+
+
+async def test_compact_columns_downgrade_then_upgrade(
+    engine: AsyncEngine, migrated_db: str
+) -> None:
+    """[platform/database-schema] 비교용 맞춘 값 열 / 되돌리고 다시 적용"""
+    config = alembic_config(migrated_db)
+    await asyncio.to_thread(command.downgrade, config, BEFORE_COMPACT_COLUMNS)
+    try:
+        assert not BOOK_COMPACT_COLUMNS & await _library_columns(engine, "books")
+        assert not LIBRARY_BOOK_COMPACT_COLUMNS & await _library_columns(engine, "library_books")
+        async with engine.begin() as conn:
+            assert await conn.scalar(text("SELECT to_regproc('ko_compact')")) is None
+            book = await add_book(conn, make_isbn(9003), title="ＡＢＣ 살인 사건")
+    finally:
+        await asyncio.to_thread(command.upgrade, config, "head")
+    assert await _library_columns(engine, "books") >= BOOK_COMPACT_COLUMNS
+    assert await _library_columns(engine, "library_books") >= LIBRARY_BOOK_COMPACT_COLUMNS
+    async with engine.begin() as conn:
+        filled = await conn.scalar(
+            text("SELECT title_compact FROM books WHERE id = :id"), {"id": book["id"]}
+        )
+        await conn.execute(text("DELETE FROM books WHERE id = :id"), {"id": book["id"]})
+    assert filled == "abc살인사건"
 
 
 # 운영 방식을 없앤 마이그레이션(remove-loan-mode) 바로 앞 revision

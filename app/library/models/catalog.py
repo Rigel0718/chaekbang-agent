@@ -23,7 +23,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
 from app.central.models import Book
 from app.core.contributors import author_keys
 from app.core.model_base import ISBN_PATTERN, Base, TimestampMixin, str_enum
-from app.core.text import JAMO_STARTS_FUNCTION, clean_spaces, kdc_key
+from app.core.text import JAMO_STARTS_FUNCTION, clean_spaces, compact_computed, kdc_key
 
 # 공식 서지와 기관 도서가 함께 가진 서지 필드. 연결된 도서는 공식 값을 먼저 보여 준다.
 BIBLIOGRAPHIC_FIELDS = (
@@ -115,6 +115,11 @@ class LibraryBook(TimestampMixin, Base):
     kdc: Mapped[str | None] = mapped_column(String(20))
     cover_url: Mapped[str | None] = mapped_column(String(1000))
     description: Mapped[str | None] = mapped_column(Text)
+    # 키워드 검색 칸의 비교용 값(`app/core/text.py`의 `compact`). DB가 계산하고 코드는 쓰지 않는다.
+    # 부제·시리즈 칸은 기관 도서에 없다(공식 서지에만)
+    title_compact: Mapped[str | None] = mapped_column(Text, compact_computed("title"))
+    author_compact: Mapped[str | None] = mapped_column(Text, compact_computed("author"))
+    description_compact: Mapped[str | None] = mapped_column(Text, compact_computed("description"))
     enrichment_status: Mapped[EnrichmentStatus] = mapped_column(
         str_enum(EnrichmentStatus, "enrichment_status"),
         server_default=EnrichmentStatus.PENDING.value,

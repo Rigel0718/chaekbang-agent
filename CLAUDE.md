@@ -16,7 +16,7 @@ MVP 대상은 작은도서관이다. 독립서점은 2단계 '모드'(대출 대
 ## 현재 단계
 
 <!-- 이 절은 세 줄까지만. 결정·수치·미룬 일은 docs/roadmap.md에 쓴다. -->
-진행 중: 없음 · 끝난 최근 change: `add-bench-vector-search`(벤치 장서 벡터와 검색·색인 측정, 결과는 `evals/bench/README.md`) · 다음 후보: 키워드 순위 속도(다듬은 글 저장 열과 trigram 색인)
+진행 중: 없음 · 끝난 최근 change: `add-compact-search-columns`(키워드 검색 칸의 비교용 값을 DB 생성 열로, 결과는 `evals/bench/README.md`) · 다음 change: 미정
 change 순서와 상태, 확정된 기본값(임베딩 텍스트, 주제로 찾기, 비슷한 책, 최근 기록), 미룬 일은 `docs/roadmap.md`에 있다.
 
 ## OpenSpec 작업 규칙
