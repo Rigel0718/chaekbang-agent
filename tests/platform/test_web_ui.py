@@ -132,6 +132,23 @@ async def test_every_referenced_file_is_served(client: AsyncClient):
         assert (await client.get(url)).status_code == 200, url
 
 
+@pytest.mark.parametrize("url", ["/ui/shared/base.css", "/ui/operator/"])
+async def test_screen_files_are_revalidated(client: AsyncClient, url: str):
+    """[web-ui] 화면 파일은 매번 확인 / 헤더: Cache-Control이 no-cache다."""
+    response = await client.get(url)
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-cache"
+
+
+async def test_unchanged_screen_file_is_304(client: AsyncClient):
+    """[web-ui] 화면 파일은 매번 확인 / 바뀌지 않은 파일: ETag를 보내면 304다."""
+    first = await client.get("/ui/shared/base.css")
+    again = await client.get(
+        "/ui/shared/base.css", headers={"If-None-Match": first.headers["etag"]}
+    )
+    assert again.status_code == 304
+
+
 async def test_missing_screen_file_is_404(client: AsyncClient):
     """[web-ui] 없는 화면 파일: 404다."""
     assert (await client.get("/ui/librarian/없는파일.js")).status_code == 404
@@ -400,13 +417,25 @@ def test_staff_login_link():
         assert "staff-login" not in _code(path), path
 
 
-def test_member_status_shows_no_member_value():
-    """[web-ui] 이용자 화면의 번호 로그인: 위 띠에는 이름·번호 없이 "로그인 중"만 보인다."""
+def test_member_status_shows_phone_tail_only():
+    """[web-ui] 이용자 화면의 번호 로그인 / 로그인 중 표시·뒤 4자리의 출처:
+    위 띠에는 입력한 번호의 뒤 4자리와 "로그인 중"만 보이고,
+    뒤 4자리는 응답이 아니라 보낸 입력값에서 만든다."""
+    html = INDEX.read_text(encoding="utf-8")
+    assert "hidden" in _tag(html, "member-status")
+    member = _code(PUBLIC / "librarian" / "member.js")
+    login = member[member.index("async login(phone)") :].split("\n    },\n")[0]
+    # 보낸 번호에서 숫자만 남겨 끝 4자리. 응답에서는 토큰만 읽는다
+    assert 'phone.replace(/\\D/g, "").slice(-4)' in login
+    assert re.findall(r"response\.(\w+)", login) == ["member_token"]
+    # 로그아웃하면 지운다
+    logout = member[member.index("async logout(") :].split("\n    },\n")[0]
+    assert 'tail = "";' in logout
+    assert "localStorage" not in member and "sessionStorage" not in member
     main = _code(LIBRARIAN_MAIN)
-    assert 'id="member-status"' in INDEX.read_text(encoding="utf-8")
     render = main[main.index("function renderMember") :].split("\n}\n")[0]
-    assert "textContent" not in render  # 로그인 중 글자는 HTML의 고정 문구다
-    assert "로그인 중" in INDEX.read_text(encoding="utf-8")
+    assert "`${member.tail}님 로그인 중`" in render
+    assert "textContent" in render
 
 
 def test_chat_request_body_keys():
@@ -445,17 +474,16 @@ def test_loan_button_shown_only_for_internal_library():
 def test_desk_inputs_disable_autocomplete():
     """[web-ui] 대출·희망도서 입력칸 비우기 / 입력칸 자동 완성: 입력칸과 폼은 autocomplete="off"다.
 
-    대출·희망도서 칸과 로그인 창 모두 본다.
+    대출·반납, 희망도서, 로그인 세 창을 모두 본다(polish-screens-feedback).
     """
     html = INDEX.read_text(encoding="utf-8")
-    section = html[html.index('id="desk"') : html.index("</section>", html.index('id="desk"'))]
-    inputs = re.findall(r"<input\b[^>]*>", section)
-    assert len(inputs) == 4  # 휴대폰 번호 칸은 로그인 창으로 갔다(polish-ui-dialogs)
-    for tag in [*inputs, re.search(r"<form\b[^>]*>", section).group(0)]:
-        assert 'autocomplete="off"' in tag, tag
-    login = _block_of(html, "login-dialog")
-    for tag in [*re.findall(r"<input\b[^>]*>", login), re.search(r"<form\b[^>]*>", login).group(0)]:
-        assert 'autocomplete="off"' in tag, tag
+    counts = {"loan-dialog": 1, "request-dialog": 3, "login-dialog": 1}
+    for dialog_id, count in counts.items():
+        block = _block_of(html, dialog_id)
+        inputs = re.findall(r"<input\b[^>]*>", block)
+        assert len(inputs) == count, dialog_id
+        for tag in [*inputs, re.search(r"<form\b[^>]*>", block).group(0)]:
+            assert 'autocomplete="off"' in tag, tag
 
 
 # 브라우저 저장
@@ -1358,7 +1386,7 @@ def test_phone_rule_lives_in_one_place():
     uses = {
         PUBLIC / "admin" / "members.js": ("formatPhone(member.phone)", "attachPhoneInput("),
         PUBLIC / "admin" / "overdue.js": ("formatPhone(notice.phone)",),
-        PUBLIC / "librarian" / "actions.js": ("attachPhoneInput(ui.inputs.phone);",),
+        PUBLIC / "librarian" / "actions.js": ("attachPhoneInput(ui.login.phone);",),
     }
     for path, calls in uses.items():
         code = _code(path)
@@ -1931,6 +1959,7 @@ def test_reduced_motion_rule():
 LIBRARIAN = PUBLIC / "librarian"
 LIBRARIAN_CSS = LIBRARIAN / "librarian.css"
 ACTIONS_JS = LIBRARIAN / "actions.js"
+LOAN_DESK_JS = LIBRARIAN / "loan-desk.js"
 BASKET_JS = LIBRARIAN / "basket.js"
 CARD_JS = SHARED / "card.js"
 
@@ -2102,11 +2131,13 @@ def test_chat_column_one_width():
         for value in re.findall(r"max-width:\s*([^;]+)", body):
             widths.append((selector, value.strip()))
     chat = [(s, v) for s, v in widths if v == "var(--chat-w)"]
-    assert sorted(s for s, _ in chat) == [".bubble", ".chat-col", ".composer"], chat
+    assert sorted(s for s, _ in chat) == [".bubble", ".composer"], chat
+    # 글 폭은 대화 칸의 안쪽 여백 값 하나가 --chat-w로 정한다(polish-screens-feedback)
     chat_rule = next(body for s, body in _css_rules(LIBRARIAN_CSS) if s == ".chat-col")
-    assert re.search(r"margin-inline:\s*auto", chat_rule)
-    # 알림·칸·시작 거리·대화 줄에는 따로 고정 최대 폭이 없다
-    region = re.compile(r"\.(notice|desk-panel|empty|thread)\b")
+    inset = re.search(r"--chat-inset:\s*([^;]+);", chat_rule).group(1)
+    assert "var(--chat-w)" in inset and "100%" in inset
+    # 알림·시작 거리·대화 줄에는 따로 고정 최대 폭이 없다
+    region = re.compile(r"\.(notice|empty|thread)\b")
     for selector, value in widths:
         if region.search(selector):
             assert value in {"100%", "none"}, (selector, value)
@@ -2114,17 +2145,46 @@ def test_chat_column_one_width():
 
 
 def test_wide_screen_chat_fills_middle():
-    """[web-ui] 가운데 대화 칸 / 세 칸 배치의 넓은 대화 칸: 최대 폭을 푼다.
+    """[web-ui] 가운데 대화 칸 / 세 칸 배치의 넓은 대화 칸: 글 폭을 풀어 양옆 여백만 둔다.
 
     말풍선과 입력칸 줄은 어느 배치에서나 --chat-w다.
     """
     css = _css(LIBRARIAN_CSS)
     wide = _media_blocks(css, "(min-width: 1440px) and (orientation: landscape)")[0]
-    assert re.search(r"\.chat-col\s*\{[^}]*max-width:\s*none", wide)
+    assert re.search(r"\.chat-col\s*\{[^}]*--chat-inset:\s*var\(--s-5\)", wide)
     assert "composer" not in wide or "--chat-w" in wide
     outside = css.replace(wide, "")
     assert re.search(r"\.bubble\s*\{[^}]*max-width:\s*var\(--chat-w\)", outside)
     assert re.search(r"\.composer\s*\{[^}]*max-width:\s*var\(--chat-w\)", outside)
+
+
+def test_chat_scrollbar_at_column_edge():
+    """[web-ui] 가운데 대화 칸 / 스크롤 막대 자리:
+    대화 칸은 최대 폭·바깥 여백 없이 채우고, 대화 줄·시작 거리는 글을 안쪽 여백으로 모은다."""
+    rules = _css_rules(LIBRARIAN_CSS)
+    chat_rule = next(body for s, body in rules if s == ".chat-col")
+    assert "max-width" not in chat_rule and "margin-inline" not in chat_rule
+    assert re.search(r"padding:\s*var\(--s-4\)\s+0\s+0", chat_rule)
+    inner = dict(rules)[".empty-title, .empty-more, .thread"]
+    assert "padding-inline: var(--chat-inset)" in inner
+    assert "margin-inline: var(--chat-inset)" in dict(rules)[".notice"] or any(
+        s == ".notice" and "margin-inline: var(--chat-inset)" in b for s, b in rules
+    )
+
+
+def test_scrollbar_look():
+    """[web-ui] 스크롤 막대 모양 / 공통 규칙·얇은 막대: 막대 길은 투명, 막대는 토큰의 흐린 색."""
+    base = dict(_css_rules(BASE_CSS))
+    color = re.search(r"scrollbar-color:\s*([^;]+);", base[":root"]).group(1)
+    assert color.strip().endswith("transparent") and "var(--muted)" in color
+    assert not COLOR_LITERAL.search(color)
+    thin = dict(_css_rules(LIBRARIAN_CSS))[".thread, .empty-more, .basket ul"]
+    assert "scrollbar-width: thin" in thin
+    assert "scrollbar-width: thin" in _css_block(_css(BASE_CSS), ".dialog {")
+    # scrollbar-color를 모르는 브라우저도 막대 길이 투명하다
+    fallback = _css(BASE_CSS).split("@supports not (scrollbar-color: auto) {")[1].split("\n}\n")[0]
+    assert "::-webkit-scrollbar-track" in fallback and "background: transparent" in fallback
+    assert not COLOR_LITERAL.search(fallback)
 
 
 def test_card_rows_up_to_three():
@@ -2195,40 +2255,45 @@ def test_member_column_hint():
 
 # 회원 로그인은 칸의 모드가 아니라 따로 뜨는 작은 창이다(polish-ui-dialogs)
 DESK_TITLES = {
-    "borrow": "대출·반납",
-    "return": "대출·반납",
-    "request": "희망도서 신청",
+    "loan-dialog": "대출·반납",
+    "request-dialog": "희망도서 신청",
+    "login-dialog": "회원 로그인",
 }
 
 
 def test_desk_titles():
-    """[web-ui] 입력칸 칸의 제목과 닫기 / 칸 제목: 모드마다 제목이 있고 로그인 모드는 없다."""
-    code = _code(ACTIONS_JS)
-    block = code[code.index("const MODES = {") :].split("};")[0]
-    titles = dict(re.findall(r'(\w+):\s*\{[^}]*\btitle:\s*"([^"]+)"', block))
-    assert titles == DESK_TITLES
-    assert not re.search(r"(?m)^\s*login:", block)
-    render = code[code.index("function render()") :].split("\n  }\n")[0]
-    assert "ui.title.textContent = current.title;" in render
-    assert 'title: $("desk-title")' in _code(LIBRARIAN_MAIN)
+    """[web-ui] 입력칸 칸의 제목과 닫기 / 칸 제목:
+    세 창의 제목은 HTML 고정 글자이고 화면 안의 칸은 없다."""
+    html = INDEX.read_text(encoding="utf-8")
+    for dialog_id, title in DESK_TITLES.items():
+        tag = _tag(html, dialog_id)
+        assert tag.startswith("<dialog") and "dialog" in _classes(tag), dialog_id
+        _dialog_head_ok(_block_of(html, dialog_id), title)
+    # 대출·반납 창에만 빌리기·반납하기 탭이 있다
+    loan = _block_of(html, "loan-dialog")
+    assert re.findall(r'data-mode="(\w+)"', loan) == ["borrow", "return"]
+    assert 'data-mode="' not in _block_of(html, "request-dialog")
+    # 예전 화면 안의 칸(대화 열 안의 입력 칸)과 모드 표는 없다
+    assert 'id="desk"' not in html and "desk-panel" not in html
+    assert "const MODES" not in _code(ACTIONS_JS)
 
 
 def test_desk_close_button():
-    """[web-ui] 입력칸 칸의 제목과 닫기 / 닫기 버튼: 글자 "닫기", 조용한 버튼, × 없음."""
+    """[web-ui] 입력칸 칸의 제목과 닫기 / 닫기 버튼:
+    세 창 머리의 [닫기]는 글자 "닫기", 조용한 버튼, × 없음."""
     html = INDEX.read_text(encoding="utf-8")
-    close = _tag(html, "desk-close")
-    assert _button_kind(_classes(close)) == "quiet"
-    assert "aria-label" not in close
-    assert _text_of(_block_of(html, "desk-close")) == "닫기"
-    desk = _block_of(html, "desk")
-    assert "×" not in desk
-    assert 'aria-labelledby="desk-title"' in _tag(html, "desk")
-    assert re.search(r'<h2\b[^>]*\bid="desk-title"', desk)
-    # 로그인 창 머리의 [닫기]도 같다
-    login_close = _tag(html, "login-close")
-    assert _button_kind(_classes(login_close)) == "quiet"
-    assert _text_of(_block_of(html, "login-close")) == "닫기"
-    assert "×" not in _block_of(html, "login-dialog")
+    for dialog_id, close_id in (
+        ("loan-dialog", "loan-close"),
+        ("request-dialog", "request-close"),
+        ("login-dialog", "login-close"),
+    ):
+        close = _tag(html, close_id)
+        assert _button_kind(_classes(close)) == "quiet", close_id
+        assert "aria-label" not in close
+        assert _text_of(_block_of(html, close_id)) == "닫기"
+        block = _block_of(html, dialog_id)
+        assert "×" not in block
+        assert f'id="{close_id}"' in block
 
 
 def test_reply_waiting_dots():
@@ -2648,6 +2713,23 @@ def test_admin_file_picker_sync():
     assert "ui.submit.disabled = value || !ui.file.files[0];" in _function(code, "setBusy")
 
 
+def test_admin_skeleton_appears_late():
+    """[web-ui] 관리자 탭 바꾸기의 깜박임 없음 / 뼈대가 늦게 보임:
+    뼈대 부품은 자리를 차지한 채 숨겨 두었다가 0.3초 뒤에 보이고,
+    뼈대를 만드는 곳은 이 부품뿐이다."""
+    helper = _code(ADMIN_UI_JS)
+    assert "export const SKELETON_DELAY_MS = 300;" in helper
+    late = _function(helper, "late")
+    assert 'node.style.visibility = "hidden"' in late and "SKELETON_DELAY_MS" in late
+    for name in ("skeletonItems", "skeletonTable", "skeletonLines"):
+        assert "late(" in _function(helper, name), name
+    # 뼈대 요소를 직접 만드는 곳은 ui.js 밖에 없다(모두 늦게 보이기를 지난다)
+    for path in sorted((PUBLIC / "admin").glob("*.js")):
+        if path.name == "ui.js":
+            continue
+        assert "skeleton-line" not in _code(path) and "skeleton-row" not in _code(path), path.name
+
+
 def test_admin_skeleton_rows():
     """[web-ui] 관리자 화면의 기다림 표시 / 뼈대 줄: 상수 3, 목록·표를 읽기 전에 뼈대를 넣는다."""
     helper = _code(ADMIN_UI_JS)
@@ -2781,8 +2863,10 @@ def test_dialog_keeps_tab_inside():
     assert 'event.key !== "Tab"' in body and body.count("event.preventDefault()") == 2
     assert "last.focus()" in body and "first.focus()" in body
     login = _function(_code(PUBLIC / "librarian" / "actions.js"), "sendLogin")
-    failed = login[login.index("showLoginResult(errorText(error), true);") :].split("}")[0]
-    assert "ui.inputs.phone.focus()" in failed
+    failed = login[login.index("showText(ui.login.result, errorText(error), true);") :].split("}")[
+        0
+    ]
+    assert "ui.login.phone.focus()" in failed
 
 
 def test_dialog_look_in_base_css():
@@ -2939,35 +3023,38 @@ def test_kiosk_login_dialog_element():
     for element_id in ("login-form", "in-phone", "login-submit", "login-result"):
         assert f'id="{element_id}"' in block, element_id
     assert ">로그인</button>" in block.replace("\n", "").replace(" ", "")
-    assert 'id="in-phone"' not in _block_of(html, "desk") and 'id="label-phone"' not in html
+    for other in ("loan-dialog", "request-dialog"):
+        assert 'id="in-phone"' not in _block_of(html, other)
+    assert 'id="label-phone"' not in html
 
 
 def test_kiosk_login_dialog_flow():
     """[web-ui] 이용자 화면의 번호 로그인 / 로그인 창: 로그인은 공통 창 도우미로 열고 닫는다.
 
     성공하면 번호를 지우고 창을 닫은 뒤 기다리는 동작을 잇는다. 닫으면 기다리는 동작을 버린다.
-    화면을 비우는 reset은 로그인 창도 닫는다.
+    화면을 비우는 reset은 세 창을 모두 닫는다.
     """
     code = _code(ACTIONS_JS)
     assert 'from "../shared/dialog.js"' in code and "createDialog({" in code
-    assert "showModal" not in code
+    assert "showModal" not in code and "showModal" not in _code(LOAN_DESK_JS)
     ask = _function(code, "askLogin")
-    assert "loginDialog.open(" in ask and "ui.panel.hidden = false" not in ask
+    assert "loginDialog.open(" in ask and "pending = next;" in ask
     login = _function(code, "sendLogin")
     order = [
         login.index("await ui.member.login("),
-        login.index('ui.inputs.phone.value = ""'),
+        login.index('ui.login.phone.value = ""'),
         login.index("const next = pending;"),
         login.index("loginDialog.close();"),
-        login.index("open(next.reopen)"),
+        login.index("if (next) next();"),
     ]
     assert order == sorted(order), login
     closing = _function(code, "resetLogin")
-    assert "pending = null;" in closing and 'ui.inputs.phone.value = ""' in closing
+    assert "pending = null;" in closing and 'ui.login.phone.value = ""' in closing
     reset = code[code.index("reset: ") :].split("\n")[0]
     assert "resetEverything" in reset
     everything = _function(code, "resetEverything")
-    assert "close();" in everything and "loginDialog.close();" in everything
+    for call in ("loginDialog.close();", "requestDialog.close();", "loanDesk.close();"):
+        assert call in everything, call
     # 화면을 비우는 길(resetAll)이 actions.reset을 부른다
     reset_all = _code(LIBRARIAN_MAIN)
     reset_all = reset_all[reset_all.index("function resetAll(") :].split("\n}\n")[0]
@@ -3045,9 +3132,11 @@ def test_staff_login_card():
     rules = dict(_css_rules(PUBLIC / "login" / "login.css"))
     body = rules["body"]
     assert "100dvh" in body and re.search(r"place-items:\s*center|align-items:\s*center", body)
-    box = rules[".login-card"]
+    # 카드 모양은 공통 CSS에 있다(운영자 화면과 같이 씀, polish-screens-feedback)
+    box = dict(_css_rules(BASE_CSS))[".login-card"]
     assert "var(--line)" in box and "var(--r-lg)" in box and "var(--card)" in box
     assert "box-shadow" not in css and not COLOR_LITERAL.search(css)
+    assert "box-shadow" not in box
 
 
 # 운영자 화면(add-operator-dashboard)
@@ -3127,6 +3216,8 @@ def test_operator_screen_has_no_write_buttons():
     labels = {m.strip() for m in re.findall(r"<button[^>]*>\s*([^<]+?)\s*<", html)}
     assert labels == {"로그인", "새로 고침", "로그아웃"}
     assert 'value="7d"' in html and 'value="30d"' in html
+    # 고르기 목록은 기간과 에이전트 칸의 기관 고르기 둘뿐이다(polish-screens-feedback)
+    assert set(re.findall(r'<select id="([\w-]+)"', html)) == {"period", "agent-library"}
     code = _operator_code()
     assert not re.search(r"button\(|createElement\(\s*[\"']button", code)
 
@@ -3160,3 +3251,174 @@ def test_operator_empty_values_and_units():
     assert "`$${" in code and "%`" in code and "초`" in code
     for field in ("failure_rate", "available_rate", "latency_p50_ms", "latency_p95_ms", "cost_usd"):
         assert field in code
+
+
+# 운영자 화면 다듬기(polish-screens-feedback)
+
+
+def test_operator_login_card_shares_staff_card():
+    """[web-ui] 운영자 로그인 카드 / 같은 카드 규칙:
+    두 화면이 같은 카드 클래스를 쓰고 운영자 CSS에 카드 규칙이 없다."""
+    staff = LOGIN_INDEX.read_text(encoding="utf-8")
+    operator = OPERATOR_INDEX.read_text(encoding="utf-8")
+    for html in (staff, operator):
+        assert "login-card" in _classes(_tag(html, "login-card"))
+        card = _block_of(html, "login-card")
+        assert (
+            'class="login-brand"' in card
+            and 'class="send"' in card
+            and 'class="login-error"' in card
+        )
+    assert "운영자 로그인" in _text_of(_block_of(operator, "login-card"))
+    base = dict(_css_rules(BASE_CSS))
+    for selector in (".login-card", ".login-card input", ".login-card .send", ".login-brand"):
+        assert selector in base, selector
+    for path in (PUBLIC / "operator" / "operator.css", PUBLIC / "login" / "login.css"):
+        for selector, _body in _css_rules(path):
+            assert (
+                "login-card" not in selector
+                and "#login-form" not in selector
+                and ".send" not in selector
+            ), (
+                path.name,
+                selector,
+            )
+    op_css = _css(PUBLIC / "operator" / "operator.css")
+    assert "box-shadow" not in op_css and not COLOR_LITERAL.search(op_css)
+    # 로그인 칸은 관리자 글자 크기 밖에 있다(직원 로그인과 같은 크기)
+    assert '<body class="operator">' in operator
+    assert "admin" in _classes(_tag(operator, "board"))
+
+
+def test_operator_table_headers_align_with_cells():
+    """[web-ui] 운영자 현황판 표 정렬 / 머리와 칸의 맞춤:
+    첫 열 밖의 머리와 값 칸이 같은 오른쪽 맞춤 클래스를 받는다."""
+    maker = _function(_operator_code(), "table")
+    assert 'el("th", { text: name, className: align(index) })' in maker
+    assert 'el("td", { text: cell, className: align(index) })' in maker
+    assert '(index === 0 ? "" : "num")' in maker
+    rules = dict(_css_rules(PUBLIC / "operator" / "operator.css"))
+    assert "text-align: right" in rules["table.grid th.num, table.grid td.num"]
+
+
+def test_operator_agent_tables_fixed_layout():
+    """[web-ui] 운영자 현황판 표 정렬 / 같은 머리의 표:
+    에이전트 표는 고정 열 배치와 정한 첫 열 너비."""
+    rules = dict(_css_rules(PUBLIC / "operator" / "operator.css"))
+    assert "table-layout: fixed" in rules["table.agent-grid"]
+    assert re.search(r"width:\s*\d+px", rules["table.agent-grid th:first-child"])
+    code = _operator_code()
+    assert 'table(GROUP_HEADERS, rows, "agent-grid")' in code
+
+
+def test_operator_agent_library_picker():
+    """[web-ui] 에이전트 칸의 기관 고르기 /
+    처음 그린 에이전트 칸·기관 고르기·새로 고침 뒤·글자로만."""
+    html = OPERATOR_INDEX.read_text(encoding="utf-8")
+    assert 'aria-label="기관"' in _tag(html, "agent-library")
+    code = _operator_code()
+    picker = _function(code, "fillLibraryPicker")
+    assert 'el("option", { text: "전체 기관"' in picker
+    assert 'el("option", { text: lib.name, attrs: { value: String(lib.library_id) } })' in picker
+    # 고른 기관이 새 응답에 없으면 전체로
+    assert "? keep : ALL_LIBRARIES" in picker
+    draw = code[code.index("function drawAgents(") :].split("\n}\n")[0]
+    assert "agentsData.libraries.find(" in draw and "api." not in draw
+    # 고르기는 다시 그리기만 하고 요청하지 않는다
+    assert 'agentLibrary.addEventListener("change", drawAgents);' in code
+    assert "innerHTML" not in code and "insertAdjacentHTML" not in code
+
+
+# 대출·반납 창의 여러 권 처리(polish-screens-feedback)
+
+
+def _loan_desk() -> str:
+    return _code(LOAN_DESK_JS)
+
+
+def test_loan_desk_exact_accession_only():
+    """[web-ui] 대출·반납 창의 여러 권 처리 / 똑같은 등록번호만:
+    사본 찾기에서 등록번호가 같은 사본만 고르고, 서명·등록번호·상태 밖의 사본 값을 넣지 않는다."""
+    code = _loan_desk()
+    exact = code[code.index("export function exactHolding(") :].split("\n}\n")[0]
+    assert "item.accession_number === accession" in exact
+    assert set(re.findall(r"holding\.(\w+)", exact)) == {"accession_number", "title", "status"}
+    for field in (
+        "purchase_price",
+        "donor",
+        "acquisition_type",
+        "call_number",
+        "shelf_location",
+        "missing_fields",
+    ):
+        assert field not in code, field
+    add = _function(code, "add")
+    assert "api.holdings(accession, 0, FIND_LIMIT)" in add
+    assert "DUPLICATE" in add and "NOT_FOUND" in add
+    assert 'const DUPLICATE = "이미 목록에 있어요.";' in code
+    assert 'const NOT_FOUND = "등록번호를 확인해 주세요.";' in code
+    assert "innerHTML" not in code
+
+
+def test_loan_desk_sends_one_by_one():
+    """[web-ui] 대출·반납 창의 여러 권 처리 / 보내는 경로·한 번에 빌리기·한 번에 반납하기:
+    기존 단건 API를 위에서부터 하나씩 await로 부르고 여러 권을 한 요청에 보내지 않는다."""
+    code = _loan_desk()
+    send = _function(code, "sendAll")
+    assert "for (const row of [...rows])" in send
+    assert "await api.borrow(row.accession, member.token)" in send
+    assert "await api.returnBook(row.accession)" in send
+    assert "Promise.all" not in code
+    # 빌리기는 로그인 먼저(로그인 뒤 이어서 보냄), 반납은 로그인 없이
+    assert 'if (mode === "borrow" && !member.loggedIn)' in send and "askLogin(sendAll);" in send
+    # 주 버튼의 글자와 꺼짐
+    render = _function(code, "render")
+    assert "ui.submit.textContent = `${rows.length}권 ${MODES[mode].verb}`;" in render
+    assert "ui.submit.disabled = busy || rows.length === 0;" in render
+
+
+def test_loan_desk_result_texts():
+    """[web-ui] 대출·반납 창의 처리 결과 / 한 번에 빌리기·일부 실패·보내다 회원 세션이 끝남."""
+    code = _loan_desk()
+    done = _function(code, "doneText")
+    assert "반납일은 ${first}이에요." in done and "[...dues].sort()[0]" in done
+    assert 'borrow: { verb: "빌리기", done: "빌렸어요" }' in code
+    assert 'return: { verb: "반납하기", done: "반납했어요" }' in code
+    send = _function(code, "sendAll")
+    # 모두 되면 창을 닫고 화면 알림, 남으면 창 안에 문구
+    assert "dialog.close();\n      onDone(doneText(sending, done, dues));" in send
+    assert "`${done}권 처리했어요. ${LEFT_OVER}`" in send
+    assert 'const LEFT_OVER = "남은 책을 확인해 주세요.";' in code
+    # 실패한 줄에는 서버 문구, 회원 세션이 끝나면 멈추고 목록을 남긴 채 로그인
+    assert "row.error = errorText(error);" in send
+    member_lost = send[send.index('error.kind === "member_required"') :]
+    assert "break;" in member_lost.split("}")[0]
+    assert "onMemberLost();\n      askLogin(sendAll, loginAgain);" in send
+    # 화면 알림은 main.js의 showNotice
+    assert "onNotice: showNotice," in _code(LIBRARIAN_MAIN)
+
+
+def test_loan_desk_tab_change_clears_rows():
+    """[web-ui] 대출·반납 창의 여러 권 처리 / 탭 바꾸면 비움, 창 닫기(목록을 지움)."""
+    code = _loan_desk()
+    tabs = code[code.index("for (const tab of ui.tabButtons) {\n    tab.addEventListener") :].split(
+        "\n  }\n"
+    )[0]
+    assert "mode = tab.dataset.mode;" in tabs and "rows = [];" in tabs
+    clear = _function(code, "clear")
+    assert "rows = [];" in clear and 'ui.input.value = "";' in clear
+    assert (
+        "createDialog({ dialog: ui.dialog, closeButton: ui.closeButton, onClose: clear })" in code
+    )
+
+
+def test_kiosk_dialogs_use_dialog_helper():
+    """[web-ui] 작은 창의 공통 동작 / 창 요소·닫는 길(이용자):
+    대출·반납·희망도서 창도 공통 창 도우미로 연다."""
+    actions = _code(ACTIONS_JS)
+    assert "dialog: ui.request.dialog," in actions and "createLoanDesk({" in actions
+    open_request = _function(actions, "openRequest")
+    assert "askLogin(openRequest);" in open_request and "requestDialog.open();" in open_request
+    main = _code(LIBRARIAN_MAIN)
+    for element_id in ("loan-dialog", "loan-close", "request-dialog", "request-close"):
+        assert f'$("{element_id}")' in main, element_id

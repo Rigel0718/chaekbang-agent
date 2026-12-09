@@ -108,9 +108,23 @@ app.include_router(overdue_notices.template_router)
 app.include_router(overdue_notices.notices_router)
 app.include_router(purchase_requests.router)
 app.include_router(operator_router)
+
+
+class ScreenFiles(StaticFiles):
+    """화면 파일. 브라우저가 저장본을 쓰기 전에 늘 서버에 묻게 한다(바뀌지 않았으면 304).
+
+    빌드도 파일 이름의 버전도 없어서, 헤더가 없으면 배포 뒤 예전 CSS와 새 HTML이 섞인다.
+    """
+
+    def file_response(self, *args, **kwargs):
+        response = super().file_response(*args, **kwargs)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
 # 화면은 정적 파일로 내준다. README·CLAUDE.md가 밖에 있도록 public/만 마운트한다.
 app.mount(
-    "/ui", StaticFiles(directory=Path(__file__).parent / "web" / "public", html=True), name="ui"
+    "/ui", ScreenFiles(directory=Path(__file__).parent / "web" / "public", html=True), name="ui"
 )
 
 

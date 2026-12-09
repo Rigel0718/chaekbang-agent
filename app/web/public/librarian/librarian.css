@@ -41,13 +41,20 @@ body { overflow: hidden; }
 .member-status::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
 .basket-toggle { display: none; }
 
-/* 가운데 대화 칸: 알림·칸·시작 거리·대화 줄·입력칸이 모두 이 칸 안에 있다.
-   위 띠·세로 배치는 폭 값 하나(--chat-w), 세 칸 배치는 가운데 칸을 채운다(말풍선·입력칸 줄만 --chat-w까지, 값은 base.css) */
+/* 가운데 대화 칸: 알림·시작 거리·대화 줄·입력칸이 모두 이 칸 안에 있다.
+   칸 자체는 남은 자리를 다 채워 대화 줄·시작 거리의 스크롤 막대가 칸 오른쪽 끝(담은 책 칸 바로 앞)에 온다.
+   글은 안쪽 여백(--chat-inset)으로 가운데에 모은다: 위 띠·세로 배치는 폭 값 하나(--chat-w),
+   세 칸 배치는 가운데 칸을 채운다(말풍선·입력칸 줄만 --chat-w까지, 값은 base.css). change polish-screens-feedback */
 .chat-col {
   grid-area: chat; display: flex; flex-direction: column; min-height: 0; width: 100%;
-  max-width: var(--chat-w); margin-inline: auto; padding: var(--s-4) var(--s-5) 0;
+  padding: var(--s-4) 0 0;
+  --chat-inset: max(var(--s-5), calc((100% - var(--chat-w)) / 2));
 }
-.notice, .desk-panel, .empty-title, .empty-more, .thread, .composer { width: 100%; }
+.notice, .empty-title, .empty-more, .thread, .composer { width: 100%; }
+.empty-title, .empty-more, .thread { padding-inline: var(--chat-inset); }
+.notice { width: auto; margin-inline: var(--chat-inset); }
+/* 스크롤 막대: 얇게, 막대 길은 투명(색은 base.css의 문서 뿌리 규칙) */
+.thread, .empty-more, .basket ul { scrollbar-width: thin; }
 
 .notice { background: var(--wait-bg); border: 1px solid color-mix(in srgb, var(--wait) 35%, transparent); border-radius: var(--r-sm); padding: var(--s-3) var(--s-4); margin-bottom: var(--s-3); }
 
@@ -60,7 +67,6 @@ body { overflow: hidden; }
 .chat-col.is-empty .composer { order: 2; }
 .chat-col.is-empty .thread { flex: none; }
 /* 칸이 열린 동안은 빈 대화 제목을 숨긴다(높이 800px에서 희망도서 칸과 입력칸이 함께 들어가게) */
-.chat-col:has(> .desk-panel:not([hidden])) .empty-title { display: none; }
 .examples { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--s-2); }
 .picks { margin-top: var(--s-6); }
 .picks-title { margin: 0 0 var(--s-1); font-size: var(--t-lg); }
@@ -167,9 +173,6 @@ body { overflow: hidden; }
 .app.logged-in .btn-basket { display: inline-block; }
 
 /* 회원 로그인·대출·반납·희망도서 칸: 윗줄 왼쪽 제목, 오른쪽 [닫기], 탭은 아래 줄(대출·반납만) */
-.desk-panel { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-md); padding: 14px; margin-bottom: 10px; flex: none; }
-.desk-head { display: flex; justify-content: space-between; align-items: center; gap: var(--s-2); margin-bottom: var(--s-2); }
-.desk-title { margin: 0; font-size: var(--t-lg); }
 .desk-tabs { display: flex; gap: 8px; margin-bottom: var(--s-3); }
 .desk-tab { min-height: var(--h-btn-card); border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: var(--r-btn); padding: 0 var(--s-4); font-weight: 600; transition: background-color var(--t-press); }
 .desk-tab.active { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
@@ -183,7 +186,20 @@ body { overflow: hidden; }
 .desk-result { margin: 8px 0 0; min-height: 1.4em; }
 .desk-result.failed { color: var(--danger); }
 /* 회원 로그인 창: 번호 칸 하나와 [로그인]. 키오스크라 버튼을 창 폭으로 크게 */
-.login-dialog .desk-form .send { justify-self: stretch; }
+.login-dialog .desk-form .send, .request-dialog .desk-form .send { justify-self: stretch; }
+/* [대출·반납] 창: 등록번호 칸 + [추가], 쌓인 책 목록, 맨 아래 [N권 빌리기](change polish-screens-feedback) */
+.loan-add { display: flex; gap: var(--s-2); }
+.loan-add input { flex: 1; min-width: 0; }
+.loan-add .btn { min-height: var(--h-btn-card); }
+.loan-list { list-style: none; margin: var(--s-3) 0 0; padding: 0; display: grid; gap: var(--s-2); }
+.loan-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-1) var(--s-3); border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--s-2) var(--s-3); }
+.loan-row.failed { border-color: var(--danger); }
+.loan-row-info { display: grid; gap: 2px; min-width: 0; flex: 1; }
+.loan-row-title { font-weight: 600; overflow-wrap: anywhere; }
+.loan-row-meta { display: flex; align-items: center; gap: var(--s-2); color: var(--muted); font-size: var(--t-sm); }
+.loan-row-error { flex-basis: 100%; margin: 0; color: var(--danger); font-size: var(--t-sm); }
+.loan-submit { width: 100%; margin-top: var(--s-2); }
+.loan-submit:disabled { opacity: 0.6; }
 
 /* 넓은 가로 화면: 왼쪽 메뉴 | 가운데 대화 | 오른쪽 회원 칸(로그인 전 전체, 로그인 중이면 위는 회원·아래는 담은 책) */
 @media (min-width: 1440px) and (orientation: landscape) {
@@ -216,7 +232,7 @@ body { overflow: hidden; }
     align-self: stretch; max-height: none; margin: 0; padding: 0 var(--s-4) var(--s-4);
     background: var(--alt); border: 0; border-left: 1px solid var(--line); border-radius: 0;
   }
-  .chat-col { max-width: none; padding-top: var(--s-5); }
+  .chat-col { padding-top: var(--s-5); --chat-inset: var(--s-5); }
 }
 
 /* 세로 화면과 좁은 화면: 한 칸. 담은 책은 위 띠 [담은 책]으로 대화 칸 위에 펼친다 */

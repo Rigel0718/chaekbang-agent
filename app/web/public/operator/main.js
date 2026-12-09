@@ -20,7 +20,7 @@ const ENRICH_NAMES = { pending: "대기", enriched: "채움", not_found: "못 �
 const ENRICH_COMMAND = "uv run python scripts/enrich_books.py";
 const EMBED_COMMAND = "uv run python scripts/embed_books.py --incremental";
 
-const loginCard = document.getElementById("login-card");
+const loginView = document.getElementById("login-view");
 const board = document.getElementById("board");
 const form = document.getElementById("login-form");
 const loginId = document.getElementById("login-id");
@@ -36,6 +36,10 @@ const range = document.getElementById("range");
 const librariesBox = document.getElementById("libraries");
 const catalogBox = document.getElementById("catalog");
 const agentsBox = document.getElementById("agents");
+const agentLibrary = document.getElementById("agent-library");
+const ALL_LIBRARIES = "";
+// 마지막으로 받은 에이전트 현황. 기관을 고르면 이것으로 다시 그린다(요청 없음)
+let agentsData = null;
 
 function count(value) {
   return value === null || value === undefined ? EMPTY : value.toLocaleString("ko-KR");
@@ -61,26 +65,27 @@ function moment(iso) {
   return iso ? new Date(iso).toLocaleString("ko-KR", { dateStyle: "medium", timeStyle: "short" }) : EMPTY;
 }
 
-function table(headers, rows) {
-  const head = el("tr", { children: headers.map((name) => el("th", { text: name })) });
+// 첫 열은 이름(왼쪽), 나머지는 숫자(오른쪽)다. 머리 칸도 같은 맞춤 클래스를 받아 세로로 줄이 맞는다.
+// className을 주면 표에 더한다(에이전트 표는 열 너비를 고정해 표끼리 경계가 맞는다).
+function table(headers, rows, className = "") {
+  const align = (index) => (index === 0 ? "" : "num");
+  const head = el("tr", { children: headers.map((name, index) => el("th", { text: name, className: align(index) })) });
   const body = rows.map((cells) =>
-    el("tr", {
-      children: cells.map((cell, index) => el("td", { text: cell, className: index === 0 ? "" : "num" })),
-    }),
+    el("tr", { children: cells.map((cell, index) => el("td", { text: cell, className: align(index) })) }),
   );
   return el("table", {
-    className: "grid",
+    className: className ? `grid ${className}` : "grid",
     children: [el("thead", { children: [head] }), el("tbody", { children: body })],
   });
 }
 
 function showLogin() {
   board.hidden = true;
-  loginCard.hidden = false;
+  loginView.hidden = false;
 }
 
 function showBoard() {
-  loginCard.hidden = true;
+  loginView.hidden = true;
   board.hidden = false;
 }
 
@@ -175,11 +180,29 @@ function extraLine(group) {
   return "";
 }
 
-function drawAgents(data) {
-  const blocks = [];
-  const total = data.profiles.map((group) => groupRow(PROFILE_NAMES[group.profile] || group.profile, group));
-  blocks.push(el("h3", { text: "전체" }), table(GROUP_HEADERS, total));
-  for (const group of data.profiles) {
+function agentTable(rows) {
+  return el("div", { className: "table-wrap", children: [table(GROUP_HEADERS, rows, "agent-grid")] });
+}
+
+function groupRows(groups) {
+  return groups.map((group) => groupRow(PROFILE_NAMES[group.profile] || group.profile, group));
+}
+
+// 기관 고르기 목록을 응답의 기관 순서로 다시 채운다. 고른 기관이 새 응답에 없으면 "전체 기관"으로 돌아간다.
+function fillLibraryPicker(libraries) {
+  const keep = agentLibrary.value;
+  agentLibrary.replaceChildren(
+    el("option", { text: "전체 기관", attrs: { value: ALL_LIBRARIES } }),
+    ...libraries.map((lib) => el("option", { text: lib.name, attrs: { value: String(lib.library_id) } })),
+  );
+  agentLibrary.value = libraries.some((lib) => String(lib.library_id) === keep) ? keep : ALL_LIBRARIES;
+}
+
+// "전체" 표와 프로필별 한 줄은 늘 보이고, 기관 표는 고른 기관 하나만 보인다.
+function drawAgents() {
+  if (!agentsData) return;
+  const blocks = [el("h3", { text: "전체" }), agentTable(groupRows(agentsData.profiles))];
+  for (const group of agentsData.profiles) {
     blocks.push(
       el("p", {
         className: "muted",
@@ -187,11 +210,15 @@ function drawAgents(data) {
       }),
     );
   }
-  for (const lib of data.libraries) {
-    const rows = lib.profiles.map((group) => groupRow(PROFILE_NAMES[group.profile] || group.profile, group));
-    blocks.push(el("h3", { text: lib.name }), el("div", { className: "table-wrap", children: [table(GROUP_HEADERS, rows)] }));
-  }
+  const chosen = agentsData.libraries.find((lib) => String(lib.library_id) === agentLibrary.value);
+  if (chosen) blocks.push(el("h3", { text: chosen.name }), agentTable(groupRows(chosen.profiles)));
   agentsBox.replaceChildren(...blocks);
+}
+
+function setAgents(data) {
+  agentsData = data;
+  fillLibraryPicker(data.libraries);
+  drawAgents();
 }
 
 async function load() {
@@ -204,7 +231,7 @@ async function load() {
     ]);
     drawLibraries(libraries);
     drawCatalog(catalog);
-    drawAgents(agents);
+    setAgents(agents);
   } catch (error) {
     if (error.kind === "unauthorized") {
       clearToken();
@@ -252,6 +279,7 @@ form.addEventListener("submit", async (event) => {
 });
 
 period.addEventListener("change", load);
+agentLibrary.addEventListener("change", drawAgents);
 refresh.addEventListener("click", load);
 logout.addEventListener("click", async () => {
   try {

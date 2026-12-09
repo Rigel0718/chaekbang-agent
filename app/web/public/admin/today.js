@@ -2,7 +2,7 @@
 // 회원 값이 든 응답(희망도서, 대출 목록)에서는 수와 신청 날짜만 읽는다(테스트가 본다).
 import { api, GENERIC_ERROR } from "../shared/api.js";
 import { button, el } from "../shared/dom.js";
-import { alertBox, skeletonItems } from "./ui.js";
+import { alertBox, skeletonItems, skeletonLines } from "./ui.js";
 
 const KIND_NAMES = { curations: "큐레이션", purchases: "구매 요청서" };
 const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
@@ -125,7 +125,7 @@ export function createToday(ui) {
     const mine = view;
     ui.date.textContent = dayHead(new Date());
     ui.list.replaceChildren(...skeletonItems());
-    ui.hours.replaceChildren(el("span", { className: "skeleton-line" }), el("span", { className: "skeleton-line" }));
+    ui.hours.replaceChildren(...skeletonLines(2));
     const jobs = [approvalsRow(), requestsRow(), overdueRow()];
     const [results, guide] = await Promise.all([Promise.allSettled(jobs), Promise.allSettled([api.guide()])]);
     if (mine !== view) return;

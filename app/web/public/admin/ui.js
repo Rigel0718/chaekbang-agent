@@ -2,15 +2,31 @@
 import { el } from "../shared/dom.js";
 
 export const SKELETON_ROWS = 3;
+// 뼈대는 읽기가 이보다 오래 걸릴 때만 보인다. 빠른 응답에서 탭을 바꿀 때마다 한 프레임 깜박이지 않게(change polish-screens-feedback)
+export const SKELETON_DELAY_MS = 300;
 
 function lines(count) {
   return Array.from({ length: count }, () => el("span", { className: "skeleton-line" }));
 }
 
+// 자리는 처음부터 차지하고(화면이 뛰지 않음) SKELETON_DELAY_MS 뒤에 보인다. 그 전에 결과로 바뀌면 끝내 보이지 않는다
+function late(node) {
+  node.style.visibility = "hidden";
+  setTimeout(() => {
+    node.style.visibility = "";
+  }, SKELETON_DELAY_MS);
+  return node;
+}
+
+// 줄 자리의 뼈대 글줄(오늘 운영 시간 등)
+export function skeletonLines(count) {
+  return lines(count).map(late);
+}
+
 // 목록(ul) 자리의 뼈대 줄. 움직이지 않는다.
 export function skeletonItems() {
   return Array.from({ length: SKELETON_ROWS }, () =>
-    el("li", { className: "row skeleton-row", attrs: { "aria-hidden": "true" }, children: lines(2) }),
+    late(el("li", { className: "row skeleton-row", attrs: { "aria-hidden": "true" }, children: lines(2) })),
   );
 }
 
@@ -19,7 +35,9 @@ export function skeletonTable(columns) {
   const rows = Array.from({ length: SKELETON_ROWS }, () =>
     el("tr", { children: lines(columns).map((line) => el("td", { children: [line] })) }),
   );
-  return el("table", { className: "grid skeleton-table", attrs: { "aria-hidden": "true" }, children: [el("tbody", { children: rows })] });
+  return late(
+    el("table", { className: "grid skeleton-table", attrs: { "aria-hidden": "true" }, children: [el("tbody", { children: rows })] }),
+  );
 }
 
 // 알림 띠: 오류(기본)나 경고. 다음 행동이 있으면 버튼 하나를 붙인다. 목록 안이면 tag를 "li"로.

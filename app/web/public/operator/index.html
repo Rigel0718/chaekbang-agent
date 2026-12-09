@@ -8,8 +8,9 @@
   <link rel="stylesheet" href="../shared/base.css">
   <link rel="stylesheet" href="./operator.css">
 </head>
-<body class="admin operator">
-  <main id="login-card" class="login-card" hidden>
+<body class="operator">
+  <div id="login-view" class="login-view" hidden>
+  <main id="login-card" class="login-card">
     <div class="login-brand">
       <img class="mark" src="../shared/logo.svg" alt="">
       <span>AI 사서</span>
@@ -26,8 +27,9 @@
       <p id="login-error" class="login-error" role="alert" hidden></p>
     </form>
   </main>
+  </div>
 
-  <div id="board" hidden>
+  <div id="board" class="admin" hidden>
     <header class="admin-top">
       <div class="who"><img class="mark" src="../shared/logo.svg" alt=""> <strong>운영자 현황</strong> <span class="brand-sub">AI 사서</span></div>
       <div class="me">
@@ -52,7 +54,12 @@
         <div id="catalog"></div>
       </section>
       <section>
-        <h2>에이전트</h2>
+        <div class="section-head">
+          <h2>에이전트</h2>
+          <select id="agent-library" aria-label="기관">
+            <option value="">전체 기관</option>
+          </select>
+        </div>
         <div id="agents"></div>
       </section>
     </main>
