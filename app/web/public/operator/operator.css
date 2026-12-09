@@ -1,18 +1,13 @@
 /* 운영자 현황판: 읽기만 하는 표와 숫자 칸. 색은 공통 토큰만 쓴다 */
 .operator .muted { color: var(--muted); }
-.operator .login-card { margin: var(--s-7) auto 0; }
-.operator #login-form { display: flex; flex-direction: column; gap: var(--s-4); }
-.operator #login-form label { display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--t-sm); color: var(--muted); }
-.operator #login-form input, .operator select {
+/* 로그인 칸: 직원 로그인 페이지와 같은 카드(shared/base.css의 .login-card)를 화면 가운데에. 글자 크기도 로그인 화면과 같다 */
+.login-view { min-height: 100dvh; display: grid; place-items: center; padding: var(--s-4); }
+.operator select {
   font: inherit; padding: var(--s-2) var(--s-3); border: 1px solid var(--line); border-radius: var(--r-sm);
   background: var(--card); color: var(--ink); min-height: var(--h-btn);
 }
-.operator .send {
-  min-height: var(--h-btn); border: 0; border-radius: var(--r-btn); background: var(--accent); color: var(--on-accent);
-  padding: 0 var(--s-5); font-weight: 600;
-}
-.operator .login-error { margin: 0; color: var(--danger); }
-.operator .login-brand { display: flex; align-items: center; gap: var(--s-3); color: var(--accent); font-weight: 700; margin-bottom: var(--s-4); }
+/* 현황판만 관리자 글자 크기(.admin 토큰)를 쓴다 */
+#board { font-size: var(--t-body); }
 .admin-top { display: flex; justify-content: space-between; align-items: center; gap: var(--s-3); flex-wrap: wrap; padding: var(--s-3) var(--s-4); border-bottom: 1px solid var(--line); background: var(--card); }
 .who { display: flex; align-items: center; gap: var(--s-2); }
 .who .mark { width: 32px; height: 32px; }
@@ -23,6 +18,12 @@
 .table-wrap { overflow-x: auto; }
 table.grid { width: 100%; border-collapse: collapse; font-size: 0.9em; background: var(--card); margin-bottom: var(--s-3); }
 table.grid th, table.grid td { border-bottom: 1px solid var(--line); padding: var(--s-2); text-align: left; white-space: nowrap; }
-table.grid .num { text-align: right; }
+table.grid th.num, table.grid td.num { text-align: right; font-variant-numeric: tabular-nums; }
+/* 에이전트 표: 같은 머리를 쓰는 "전체" 표와 기관 표의 열 경계가 맞게 열 너비를 고정한다 */
+table.agent-grid { table-layout: fixed; min-width: 960px; }
+table.agent-grid th:first-child { width: 120px; }
+table.agent-grid th, table.agent-grid td { overflow: hidden; text-overflow: ellipsis; }
+.section-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); flex-wrap: wrap; margin: var(--s-5) 0 var(--s-2); }
+.section-head h2 { margin: 0; }
 .hint { background: var(--wait-bg); border-left: 6px solid var(--wait); padding: var(--s-2) var(--s-3); border-radius: var(--r-sm); margin: var(--s-2) 0; }
 .hint code { display: block; margin-top: var(--s-1); overflow-wrap: anywhere; }

@@ -234,6 +234,7 @@ export const api = {
     ),
   importApply: (id) => request(`/holding-imports/${id}/apply`, { method: "POST" }).then((r) => r.json()),
   // 장서: 사본 찾기·상태 바꾸기, 책 등록. 반납은 위 returnBook을 같이 쓴다.
+  // 사본 찾기(holdings)는 이용자 화면의 [대출·반납] 창도 등록번호로 부른다(서명·등록번호·상태만 쓴다).
   holdings: (q, offset, limit) => request(`/holdings?${listQuery({ q, offset, limit })}`).then((r) => r.json()),
   holdingGet: (id) => request(`/holdings/${id}`).then((r) => r.json()),
   updateHolding: (id, status) =>

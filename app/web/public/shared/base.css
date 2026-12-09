@@ -82,6 +82,15 @@
 /* hidden 속성은 화면 CSS의 display보다 앞선다(.btn은 inline-flex라서) */
 [hidden] { display: none !important; }
 
+/* 스크롤 막대: 막대 길은 투명(뒤 바탕이 보임), 막대는 흐린 색. 모든 스크롤 상자가 물려받는다(change polish-screens-feedback) */
+:root { scrollbar-color: color-mix(in srgb, var(--muted) 40%, transparent) transparent; }
+/* scrollbar-color를 모르는 브라우저(크롬·엣지 121 미만)는 막대 길이 흰색으로 그려지므로 같은 모양을 웹킷 규칙으로 준다 */
+@supports not (scrollbar-color: auto) {
+  ::-webkit-scrollbar { width: 10px; height: 10px; background: transparent; }
+  ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--muted) 40%, transparent); border-radius: 5px; border: 2px solid transparent; background-clip: padding-box; }
+}
+
 body {
   margin: 0;
   background: var(--bg);
@@ -226,6 +235,7 @@ button:disabled { cursor: default; opacity: 0.55; }
   max-width: none;
   max-height: calc(100dvh - 2 * var(--s-4));
   overflow-y: auto;
+  scrollbar-width: thin;
   margin: auto;
   padding: var(--s-5);
   border: 1px solid var(--line);
@@ -245,6 +255,30 @@ button:disabled { cursor: default; opacity: 0.55; }
   margin: 0 0 var(--s-4);
 }
 .dialog-head h2 { margin: 0; font-size: var(--t-lg); }
+
+/* 로그인 카드: 직원 로그인(/ui/login/)과 운영자 화면의 로그인 칸이 함께 쓴다(change polish-screens-feedback).
+   테두리로 나누고 그림자는 없다. 화면 가운데 놓기는 각 화면 CSS가 한다 */
+.login-card {
+  width: min(420px, 100%); padding: var(--s-6) var(--s-5);
+  background: var(--card); border: 1px solid var(--line); border-radius: var(--r-lg);
+}
+.login-brand { display: flex; align-items: center; gap: var(--s-3); margin-bottom: var(--s-5); color: var(--accent); font-weight: 700; font-size: var(--t-lg); }
+.login-card h1 { font-size: var(--t-lg); margin: 0 0 var(--s-5); }
+.login-card form { display: flex; flex-direction: column; gap: var(--s-4); }
+.login-card label { display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--t-sm); color: var(--muted); }
+.login-card input {
+  font: inherit; padding: var(--s-3) var(--s-4); border: 1px solid var(--line); border-radius: var(--r-sm);
+  background: var(--card); color: var(--ink); min-height: var(--h-btn);
+}
+.login-card input:focus { border-color: var(--accent); outline: none; }
+.login-card .send {
+  min-height: var(--h-btn); border: 0; border-radius: var(--r-btn); background: var(--accent); color: var(--on-accent);
+  padding: 0 var(--s-5); font-size: 1em; font-weight: 600;
+  transition: background-color var(--t-press), transform var(--t-press);
+}
+.login-card .send:active:not(:disabled) { transform: translateY(1px); }
+.login-error { margin: 0; color: var(--danger); }
+.login-note { margin-top: var(--s-5); color: var(--muted); font-size: var(--t-xs); }
 
 /* 움직임 줄이기: 이용자 기기 설정을 따라 전환과 움직임을 모두 끈다 */
 @media (prefers-reduced-motion: reduce) {

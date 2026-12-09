@@ -5,6 +5,7 @@
 // PATCH /library에 그 값 하나를 보낸다(이름은 읽지도 보내지도 않는다).
 import { api, GENERIC_ERROR } from "../shared/api.js";
 import { button, el } from "../shared/dom.js";
+import { skeletonLines } from "./ui.js";
 
 // 서버 스키마(GuideUpdate)의 상한과 같다(테스트가 비교한다). 연락처 30자는 HTML의 maxlength에 있다.
 const MAX_SPANS_PER_DAY = 4;
@@ -210,7 +211,7 @@ export function createGuide(ui) {
     entryRows = [];
     ui.loanDays.value = "";
     ui.entries.replaceChildren();
-    ui.hours.replaceChildren(el("span", { className: "skeleton-line" }), el("span", { className: "skeleton-line" }));
+    ui.hours.replaceChildren(...skeletonLines(2));
     try {
       const [guide, library] = await Promise.all([api.guide(), api.library()]);
       if (mine !== view) return;

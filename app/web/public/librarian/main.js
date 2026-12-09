@@ -106,10 +106,12 @@ const basket = createBasket({
   onError: basketError,
 });
 
-// 회원 로그인. 위 띠에는 이름·번호 없이 "로그인 중"만 보인다. 담은 책과 카드의 [담기]는 로그인한 동안에만 보인다.
+// 회원 로그인. 위 띠에는 이름 없이 입력한 번호의 뒤 4자리와 "로그인 중"만 보인다("5678님 로그인 중").
+// 담은 책과 카드의 [담기]는 로그인한 동안에만 보인다.
 function renderMember(loggedIn) {
   document.querySelector(".app").classList.toggle("logged-in", loggedIn);
   $("open-login").hidden = loggedIn;
+  $("member-status").textContent = loggedIn && member.tail ? `${member.tail}님 로그인 중` : "로그인 중";
   $("member-status").hidden = !loggedIn;
   $("member-logout").hidden = !loggedIn;
   $("basket-toggle").hidden = !loggedIn;
@@ -170,36 +172,36 @@ const idle = createIdleTimer({
 });
 
 const actions = createActions({
-  panel: $("desk"),
-  title: $("desk-title"),
   loanButton: $("open-loan"),
   requestButton: $("open-request"),
-  tabs: $("desk-tabs"),
-  tabButtons: document.querySelectorAll(".desk-tab"),
-  closeButton: $("desk-close"),
-  form: $("desk-form"),
-  inputs: {
-    phone: $("in-phone"),
-    accession: $("in-accession"),
-    title: $("in-title"),
-    author: $("in-author"),
-    isbn: $("in-isbn"),
-  },
-  labels: {
-    accession: $("label-accession"),
-    title: $("label-title"),
-    author: $("label-author"),
-    isbn: $("label-isbn"),
-  },
-  submit: $("desk-submit"),
-  result: $("desk-result"),
-  // 회원 로그인 창(번호 칸은 inputs.phone)
+  // 회원 로그인 창
   login: {
     dialog: $("login-dialog"),
     form: $("login-form"),
     closeButton: $("login-close"),
     submit: $("login-submit"),
     result: $("login-result"),
+    phone: $("in-phone"),
+  },
+  // [대출·반납] 창: 등록번호를 쌓아 한 번에 보낸다
+  loan: {
+    dialog: $("loan-dialog"),
+    closeButton: $("loan-close"),
+    tabButtons: document.querySelectorAll("#loan-dialog .desk-tab"),
+    form: $("loan-form"),
+    input: $("in-accession"),
+    list: $("loan-list"),
+    submit: $("loan-submit"),
+    result: $("loan-result"),
+  },
+  // [희망도서 신청] 창
+  request: {
+    dialog: $("request-dialog"),
+    closeButton: $("request-close"),
+    form: $("request-form"),
+    inputs: { title: $("in-title"), author: $("in-author"), isbn: $("in-isbn") },
+    submit: $("request-submit"),
+    result: $("request-result"),
   },
   member,
   setBusy(busy) {
@@ -208,6 +210,8 @@ const actions = createActions({
   },
   onUnauthorized,
   onMemberLost: memberLost,
+  // 대출·반납을 모두 처리하면 창을 닫고 화면 알림에 결과를 보인다
+  onNotice: showNotice,
 });
 
 const chat = createChat({

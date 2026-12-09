@@ -41,32 +41,6 @@
     <main class="layout">
       <section class="chat-col is-empty">
         <div id="notice" class="notice" role="status" hidden></div>
-        <section id="desk" class="desk-panel" aria-labelledby="desk-title" hidden>
-          <div class="desk-head">
-            <h2 id="desk-title" class="desk-title"></h2>
-            <button type="button" id="desk-close" class="btn btn-quiet desk-close">닫기</button>
-          </div>
-          <div id="desk-tabs" class="desk-tabs">
-            <button type="button" class="desk-tab" data-mode="borrow">빌리기</button>
-            <button type="button" class="desk-tab" data-mode="return">반납하기</button>
-          </div>
-          <form id="desk-form" class="desk-form" autocomplete="off">
-            <label id="label-accession">등록번호 <small>책 뒤 바코드 아래 번호</small>
-              <input id="in-accession" type="text" maxlength="50" autocomplete="off" autocapitalize="off" spellcheck="false">
-            </label>
-            <label id="label-title">도서명
-              <input id="in-title" type="text" maxlength="200" autocomplete="off" spellcheck="false">
-            </label>
-            <label id="label-author">저자 <small>모르면 비워 두세요</small>
-              <input id="in-author" type="text" maxlength="100" autocomplete="off" spellcheck="false">
-            </label>
-            <label id="label-isbn">ISBN <small>모르면 비워 두세요</small>
-              <input id="in-isbn" type="text" inputmode="numeric" maxlength="20" autocomplete="off" spellcheck="false">
-            </label>
-            <button type="submit" id="desk-submit" class="send"></button>
-          </form>
-          <p id="desk-result" class="desk-result" role="status"></p>
-        </section>
         <!-- 시작 거리: 대화가 없을 때만 보인다. 빈 대화에서는 CSS가 입력칸을 제목 바로 아래로 옮긴다 -->
         <div id="empty" class="empty">
           <h1 class="empty-title">찾는 책 제목이나 궁금한 것을 물어보세요</h1>
@@ -97,7 +71,48 @@
       </aside>
     </main>
   </div>
-  <!-- 회원 로그인: 화면 가운데 작은 창(change polish-ui-dialogs). 대출·반납·희망도서 칸과 따로다 -->
+  <!-- 대출·반납: 화면 가운데 작은 창(change polish-screens-feedback). 등록번호를 Enter로 쌓고 맨 아래 버튼 한 번으로 보낸다 -->
+  <dialog id="loan-dialog" class="dialog loan-dialog" aria-labelledby="loan-title">
+    <div class="dialog-head">
+      <h2 id="loan-title">대출·반납</h2>
+      <button type="button" id="loan-close" class="btn btn-quiet">닫기</button>
+    </div>
+    <div class="desk-tabs">
+      <button type="button" class="desk-tab active" data-mode="borrow">빌리기</button>
+      <button type="button" class="desk-tab" data-mode="return">반납하기</button>
+    </div>
+    <form id="loan-form" class="desk-form loan-form" autocomplete="off">
+      <label for="in-accession">등록번호 <small>책 뒤 바코드 아래 번호를 적고 Enter</small></label>
+      <div class="loan-add">
+        <input id="in-accession" type="text" maxlength="50" autocomplete="off" autocapitalize="off" spellcheck="false">
+        <button type="submit" id="loan-add" class="btn">추가</button>
+      </div>
+    </form>
+    <ul id="loan-list" class="loan-list" hidden></ul>
+    <p id="loan-result" class="desk-result" role="status"></p>
+    <button type="button" id="loan-submit" class="send loan-submit" disabled>0권 빌리기</button>
+  </dialog>
+  <!-- 희망도서 신청: 화면 가운데 작은 창(change polish-screens-feedback). 로그인한 회원만 연다 -->
+  <dialog id="request-dialog" class="dialog request-dialog" aria-labelledby="request-title">
+    <div class="dialog-head">
+      <h2 id="request-title">희망도서 신청</h2>
+      <button type="button" id="request-close" class="btn btn-quiet">닫기</button>
+    </div>
+    <form id="request-form" class="desk-form" autocomplete="off">
+      <label>도서명
+        <input id="in-title" type="text" maxlength="200" autocomplete="off" spellcheck="false">
+      </label>
+      <label>저자 <small>모르면 비워 두세요</small>
+        <input id="in-author" type="text" maxlength="100" autocomplete="off" spellcheck="false">
+      </label>
+      <label>ISBN <small>모르면 비워 두세요</small>
+        <input id="in-isbn" type="text" inputmode="numeric" maxlength="20" autocomplete="off" spellcheck="false">
+      </label>
+      <button type="submit" id="request-submit" class="send">신청하기</button>
+    </form>
+    <p id="request-result" class="desk-result" role="status"></p>
+  </dialog>
+  <!-- 회원 로그인: 화면 가운데 작은 창(change polish-ui-dialogs). 대출·반납·희망도서 창과 따로이고 그 위에도 뜬다 -->
   <dialog id="login-dialog" class="dialog login-dialog" aria-labelledby="login-title">
     <div class="dialog-head">
       <h2 id="login-title">회원 로그인</h2>
