@@ -64,6 +64,7 @@ MVP는 약 8주다. 이전 방향(무인 서점)의 1주차 결과는 저장소 
 | 40 | `add-deploy-workflow` | 버튼으로 시작하고 승인을 거치는 배포. `.github/workflows/deploy.yml`(`workflow_dispatch`만, Environment `demo`의 승인, main에서만, 한 번에 하나, 권한은 `contents: read`·`id-token: write`)이 GCP에 OIDC(Workload Identity)로 로그인해 IAP 터널로 VM에 들어가 `deploy/deploy.sh`를 돌린다: 저장소 상태 확인 → `pg_dump -Fc` 백업(600) → main으로 빨리 감기 → 다시 빌드해 띄우기 → 로그인 화면 200 확인. 실패하면 되돌리지 않고 이전 커밋과 백업 파일 이름만 알린다. 공개 실행 기록에 앱 로그와 `.env` 값을 내지 않는다. GitHub에 SSH 키·서비스 계정 키를 두지 않고, 22번 포트는 IAP 범위(35.235.240.0/20)만 남겼다. 스펙 `platform/deployment`에 요구사항 다섯 | 버튼 확인 W1~W8 됨(2026-12-09): main이 아니면 건너뜀, 거절하면 VM 그대로, 승인하면 배포(1분 44초, 새 커밋 없이 53초), 22번은 내 PC에서 닫힘·브라우저 SSH 됨. 첫 실행에서 고친 것: 공급자 조건을 `sub` 한 줄에서 `repository`·`environment` 두 값으로(옛 방식은 거절됨, GitHub의 새 `sub` 형식으로 추정), 프로젝트의 `roles/compute.viewer` 추가, 백업 파일 권한 600. VM 이름은 실행 기록에 보임(그대로 둠). pytest 2631 통과·7 건너뜀. 절차는 `deploy/README.md` 14 | 끝남(2026-12-09) |
 | 41 | `add-bench-vector-search` | 벤치 장서의 벡터와 검색 측정(측정만, 제품 코드·마이그레이션 없음, 벤치용 DB에만 씀). `evals/bench/`의 세 실행: `embed`(공식 서지의 글 내보내기 → 사용자가 Colab `colab_embed.ipynb`에서 onnxruntime-gpu로 인코딩 → 가져오기, 해시·모델·차원 확인, 로컬 서버로 표본 일치 확인), `search`(제품 `find_by_topic` 기본 설정과 키워드·벡터 단계별 시간, 저장한 질의 벡터만), `index`(HNSW 만들기·지우기, ef_search × 되풀이 훑기를 색인 없는 결과와 비교, 설정마다 계획을 새로). 스펙 `platform/bench-collection`에 요구사항 넷 | 벡터 260,666건(Colab T4 1,096초, 일치 코사인 최소 0.99999997, 테이블 1,449MB). 주제로 찾기 p50: 999권 100ms, 8,877권 584ms, 49,940권 2,064ms(약 60%가 키워드 순위, 그중 85%가 책마다 글 다듬기). HNSW 1,984MB·만들기 581초: 999·8,877권은 색인 없는 쪽이 빠르고 정확, 49,940권만 458→약 250ms(재현율 0.93). 권고: 색인은 제품에 넣지 않고 키워드 순위부터. pytest 2658 통과·7 스킵 | 끝남(2026-12-10) |
 | 42 | `add-compact-search-columns` | 키워드 순위 속도: 검색 칸의 비교용 값(`compact`)을 DB가 저장하는 생성 열로. SQL 함수 `ko_compact`(코드 규칙과 같음, `compact_sql`도 부름), `books` 5칸·`library_books` 3칸 `<칸>_compact`, `ranked_query`는 칸마다 `coalesce(공식 맞춘 값, 기관 맞춘 값)`(부제·시리즈는 공식만). 결과·순서는 그대로(지금 식과 비교하는 테스트). 스펙 `catalog/collection-search`·`platform/database-schema`에 요구사항 하나씩 | 벤치 키워드 순위 p50: 999권 64→9ms, 8,877권 446→44ms, 49,940권 1,493→174ms(전체 2,096→747ms). 계획에 맞추기 계산 없음. 벤치 마이그레이션 1분 29초, 두 테이블 각 +11%(소개 없는 장서). pytest 2673 통과·7 스킵. 개발 DB 적용 끝(사용자) | 끝남(2026-12-10) |
+| 43 | `lock-public-server` | 공개 서버 잠그기(2026-12-10 탐색): 직원·운영자 로그인 연속 실패 제한(같은 아이디 15분 안 5번이면 5번째 응답부터 15분 429 "로그인을 여러 번 실패해서 잠시 막았어요. 15분 뒤에 다시 해 주세요.", 막힌 동안 맞는 비밀번호도 거절, 없는 아이디도 똑같이 셈, 성공하면 지움, 아이디 기준만, 기록은 앱 메모리 `app/core/login_limit.py`·1만 칸 상한, 직원·운영자 따로, 로그인 아이디 100자), API 설명서 켜기 환경 필드 `api_docs_enabled`(처음 켬, 배포 compose가 `API_DOCS_ENABLED: "false"`로 `/docs`·`/redoc`·`/openapi.json` 404), 직원 로그인 화면이 429 문구를 보임. 마이그레이션 없음. 스펙 `library/staff-auth`·`platform/operator-auth`·`platform/app-settings`·`platform/deployment`·`platform/web-ui` 고침 | pytest 2712 통과·7 스킵, 내 PC 브라우저에서 없는 아이디 5번째에 막힘 문구·`/docs` 열림(사용자 확인). VM 배포는 배포 버튼으로(이때 `add-compact-search-columns` 마이그레이션도 처음 올라감) | 끝남(2026-12-10) |
 | – | `add-loan-signal-store` (가칭) | 함께 대출·정보나루 인기의 운영자 층 테이블과 갱신 실행, 제품의 대출 신호 공급, 미룬 일 D.1·D.2 | | 정보나루 약관 확인 뒤, 순서 미정 |
 
 **진행 순서(2026-11-24, 24c·24f 끝남 2026-11-25, 24b·24g 끝남 2026-11-26, 24h 끝남 2026-11-27, 25 끝남 2026-11-30, 26 끝남 2026-12-03, 27~33 끝남 2026-12-04, 34~36 끝남 2026-12-05)**: 24d → 24e → 24c → 24f → 24b → 24g → 24h(24c를 24b 앞으로 당겼다: 담은 책을 서가에서 쓰는 장면이 3분 상한과 맞지 않아서). 번호는 가칭을 먼저 쓴 순서라 24b·24c가 뒤에 온다(archive된 문서의 24b·24c는 옛 번호 그대로 분석 UI·담은 책 이어 보기다). 정비 전용 `polish-web-ui` change는 열지 않는다: README·소스 검사 테스트 정비는 걸린 점이 아니라서 24d·24e에서 그 파일을 다룰 때 함께 본다.
@@ -102,7 +103,8 @@ MVP는 약 8주다. 이전 방향(무인 서점)의 1주차 결과는 저장소 
 | 화면 문구 | 용어(도서명·책 목록·AI 도우미·연체 안내 양식·대출 가능, 제적 그대로)와 문장 규칙(해요체, 짧은 버튼, "~이 없어요." 빈 화면, 실패는 "잠시 뒤 다시 해 주세요." 하나, 질문 먼저인 확인창, 마침표). 화면에 나오는 서버 문구는 해요체이고 id·영어 값·겸용 조사가 없다. 스펙·코드의 도메인 용어는 그대로 | `app/web/README.md` "화면 문구", `app/library/README.md` 규칙, `docs/glossary.md` "화면에서 쓰는 말", `openspec/changes/archive/2026-11-27-polish-ui-copy/design.md` |
 | 접속 기록 | 서버 접속 기록(`uvicorn.access`)에는 경로만 남기고 질의 문자열(회원 이름, 검색어)은 앱이 불러올 때 붙이는 필터가 지운다 | `openspec/changes/archive/2026-11-26-add-admin-collection-ui/design.md` |
 | 공식 서지 출처 | 정보나루·카카오·YES24를 필드별 순서로 합친다(`app/central/sources.py`의 `merge`). YES24를 빼면 대체로 낮다(최근 기록 조정 -0.224). 순서는 `docs/data-sources.md` | `archive/…-add-bibliographic-sources` |
-| 배포 구성 | VM 한 대에 배포용 compose(`deploy/docker-compose.yml`, 개발 compose와 따로): 앱·DB·임베딩 서버(기본으로 켬)·Caddy. 바깥 포트는 Caddy의 80·443뿐, 앱은 시작 때 마이그레이션이 실패하면 뜨지 않음, Swagger(`/docs`)는 켜 둠(끄기는 미룸. 안내 고치기와 도서 분류는 `add-admin-guide-ui`에서 관리자 화면으로 옮김), 백업은 수동 `pg_dump -Fc`. 운영자 경로는 Caddy가 배포 `.env`의 허용 IP(`OPERATOR_ALLOWED_IPS`)에서만 열고 나머지는 404, 목록이 비면 모두 404(`remote_ip`, VM에서 실제 주소를 봄). `DOMAIN`은 이름이어야 한다(IP를 그대로 넣으면 열리지 않음). 배포는 GitHub의 버튼(`Deploy`)과 Environment `demo`의 승인으로 한다: 러너는 키 없이 OIDC로 GCP에 로그인해 IAP 터널로 들어가고(공급자 조건은 토큰의 `repository`와 `environment`), VM에서 `deploy/deploy.sh`가 백업 → main 맞추기 → 띄우기 → 로그인 화면 확인을 한다. 실패해도 자동으로 되돌리지 않는다. 22번은 IAP 범위만 연다. 손 배포(`deploy/README.md` 8)는 그대로 된다 | `add-deploy`, `archive/2026-12-08-deploy-demo-vm/design.md`, `archive/2026-12-09-add-deploy-workflow/design.md` |
+| 배포 구성 | VM 한 대에 배포용 compose(`deploy/docker-compose.yml`, 개발 compose와 따로): 앱·DB·임베딩 서버(기본으로 켬)·Caddy. 바깥 포트는 Caddy의 80·443뿐, 앱은 시작 때 마이그레이션이 실패하면 뜨지 않음, Swagger(`/docs`)는 배포에서 닫음(`lock-public-server`, 개발 PC에서만 열림. 안내 고치기와 도서 분류는 `add-admin-guide-ui`에서 관리자 화면으로 옮김), 백업은 수동 `pg_dump -Fc`. 운영자 경로는 Caddy가 배포 `.env`의 허용 IP(`OPERATOR_ALLOWED_IPS`)에서만 열고 나머지는 404, 목록이 비면 모두 404(`remote_ip`, VM에서 실제 주소를 봄). `DOMAIN`은 이름이어야 한다(IP를 그대로 넣으면 열리지 않음). 배포는 GitHub의 버튼(`Deploy`)과 Environment `demo`의 승인으로 한다: 러너는 키 없이 OIDC로 GCP에 로그인해 IAP 터널로 들어가고(공급자 조건은 토큰의 `repository`와 `environment`), VM에서 `deploy/deploy.sh`가 백업 → main 맞추기 → 띄우기 → 로그인 화면 확인을 한다. 실패해도 자동으로 되돌리지 않는다. 22번은 IAP 범위만 연다. 손 배포(`deploy/README.md` 8)는 그대로 된다 | `add-deploy`, `archive/2026-12-08-deploy-demo-vm/design.md`, `archive/2026-12-09-add-deploy-workflow/design.md` |
+| 공개 서버 잠그기 | 직원·운영자 로그인은 같은 아이디로 15분 안에 5번 실패하면 5번째 응답부터 15분 동안 429(막힌 동안 맞는 비밀번호도 거절, 이미 받은 토큰은 그대로). 없는 아이디도 똑같이 세고, 시도는 계정을 읽기 전에 세며 성공하면 지운다. IP는 세지 않는다. 기록은 앱 프로세스 메모리(워커 1개, 재시작하면 비워짐, 1만 칸 상한), 직원·운영자 따로. 횟수·시간은 코드값. API 설명서는 환경 필드 `api_docs_enabled`(처음 켬)이고 배포 compose가 끈다(앞단 Caddy에는 막는 설정 없음) | `archive/2026-12-10-lock-public-server/design.md` |
 | 벤치 장서 | 벤치용 DB 이름은 코드값 `chaekbang_bench`, 주소는 `DATABASE_URL`의 데이터베이스 이름만 바꿔 만든다(새 `.env` 값 없음). 싣기·요약은 `current_database()`로 이름을 확인한다. 장서 조회 쪽 크기 500(1,000은 늘 빈 응답), 호출 간격 0.5초, 장서 조회 시간 제한 30초. 단계 `s`는 1,000~5,000권 6곳·5,000~15,000권 3곳·15,000~30,000권 1곳, 단계 `m`은 여기에 10곳·10곳과 30,000~60,000권 5곳을 더한 35곳(씨앗 값 20261208, 묶음 이름이 같으면 섞은 순서가 같아 `s`가 `m` 안에 든다). 기관 이름은 `<도서관 이름> [벤치 <코드>]`, 등록번호는 `B<코드>-<일련번호>`, 입수 구분 `unknown`·출처 `imported`·채움 상태 `enriched`. 정보나루 하루 한도는 등록하지 않은 IP면 500건(등록한 IP로는 1,258회까지 막히지 않음, 값은 모름) | `evals/bench/README.md`, `archive/2026-12-08-add-bench-collection/design.md` |
 | 벤치 벡터와 검색 측정 | 벡터는 제품 텍스트 규칙(버전 2, `full`) 그대로, 벤치 장서는 소개가 없어 서명과 분류뿐. 밖(Colab GPU)에서 만들어 가져오고 표본 100건을 로컬 서버와 비교(기준 코사인 0.999). 검색 측정 질의는 `topic.json` 30개·저장한 질의 벡터, 기관은 추천 가능 수로 가장 작은 곳·가운데·가장 큰 곳, 준비 1번·되풀이 5번. 색인 비교는 k=30, ef_search 40·100·200 × 되풀이 훑기 off·`relaxed_order`, `plan_cache_mode=force_custom_plan`, 병렬 없이 만들기(Docker `/dev/shm` 64MB). **HNSW는 제품에 넣지 않는다**(기관당 수천~수만 권은 정확 검색이 낫다) | `evals/bench/README.md`, `archive/2026-12-10-add-bench-vector-search/design.md` |
 | 화면 시각 체계 | 숲(`pine`): 색 토큰 14개, 키오스크 본문 20px·관리자 16px, 간격 8단계, 모서리 8·12·20px과 알약 버튼, 그림자 없음. 글꼴은 Pretendard 가변 woff2 하나를 서버가 내주고(외부 주소 없음) 표시는 `shared/logo.svg` 한 장(탭 아이콘 겸용). 버튼은 주(채움)·보조(테두리)·조용한(글자만) 셋, 높이는 키오스크 56px(카드 안 48px, 입력칸 옆 72px)·관리자 40px. 색 직접 값은 `base.css`에만, 움직임은 누름 100ms·칸 200ms만이고 `prefers-reduced-motion`이면 끈다(테스트가 검사) | `docs/ui-ux.md` 8절, `app/web/README.md` 규칙, `openspec/changes/archive/2026-12-03-polish-ui-look/design.md` |
@@ -255,7 +257,7 @@ MVP는 약 8주다. 이전 방향(무인 서점)의 1주차 결과는 저장소 
 - **`add-deploy`에서 미룸**(2026-11-27 탐색, 2026-11-30 사용자 결정, MVP 우선이라 개선 사항으로 둠)
   - ~~**VM 배포 실행**~~ → `deploy-demo-vm`에서 끝남(2026-12-08, 도메인 제외). VM·도메인·DNS 준비와 VM 확인(띄우기, 데모 장서 채움, 데모 흐름, 백업 복원). 절차는 `deploy/README.md`와 `docs/demo.md`에 있고, 내 PC 확인은 끝났다
   - CI 첫 실행 결과 보기(push 뒤). 느린 러너에서 시간·찾기 속도 테스트가 흔들리면 그때 기준을 따로 묻는다
-  - Swagger 끄기(`deploy-demo-vm`에서도 하지 않음, 아래 그 change의 미룬 일)
+  - ~~Swagger 끄기~~ → `lock-public-server`에서 끝남(2026-12-10)
   - ~~도서관 안내·어린이 구분 갱신 관리자 화면(지금은 Swagger로만)~~ → `add-admin-guide-ui`에서 [도서관 안내] 탭과 [도서 분류]
   - 자동 백업, ~~자동 배포(CD)~~(→ `add-deploy-workflow`에서 버튼과 승인으로 끝남, 2026-12-09), 이미지 레지스트리, Langfuse(또는 자체 호스팅 트레이싱), Playwright 연기 테스트
 - **`polish-ui-look`에서 미룸**(2026-12-03)
@@ -300,7 +302,7 @@ MVP는 약 8주다. 이전 방향(무인 서점)의 1주차 결과는 저장소 
   - AI 사서 평가(`evals.librarian`)의 `not-held`, `not-held-near`, `book-request-how`를 v9로 돌려 희망도서 안내가 답에서 빠졌는지 확인(이번에는 대화·운영 평가만 돌림)
   - 운영 에이전트의 큐레이션 같은 시리즈 2권 상한은 프롬프트뿐이고 평가로 재지 않는다(평가 장서에 시리즈가 거의 없음)
 - **`add-admin-guide-ui`에서 미룸**(2026-12-04)
-  - Swagger 끄기(`deploy-demo-vm`에서도 하지 않음)
+  - ~~Swagger 끄기~~ → `lock-public-server`에서 끝남(2026-12-10)
   - ~~대출 기간 고치기(`PATCH /library`)~~ → `polish-admin-members`에서 [도서관 안내] 칸으로. 책 하나의 어린이 구분 손으로 고치기(`PUT /children/books/{id}`)
   - 분류 기능 여러 개를 한 버튼으로 모으는 구조(다른 분류가 생길 때 정한다)
   - 저장하지 않은 안내 양식 경고, 두 관리자의 동시 수정 감지
@@ -339,7 +341,7 @@ MVP는 약 8주다. 이전 방향(무인 서점)의 1주차 결과는 저장소 
   - ~~VM 배포 change에서 Caddy로 `/operator/*`·`/ui/operator/`를 운영자 IP로만 열기~~ → `deploy-demo-vm`에서 끝남
 - **`deploy-demo-vm`에서 미룸**(2026-12-08, 자세한 것은 `openspec/changes/archive/2026-12-08-deploy-demo-vm/design.md`)
   - 진짜 도메인 연결(사용자 결정으로 뺌). 지금 주소는 임시 이름(`sslip.io`)이고 남이 운영하는 공개 DNS다. 실제 기관을 받기 전에 도메인으로 바꾼다(`DOMAIN`만 고치고 Caddy를 다시 만듦)
-  - 공개 서버 잠그기: Swagger(`/docs`, `/openapi.json`) 끄기, 직원·운영자 로그인 시도 횟수 제한. 인증서를 받은 날 모르는 방문자가 로그인 화면을 열어 봤다
+  - ~~공개 서버 잠그기: Swagger 끄기, 직원·운영자 로그인 시도 횟수 제한~~ → `lock-public-server`에서 끝남(2026-12-10)
   - 자동 백업, ~~자동 배포(CD)~~(→ `add-deploy-workflow`에서 끝남), Langfuse. 바뀌는 집 IP 대신 쓸 방법, 허용 IP를 바꿀 때 앱까지 다시 만들어지는 것
   - 파일 등록 요약 "N권을 등록해요."와 등록 뒤 "N권을 등록했어요."가 한 글자 차이라 헷갈림
   - GCP 무료 체험이 2027-03-07쯤 끝난다. 그 전에 백업을 한 번 더 내 PC로 받고, 안 쓰면 VM을 지우고 고정 IP를 해제한다(`deploy/README.md` 13)
@@ -372,3 +374,9 @@ MVP는 약 8주다. 이전 방향(무인 서점)의 1주차 결과는 저장소 
   - 소개가 있는 장서로 다시 재기(벤치 장서는 소개가 비어 있어 저장 크기 증가와 줄어든 몫이 실제보다 작게 보인다)
   - 서명·저자 찾기(`lookup.py`)와 사본 찾기(`GET /holdings?q=`)의 비교도 생성 열로 바꾸기
   - 큰 기관에서는 이제 벡터 순위(49,940권 p50 572ms)가 가장 느린 단계다(색인은 위 `add-bench-vector-search`의 미룬 일)
+- **`lock-public-server`에서 미룸**(2026-12-10, 자세한 것은 `openspec/changes/archive/2026-12-10-lock-public-server/design.md`)
+  - 로그인 실패 기록을 DB로 옮기기: 앱 워커를 늘리거나 재시작에도 기록을 남겨야 할 때(`docker/app/start.sh`에 적음)
+  - IP 기준 상한, (아이디, IP) 짝 기준: 남이 일부러 틀려 진짜 관리자를 15분 막는 일을 줄인다. 실제 IP는 지금 설정(`--proxy-headers`)으로 읽을 수 있다
+  - 회원 휴대폰 번호 로그인의 실패 제한(문자 인증과 함께, 위 `add-member-login` 쪽 개선 사항 그대로)
+  - 진짜 도메인(위 `deploy-demo-vm`의 미룬 일), 비밀번호 규칙 강화, 2단계 인증, 막힘 알림(관리자에게 알리기)
+  - 허용 IP에서만 API 설명서 열기(운영자 경로처럼 Caddy로). 필요해지면 한다
