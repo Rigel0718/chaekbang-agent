@@ -23,6 +23,7 @@ from sqlalchemy.pool import NullPool
 
 from app.core.config import get_settings
 from app.core.db import get_session
+from app.core.login_limit import OPERATOR_LOGIN_LIMITER, STAFF_LOGIN_LIMITER
 from app.core.migrations import alembic_config
 from app.main import app
 from tests.helpers import add_library, add_staff, add_staff_session
@@ -89,6 +90,13 @@ async def session(engine: AsyncEngine) -> AsyncIterator[AsyncSession]:
         finally:
             await session.close()
             await trans.rollback()
+
+
+@pytest.fixture(autouse=True)
+def _reset_login_limits() -> None:
+    """로그인 실패 기록은 프로세스 메모리라 테스트마다 비운다."""
+    STAFF_LOGIN_LIMITER.reset()
+    OPERATOR_LOGIN_LIMITER.reset()
 
 
 @pytest.fixture

@@ -16,7 +16,7 @@ MVP 대상은 작은도서관이다. 독립서점은 2단계 '모드'(대출 대
 ## 현재 단계
 
 <!-- 이 절은 세 줄까지만. 결정·수치·미룬 일은 docs/roadmap.md에 쓴다. -->
-진행 중: 없음 · 끝난 최근 change: `add-compact-search-columns`(키워드 검색 칸의 비교용 값을 DB 생성 열로, 결과는 `evals/bench/README.md`) · 다음 change: 미정
+진행 중: 없음 · 끝난 최근 change: `lock-public-server`(로그인 연속 실패 제한과 배포의 API 설명서 닫기) · 다음 change: 미정
 change 순서와 상태, 확정된 기본값(임베딩 텍스트, 주제로 찾기, 비슷한 책, 최근 기록), 미룬 일은 `docs/roadmap.md`에 있다.
 
 ## OpenSpec 작업 규칙
@@ -125,7 +125,7 @@ uv run python -m evals.bench.report           # 벤치 장서 요약: 벤치용 
 - ISBN은 하이픈 없는 13자리 문자열로 저장한다.
 - 상태 값은 `StrEnum`으로 정의한다.
 - 서명으로 줄 세우는 코드는 `app/core/text.py`의 `korean_order`(ICU `ko-x-icu`)를 쓴다. DB 기본 collation은 바꾸지 않는다.
-- 설정은 `app/core/config.py`의 `Settings` 하나다. `.env`에서 읽는 값은 비밀과 설치마다 다른 값(DB 접속, 외부 API 키, 시드 비밀번호, 임베딩 서버 주소·켜기)뿐이고 `ENV_FIELDS`에 적는다. 나머지(토큰 수명, 세션·실행 상한, LLM 모델, 시간 제한)는 코드값이며 환경변수와 `.env`로 덮이지 않는다. 새 설정은 코드값이 기본이다. 외부 API 키와 DB URL은 코드에 하드코딩하지 않고, `.env.example`을 함께 관리한다.
+- 설정은 `app/core/config.py`의 `Settings` 하나다. `.env`에서 읽는 값은 비밀과 설치마다 다른 값(DB 접속, 외부 API 키, 시드 비밀번호, 임베딩 서버 주소·켜기, API 설명서 켜기)뿐이고 `ENV_FIELDS`에 적는다. 나머지(토큰 수명, 세션·실행 상한, LLM 모델, 시간 제한)는 코드값이며 환경변수와 `.env`로 덮이지 않는다. 새 설정은 코드값이 기본이다. 외부 API 키와 DB URL은 코드에 하드코딩하지 않고, `.env.example`을 함께 관리한다.
 - 임베딩 모델 이름과 입력 한도는 `config.py`와 `docker-compose.yml`에 같은 값으로 둔다(테스트가 비교한다).
 - 외부 도서 API의 표지 이미지는 저장하지 않고 원본 URL로만 표시하며, 출처를 함께 보여준다.
 - 공식 서지는 소장 도서의 ISBN만 채운다. YES24 이용 조건이 전체 도서 정보의 축적과 재배포를 금지하므로 미리 대량으로 받아 두지 않는다. 받은 원본은 저장소에 넣지 않는다. 예외(평가 표본, 실험 장서, 출처 값, 대출 신호 파일, 벤치 장서)와 저장하지 않는 값(카카오 판매가·판매 상태, 정보나루 표지)은 `docs/data-sources.md`에 있다.

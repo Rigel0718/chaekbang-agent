@@ -1,7 +1,8 @@
 """[platform/operator-auth] 운영자 계정, 로그인과 토큰, 토큰 검증과 로그아웃."""
 
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
+import pytest
 from httpx import AsyncClient
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -155,3 +156,78 @@ def test_no_operator_account_management_api() -> None:
     writes = {pair for pair in methods if pair[0] != "get"}
     assert writes == {("post", "/operator/auth/login"), ("post", "/operator/auth/logout")}
     assert not any("account" in path or "user" in path for _, path in methods)
+
+
+# ---- 운영자 로그인 연속 실패 제한 ----
+
+LOCKED = "로그인을 여러 번 실패해서 잠시 막았어요. 15분 뒤에 다시 해 주세요."
+START = datetime(2026, 12, 10, 9, 0, tzinfo=UTC)
+
+
+class _Clock:
+    def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        self.at = START
+        monkeypatch.setattr(clock, "now", lambda: self.at)
+
+    def forward(self, **kwargs: float) -> None:
+        self.at += timedelta(**kwargs)
+
+
+@pytest.fixture
+def now(monkeypatch: pytest.MonkeyPatch) -> _Clock:
+    return _Clock(monkeypatch)
+
+
+async def _wrong(client: AsyncClient, times: int, login_id: str = "ops") -> list[int]:
+    return [(await _login(client, login_id, "wrong-pass-1")).status_code for _ in range(times)]
+
+
+async def test_operator_login_locks_at_fifth_failure(
+    client: AsyncClient, session: AsyncSession, now: _Clock
+) -> None:
+    """[platform/operator-auth] 운영자 로그인 연속 실패 제한 / 다섯 번째 실패에서 막힘"""
+    await add_operator(session, "ops")
+    assert await _wrong(client, 4) == [401] * 4
+    res = await _login(client, "ops", "wrong-pass-1")
+    assert res.status_code == 429
+    assert res.json()["detail"] == LOCKED
+
+
+async def test_operator_locked_rejects_right_password(
+    client: AsyncClient, session: AsyncSession, now: _Clock
+) -> None:
+    """[platform/operator-auth] 운영자 로그인 연속 실패 제한 / 막힌 동안 맞는 비밀번호"""
+    await add_operator(session, "ops")
+    await _wrong(client, 5)
+    count = text("SELECT count(*) FROM operator_sessions")
+    before = await session.scalar(count)
+    assert (await _login(client)).status_code == 429
+    assert await session.scalar(count) == before
+
+
+async def test_operator_login_after_lock_ends(
+    client: AsyncClient, session: AsyncSession, now: _Clock
+) -> None:
+    """[platform/operator-auth] 운영자 로그인 연속 실패 제한 / 막힘이 끝난 뒤"""
+    await add_operator(session, "ops")
+    await _wrong(client, 5)
+    now.forward(minutes=15)
+    assert (await _login(client)).status_code == 200
+
+
+async def test_operator_and_staff_count_apart(
+    client: AsyncClient, session: AsyncSession, now: _Clock
+) -> None:
+    """[platform/operator-auth] 운영자 로그인 연속 실패 제한 / 직원 로그인과 따로 셈"""
+    await add_operator(session, "ops")
+    staff = [
+        (await client.post("/auth/login", json={"login_id": "ops", "password": "x"})).status_code
+        for _ in range(5)
+    ]
+    assert staff == [401] * 4 + [429]
+    assert (await _login(client)).status_code == 200
+
+
+async def test_operator_login_id_too_long(client: AsyncClient) -> None:
+    """[platform/operator-auth] 운영자 로그인과 토큰 / 너무 긴 로그인 아이디"""
+    assert (await _login(client, "a" * 101)).status_code == 422

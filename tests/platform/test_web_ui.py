@@ -572,6 +572,18 @@ def test_login_inputs_disable_autocomplete_and_note_exists():
     assert "비밀번호를 저장하지 마세요" in html
 
 
+def test_login_shows_server_message_for_401_and_429():
+    """[web-ui] 로그인과 역할별 행선지 / 막힘 문구를 보이는 갈래.
+
+    401(unauthorized)과 429(limit)는 서버 문구, 그 밖의 실패는 공통 실패 문구다.
+    """
+    code = _code(LOGIN_JS)
+    handler = code.split("catch (error)")[1].split("finally")[0]
+    assert 'const shown = error.kind === "unauthorized" || error.kind === "limit";' in handler
+    assert "showError(shown && error.detail ? error.detail : GENERIC_ERROR);" in handler
+    assert "setToken" not in handler
+
+
 def test_kiosk_screen_requires_kiosk_role_and_has_no_logout():
     """[web-ui] 받는 역할(이용자 쪽)과 로그아웃: kiosk만 받고 이용자 화면에 로그아웃이 없다."""
     code = _code(LIBRARIAN_MAIN)
@@ -3075,6 +3087,17 @@ def test_operator_unauthorized_clears_token_and_shows_login():
     assert "api.operatorMe()" in code
     handler = code.split('error.kind === "unauthorized"')[1].split("}")[0]
     assert "clearToken()" in handler and "showLogin" in handler
+
+
+def test_operator_login_shows_server_message():
+    """[web-ui] 운영자 화면 내주기와 로그인 / 운영자 로그인의 막힘 문구.
+
+    로그인 실패는 서버 문구가 있으면 그것을, 없을 때만 공통 실패 문구를 보인다.
+    """
+    code = _operator_code()
+    after_login = code.split("api.operatorLogin(")[1]
+    handler = after_login.split("catch (error)")[1].split("finally")[0]
+    assert "loginError.textContent = error.detail || GENERIC_ERROR;" in handler
 
 
 def test_operator_login_inputs_disable_autocomplete():

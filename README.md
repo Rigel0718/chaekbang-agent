@@ -47,7 +47,7 @@ uv run python scripts/seed.py
 uv run uvicorn app.main:app --reload
 ```
 
-서버가 뜨면 Swagger 문서는 http://localhost:8000/docs 에 있다.
+서버가 뜨면 Swagger 문서는 http://localhost:8000/docs 에 있다. 개발 PC에서만 열린다(`.env`의 `API_DOCS_ENABLED`, 처음 값 `true`). 배포 서버는 배포 compose가 꺼서 `/docs`, `/redoc`, `/openapi.json`이 404다.
 
 - 접속 기록에는 요청 주소의 경로만 남는다. `?` 뒤(회원 찾기의 이름, 이용자 검색어)는 앱이 불러올 때 붙이는 필터(`app/core/access_log.py`)가 지운다. 실행 명령에 따로 설정을 주지 않아도 된다.
 

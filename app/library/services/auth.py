@@ -1,13 +1,15 @@
 """로그인·로그아웃과 내 정보."""
 
 from datetime import datetime, timedelta
+from typing import NoReturn
 
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import clock
 from app.core.config import get_settings
-from app.core.errors import AuthenticationError
+from app.core.errors import AuthenticationError, LimitExceededError
+from app.core.login_limit import LOCKED_MESSAGE, STAFF_LOGIN_LIMITER
 from app.core.security import hash_token, new_token, verify_dummy, verify_password
 from app.library.models.library import Library, StaffRole, StaffSession, StaffUser
 
@@ -23,13 +25,20 @@ def token_lifetime(role: StaffRole) -> timedelta:
 async def login(
     session: AsyncSession, login_id: str, password: str
 ) -> tuple[str, StaffUser, datetime]:
-    """(토큰 원문, 계정, 만료 시각). 실패 사유와 상관없이 같은 메시지의 AuthenticationError."""
+    """(토큰 원문, 계정, 만료 시각). 실패 사유와 상관없이 같은 메시지의 AuthenticationError.
+
+    같은 아이디의 연속 실패가 상한에 닿으면 LimitExceededError(막힌 동안은 비밀번호를 보지 않는다).
+    시도는 계정을 읽기 전에 세고 성공하면 지운다(`app/core/login_limit.py`).
+    """
+    STAFF_LOGIN_LIMITER.check(login_id)
+    STAFF_LOGIN_LIMITER.record_attempt(login_id)
     user = await session.scalar(select(StaffUser).where(StaffUser.login_id == login_id))
     if user is None:
         verify_dummy(password)
-        raise AuthenticationError(INVALID_LOGIN)
+        _fail(login_id)
     if not verify_password(password, user.password_hash) or not user.is_active:
-        raise AuthenticationError(INVALID_LOGIN)
+        _fail(login_id)
+    STAFF_LOGIN_LIMITER.clear(login_id)
 
     token = new_token()
     expires_at = clock.now() + token_lifetime(user.role)
@@ -43,6 +52,12 @@ async def login(
     )
     await session.commit()
     return token, user, expires_at
+
+
+def _fail(login_id: str) -> NoReturn:
+    if STAFF_LOGIN_LIMITER.is_locked(login_id):
+        raise LimitExceededError(LOCKED_MESSAGE)
+    raise AuthenticationError(INVALID_LOGIN)
 
 
 async def logout(session: AsyncSession, session_id: int) -> None:

@@ -64,6 +64,7 @@ ENV_FIELDS = frozenset(
         "seed_kiosk_password",
         "embedding_base_url",
         "embedding_query_enabled",
+        "api_docs_enabled",
     }
 )
 
@@ -123,6 +124,10 @@ class Settings(BaseSettings):
     embedding_base_url: str = "http://localhost:8090"
     # 서비스 중 질의 인코딩(AI 사서 주제로 찾기). 서버를 안 띄우는 환경에서는 끈다.
     embedding_query_enabled: bool = True
+
+    # API 설명서(`/docs`, `/redoc`, `/openapi.json`). 개발 PC는 켜 두고, 공개 서버는 배포
+    # compose가 끈다(꺼지면 세 경로가 404).
+    api_docs_enabled: bool = True
 
     # ---- 코드값: 환경변수와 `.env`를 읽지 않는다 ----
 

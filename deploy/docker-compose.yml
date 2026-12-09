@@ -19,6 +19,8 @@ services:
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:?}:${POSTGRES_PASSWORD:?}@db:5432/${POSTGRES_DB:?}
       EMBEDDING_BASE_URL: http://embedder:80
       EMBEDDING_QUERY_ENABLED: "true"
+      # 공개 서버에서는 API 설명서(/docs, /redoc, /openapi.json)를 닫는다(404). 배포 .env에 적지 않는다
+      API_DOCS_ENABLED: "false"
     depends_on:
       db:
         condition: service_healthy

@@ -32,8 +32,10 @@ form.addEventListener("submit", async (event) => {
     password.value = "";
     location.assign(destination);
   } catch (error) {
-    // 401은 아이디·비밀번호 어느 쪽이 틀렸는지 알리지 않는 서버 문구를 그대로 보인다
-    showError(error.kind === "unauthorized" && error.detail ? error.detail : GENERIC_ERROR);
+    // 401은 아이디·비밀번호 어느 쪽이 틀렸는지 알리지 않는 서버 문구를,
+    // 429는 연속 실패로 잠시 막혔다는 서버 문구를 그대로 보인다
+    const shown = error.kind === "unauthorized" || error.kind === "limit";
+    showError(shown && error.detail ? error.detail : GENERIC_ERROR);
   } finally {
     submit.disabled = false;
   }

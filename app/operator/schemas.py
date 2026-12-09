@@ -3,14 +3,15 @@
 from datetime import date, datetime
 from enum import StrEnum
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.agent.models import RunStatus
 from app.library.models.catalog import EnrichmentStatus
 
 
 class OperatorLoginRequest(BaseModel):
-    login_id: str
+    # 계정 열의 길이와 같다. 로그인 실패 기록(메모리)에 쌓이는 값의 크기도 묶는다.
+    login_id: str = Field(max_length=100)
     password: str
 
 

@@ -26,6 +26,7 @@
 | `schemas/` | Pydantic 스키마 |
 | `importing/` | 파일 읽기, 머리글 인식, 정규화. DB와 HTTP를 모른다 |
 | `deps.py` | 현재 직원·기관, 역할, 현재 회원(`current_member`, 회원 세션) |
+| `services/auth.py`, `api/auth.py` | 직원 로그인·로그아웃·내 정보. 연속 실패 제한(같은 아이디 15분 안 5번이면 15분 429)은 `app/core/login_limit.py`의 직원 기록을 쓴다 |
 | `services/member_auth.py`, `api/auth.py` | 회원 로그인(휴대폰 번호)·로그아웃 `POST /auth/member-login`·`/auth/member-logout`(키오스크·관리자), 회원 세션(`member_sessions`) |
 | `hooks.py` | 기관 개별 기능의 접점(사건, 관련 책 범위 제공자) |
 | `enrichment_targets.py` | 운영자 층 접점 구현, 처리 현황 |

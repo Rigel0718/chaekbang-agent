@@ -8,6 +8,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.core.access_log import install_access_log_filter
+from app.core.config import Settings, get_settings
 from app.core.db import get_engine, get_sessionmaker
 from app.core.errors import (
     AuthenticationError,
@@ -74,7 +75,14 @@ async def lifespan(app: FastAPI):
     await get_engine().dispose()
 
 
-app = FastAPI(title="chaekbang-agent", lifespan=lifespan)
+def api_docs_paths(settings: Settings) -> dict[str, str | None]:
+    """API 설명서 경로. 끄면 셋 다 None이라 FastAPI가 경로를 만들지 않는다(404)."""
+    if settings.api_docs_enabled:
+        return {"docs_url": "/docs", "redoc_url": "/redoc", "openapi_url": "/openapi.json"}
+    return {"docs_url": None, "redoc_url": None, "openapi_url": None}
+
+
+app = FastAPI(title="chaekbang-agent", lifespan=lifespan, **api_docs_paths(get_settings()))
 # AI 사서와 운영 에이전트는 프로필이 하나씩이다(기관 개별 기능을 끼워 조립한다).
 app.state.librarian_profile = build_librarian_profile(LIBRARIAN_EXTENSIONS)
 app.state.admin_profile = build_admin_profile(ADMIN_EXTENSIONS)
