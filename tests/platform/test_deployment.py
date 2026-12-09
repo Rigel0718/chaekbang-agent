@@ -136,6 +136,20 @@ def test_app_addresses_are_inside_compose() -> None:
     assert app["env_file"] == ".env"
 
 
+def test_deploy_compose_closes_api_docs() -> None:
+    """[platform/deployment] 배포의 API 설명서 닫기 / compose의 설명서 끄기"""
+    env = _yaml(DEPLOY_COMPOSE)["services"]["app"]["environment"]
+    assert env["API_DOCS_ENABLED"] == "false"
+    text = DEPLOY_COMPOSE.read_text(encoding="utf-8")
+    assert re.search(r'^      API_DOCS_ENABLED: "false"$', text, flags=re.MULTILINE)
+
+
+def test_deploy_env_example_has_no_api_docs_key() -> None:
+    """[platform/deployment] 배포의 API 설명서 닫기 / 견본에 없음"""
+    text = (DEPLOY / ".env.example").read_text(encoding="utf-8")
+    assert "API_DOCS_ENABLED" not in text
+
+
 # --- HTTPS 앞단 ---
 
 

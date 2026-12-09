@@ -96,6 +96,18 @@ def test_env_fields_read_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     assert settings.embedding_query_enabled is False
 
 
+def test_api_docs_enabled_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
+    """[platform/app-settings] API 설명서 켜기 / 처음 값"""
+    monkeypatch.delenv("API_DOCS_ENABLED", raising=False)
+    assert Settings(_env_file=None, database_url=DATABASE_URL).api_docs_enabled is True
+
+
+def test_api_docs_enabled_reads_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    """[platform/app-settings] 환경 값과 코드값 분리 / API 설명서 켜기는 환경변수를 읽는다"""
+    monkeypatch.setenv("API_DOCS_ENABLED", "false")
+    assert Settings(_env_file=None, database_url=DATABASE_URL).api_docs_enabled is False
+
+
 def test_explicit_values_apply_to_every_field() -> None:
     """[platform/app-settings] 환경 값과 코드값 분리 / 직접 준 값"""
     settings = Settings(_env_file=None, database_url=DATABASE_URL, llm_model="gpt-5-mini")

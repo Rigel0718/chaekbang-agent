@@ -1,13 +1,15 @@
 """운영자 로그인·로그아웃과 계정 만들기. 직원 인증 코드를 거치지 않는다."""
 
 from datetime import timedelta
+from typing import NoReturn
 
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import clock
 from app.core.config import get_settings
-from app.core.errors import AuthenticationError, ConflictError
+from app.core.errors import AuthenticationError, ConflictError, LimitExceededError
+from app.core.login_limit import LOCKED_MESSAGE, OPERATOR_LOGIN_LIMITER
 from app.core.security import hash_password, hash_token, new_token, verify_dummy, verify_password
 from app.operator.models import OperatorSession, OperatorUser
 
@@ -15,13 +17,19 @@ INVALID_LOGIN = "아이디나 비밀번호를 확인해 주세요."
 
 
 async def login(session: AsyncSession, login_id: str, password: str) -> tuple[str, OperatorSession]:
-    """(토큰 원문, 세션). 실패 사유와 상관없이 같은 메시지의 AuthenticationError."""
+    """(토큰 원문, 세션). 실패 사유와 상관없이 같은 메시지의 AuthenticationError.
+
+    연속 실패 제한은 직원 로그인과 같은 규칙이고 기록만 따로 센다(`app/core/login_limit.py`).
+    """
+    OPERATOR_LOGIN_LIMITER.check(login_id)
+    OPERATOR_LOGIN_LIMITER.record_attempt(login_id)
     user = await session.scalar(select(OperatorUser).where(OperatorUser.login_id == login_id))
     if user is None:
         verify_dummy(password)
-        raise AuthenticationError(INVALID_LOGIN)
+        _fail(login_id)
     if not verify_password(password, user.password_hash) or not user.is_active:
-        raise AuthenticationError(INVALID_LOGIN)
+        _fail(login_id)
+    OPERATOR_LOGIN_LIMITER.clear(login_id)
 
     token = new_token()
     row = OperatorSession(
@@ -32,6 +40,12 @@ async def login(session: AsyncSession, login_id: str, password: str) -> tuple[st
     session.add(row)
     await session.commit()
     return token, row
+
+
+def _fail(login_id: str) -> NoReturn:
+    if OPERATOR_LOGIN_LIMITER.is_locked(login_id):
+        raise LimitExceededError(LOCKED_MESSAGE)
+    raise AuthenticationError(INVALID_LOGIN)
 
 
 async def logout(session: AsyncSession, session_id: int) -> None:
