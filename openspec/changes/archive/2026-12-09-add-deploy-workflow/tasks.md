@@ -46,7 +46,7 @@ Claude는 단계마다 무엇을 어디에 넣을지 알려 주고, 사용자가
 
 ## 6. GitHub 설정
 
-- [x] 6.1 Environment `demo`를 만든다: 필수 검토자(본인), 배포 브랜치 main만, secret 다섯 개(design D3). 확인: 사용자가 끝났다고 알려 준다. 저장소 secret이 아니라 Environment secret인지 본다 (검토자와 secret 다섯 개는 W2·W3으로 확인됐다. 환경의 "main만" 설정은 사용자 확인을 듣지 못했다. main이 아니면 돌지 않는 것은 워크플로의 조건으로 W1에서 확인했다)
+- [x] 6.1 Environment `demo`를 만든다: 필수 검토자(본인), 배포 브랜치 main만, secret 다섯 개(design D3). 확인: 사용자가 끝났다고 알려 준다. 저장소 secret이 아니라 Environment secret인지 본다 (검토자와 secret 다섯 개는 W2·W3으로 확인됐다. 환경의 "main만" 설정은 2026-12-09 사용자 확인. main이 아니면 돌지 않는 것은 워크플로의 조건으로 W1에서 확인했다)
 
 ## 7. 버튼 확인
 
