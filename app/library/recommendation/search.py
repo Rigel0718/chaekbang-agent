@@ -3,6 +3,10 @@
 표시 값은 공식 서지를 먼저 쓴다(`coalesce(Book.x, LibraryBook.x)`). 비교는 양쪽을
 `app/core/text.py`의 같은 규칙(공백 제거, 소문자)으로 맞춘 부분 문자열이다. 한국어는 조사가 붙고
 띄어쓰기 표기가 자주 달라서다. 저자는 구조화하지 않고 원문을 그대로 찾는다.
+
+맞춘 값은 검색할 때 계산하지 않고 DB가 저장한 생성 열(`<칸>_compact`)을 읽는다. 칸마다
+`coalesce(공식 맞춘 값, 기관 맞춘 값)`이라 표시 값을 맞춘 것과 같다(맞추기는 NULL을 NULL로 두고,
+빈 낱말은 `clean_keywords`가 뺀다). 공식 값과 기관 값을 한 칸에 합치지 않는다.
 """
 
 from collections.abc import Sequence
@@ -13,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.central.models import Book
 from app.core.tenancy import get_owned
-from app.core.text import compact, compact_sql, korean_order
+from app.core.text import compact, korean_order
 from app.library.models.catalog import Holding, HoldingStatus, LibraryBook
 
 LABEL = "책"
@@ -56,10 +60,12 @@ def _pattern(keyword: str) -> str:
     return f"%{escaped}%"
 
 
-def _shown(field: str) -> ColumnElement:
+def _compacted(field: str) -> ColumnElement:
+    """표시 값의 비교용 값. 저장된 맞춘 값 열을 읽는다."""
+    official = getattr(Book, f"{field}_compact")
     if field in OFFICIAL_ONLY:
-        return getattr(Book, field)
-    return func.coalesce(getattr(Book, field), getattr(LibraryBook, field))
+        return official
+    return func.coalesce(official, getattr(LibraryBook, f"{field}_compact"))
 
 
 def _score(keywords: Sequence[str]) -> ColumnElement:
@@ -67,7 +73,7 @@ def _score(keywords: Sequence[str]) -> ColumnElement:
     for keyword in keywords:
         pattern = _pattern(keyword)
         for field, weight in WEIGHTS:
-            matched = compact_sql(_shown(field)).like(pattern, escape="\\")
+            matched = _compacted(field).like(pattern, escape="\\")
             terms.append(case((matched, weight), else_=0))
     total: ColumnElement = literal(0)
     for term in terms:

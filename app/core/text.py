@@ -5,8 +5,11 @@
 - 저장용 `clean_spaces`: 보여 줄 값을 다듬는다. 유니코드 NFC로 맞추고, 보이지 않는 글자를 지우고,
   공백을 하나로 줄이고, 앞뒤 공백을 없앤다. 대소문자, 문장부호, 전각 글자는 그대로 둔다.
 - 비교용 `compact`, `compact_sql`: 맞춰 볼 때만 쓴다. NFC로 맞추고, 전각 영문·숫자·기호를 반각으로
-  바꾸고, 모든 공백을 지우고, 소문자로 바꾼다. 저장하지 않는다. 한국어는 띄어쓰기 표기가 자주 달라서
-  공백을 지우고 비교한다.
+  바꾸고, 모든 공백을 지우고, 소문자로 바꾼다. 화면에 보이지 않는다. 한국어는 띄어쓰기 표기가 자주
+  달라서 공백을 지우고 비교한다. SQL 쪽은 마이그레이션이 만드는 `ko_compact` 함수 하나다. 키워드
+  검색 칸(서명·부제·시리즈·저자·소개)의 비교용 값은 DB가 이 함수로 계산해 저장하는 생성 열
+  (`<칸>_compact`, `compact_computed`)이고 코드는 쓰지 않는다. 규칙을 바꾸면 함수만 바꿔서는 저장된
+  값이 그대로라, 새 리비전에서 열을 지우고 다시 만든다.
 - 이름 맞춤 `match_key`: 사람·단체 이름과 시리즈명을 맞출 때 쓴다. 비교용에서 글자·숫자가 아닌 것을
   모두 지운다(`J.K. Rowling` → `jkrowling`). 코드가 계산해 저장하므로 SQL 쪽 규칙은 없다.
   서명 찾기에는 쓰지 않는다. 서명에서는 문장부호가 뜻을 가른다(`C++`, `3.1 운동`).
@@ -36,10 +39,11 @@ Python의 `\\s`와 PostgreSQL의 `\\s`는 다르다. PostgreSQL은 줄바꿈 없
 import re
 import unicodedata
 
-from sqlalchemy import ColumnElement, func, literal_column
+from sqlalchemy import ColumnElement, Computed, func
 
 JAMO_FUNCTION = "ko_jamo"  # 마이그레이션이 만드는 SQL 함수
 JAMO_STARTS_FUNCTION = "ko_jamo_starts"  # 찾기 키 생성 열이 쓰는 SQL 함수
+COMPACT_FUNCTION = "ko_compact"  # 비교용 맞추기 SQL 함수. 맞춘 값 생성 열과 `compact_sql`이 쓴다
 KOREAN_COLLATION = "ko-x-icu"  # 서명 정렬 순서. PostgreSQL ICU collation
 
 # 보이는 공백: 저장할 때는 공백 하나로, 비교할 때는 지운다.
@@ -77,14 +81,14 @@ def compact(value: str) -> str:
     return _COMPACT.sub("", halfwidth(nfc(value))).lower()
 
 
-def _nfc_halfwidth_sql(expr: ColumnElement) -> ColumnElement:
-    return func.translate(func.normalize(expr, literal_column("NFC")), FULLWIDTH, HALFWIDTH)
-
-
 def compact_sql(expr: ColumnElement) -> ColumnElement:
     """`compact`와 같은 규칙의 SQL 식. NULL은 빈 문자열로 본다."""
-    cleaned = _nfc_halfwidth_sql(func.coalesce(expr, ""))
-    return func.lower(func.regexp_replace(cleaned, COMPACT_PATTERN, "", "g"))
+    return getattr(func, COMPACT_FUNCTION)(func.coalesce(expr, ""))
+
+
+def compact_computed(source: str) -> Computed:
+    """칸 `source`의 비교용 값을 DB가 계산해 저장하는 생성 열 정의. 원래 값이 NULL이면 NULL이다."""
+    return Computed(f"{COMPACT_FUNCTION}({source})", persisted=True)
 
 
 def korean_order(expr: ColumnElement) -> ColumnElement:

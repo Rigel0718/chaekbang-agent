@@ -22,7 +22,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.contributors import ContributorRole
 from app.core.model_base import ISBN_PATTERN, Base, TimestampMixin, str_enum
-from app.core.text import JAMO_STARTS_FUNCTION
+from app.core.text import JAMO_STARTS_FUNCTION, compact_computed
 
 # 벡터 열의 차원. 차원이 다른 모델을 넣으려면 마이그레이션이 필요하다. 두 층의 벡터가 같이 쓴다.
 EMBEDDING_DIM = 1024
@@ -90,6 +90,12 @@ class Book(TimestampMixin, Base):
     )
     external_url: Mapped[str | None] = mapped_column(String(1000))
     external_category: Mapped[str | None] = mapped_column(String(100))  # 외부 분류 원문
+    # 키워드 검색 칸의 비교용 값(`app/core/text.py`의 `compact`). DB가 계산하고 코드는 쓰지 않는다
+    title_compact: Mapped[str | None] = mapped_column(Text, compact_computed("title"))
+    subtitle_compact: Mapped[str | None] = mapped_column(Text, compact_computed("subtitle"))
+    series_name_compact: Mapped[str | None] = mapped_column(Text, compact_computed("series_name"))
+    author_compact: Mapped[str | None] = mapped_column(Text, compact_computed("author"))
+    description_compact: Mapped[str | None] = mapped_column(Text, compact_computed("description"))
 
     @property
     def cover_source(self) -> ExternalSource | None:
