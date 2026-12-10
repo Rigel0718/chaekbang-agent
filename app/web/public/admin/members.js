@@ -12,6 +12,7 @@ const INVALID_INPUT = "입력한 값을 확인해 주세요.";
 const DELETE_CONFIRM = "이 회원을 삭제할까요?";
 const NEED_PHONE = "휴대폰 번호를 넣어 주세요.";
 const REGISTERED = (number) => `회원번호 ${number}로 등록했어요.`;
+const OPTED_OUT = "문자 수신 거부";
 const NO_LOANS = "대출 중인 책이 없어요.";
 const NO_REQUESTS = "처리 전 희망도서가 없어요.";
 // 서버 정렬 값(MemberSort)과 이름
@@ -115,24 +116,32 @@ export function createMembers(ui) {
     }
   }
 
+  function optOutField(checked) {
+    const input = el("input", { attrs: { type: "checkbox", autocomplete: "off" } });
+    input.checked = checked;
+    return { input, label: el("label", { className: "check entry-wide", children: [input, OPTED_OUT] }) };
+  }
+
   function fact(label, value) {
     return el("div", { className: "fact", children: [el("dt", { text: label }), el("dd", { text: value || "-" })] });
   }
 
-  // 회원 정보 창 위쪽: 보기(기본 정보와 [수정]·[삭제]) 또는 고치기(입력칸 둘과 [저장]·[취소])
+  // 회원 정보 창 위쪽: 보기(기본 정보와 [수정]·[삭제]) 또는 고치기(입력칸 둘, 문자 수신 거부, [저장]·[취소])
   function drawInfo(member, editing = false) {
     ui.infoError.textContent = "";
     if (editing) {
       const name = textInput(member.name, "이름");
       const phone = textInput(formatPhone(member.phone), "휴대폰 번호", "tel");
       attachPhoneInput(phone);
-      const save = button("저장", () => saveRow(member, name, phone, save), "primary");
+      const optOut = optOutField(member.message_opt_out);
+      const save = button("저장", () => saveRow(member, name, phone, optOut.input, save), "primary");
       ui.infoBody.replaceChildren(
         el("div", {
           className: "entry-form",
           children: [
             el("label", { children: ["이름 ", name] }),
             el("label", { children: ["휴대폰 번호 ", phone] }),
+            optOut.label,
             el("div", {
               className: "entry-wide detail-actions",
               children: [button("취소", () => drawInfo(member), "btn btn-quiet"), save],
@@ -159,7 +168,8 @@ export function createMembers(ui) {
         button("삭제", () => remove(member), "btn btn-quiet danger"),
       ],
     });
-    ui.infoBody.replaceChildren(facts, actions);
+    const badge = member.message_opt_out ? [el("p", { className: "member-flag", children: [lateBadge(OPTED_OUT)] })] : [];
+    ui.infoBody.replaceChildren(facts, ...badge, actions);
   }
 
   function clearInfo() {
@@ -194,7 +204,7 @@ export function createMembers(ui) {
     return row;
   }
 
-  async function saveRow(member, name, phone, save) {
+  async function saveRow(member, name, phone, optOut, save) {
     ui.infoError.textContent = "";
     if (!name.value.trim()) {
       ui.infoError.textContent = "이름을 넣어 주세요.";
@@ -205,7 +215,7 @@ export function createMembers(ui) {
       ui.infoError.textContent = NEED_PHONE;
       return;
     }
-    const payload = { name: name.value.trim() };
+    const payload = { name: name.value.trim(), message_opt_out: optOut.checked };
     if (phone.value.trim()) payload.phone = phone.value.trim();
     save.disabled = true;
     try {

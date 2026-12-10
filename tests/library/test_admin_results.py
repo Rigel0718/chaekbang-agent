@@ -65,6 +65,8 @@ def test_action_keys() -> None:
     """[agent/admin] 결과 사건의 모양 / 작업 모양"""
     data = ActionLink(action="holding_status", id=7).model_dump(mode="json")
     assert data == {"kind": "action", "action": "holding_status", "id": 7}
+    data = ActionLink(action="overdue_messages", id=8).model_dump(mode="json")
+    assert data == {"kind": "action", "action": "overdue_messages", "id": 8}
     with pytest.raises(ValidationError):
         ActionLink(action="delete_member", id=1)
 

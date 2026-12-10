@@ -279,7 +279,12 @@ async def build_libraries(session: AsyncSession, suffix: str = "") -> EvalLibrar
     library = await _library(session, f"평가용 작은도서관{suffix}")
     members = [
         await _insert(
-            session, "members", library_id=library, member_number=f"E{i:04d}", name=f"평가회원{i}"
+            session,
+            "members",
+            library_id=library,
+            member_number=f"E{i:04d}",
+            name=f"평가회원{i}",
+            phone=f"0100000{i:04d}",  # 가짜 번호. 없으면 연체 문자를 받을 사람이 0명이다
         )
         for i in range(1, 6)
     ]

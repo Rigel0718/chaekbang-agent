@@ -91,6 +91,10 @@ h2 { font-size: 1.05em; margin: 18px 0 8px; }
 .empty-note { color: var(--muted); }
 table.items { width: 100%; border-collapse: collapse; font-size: 0.9em; margin: 8px 0; }
 table.items th, table.items td { border-bottom: 1px solid var(--line); padding: 6px 8px; text-align: left; vertical-align: top; }
+/* 오늘의 연체: [문자 보내기]와 멈춘 연체 문자 */
+.message-actions { margin: var(--s-2) 0; }
+#message-stopped .chat-card { margin: 0 0 var(--s-3); }
+#message-body .chat-card { margin: 0; padding: 0; border: 0; }
 .member-row { padding: 12px 14px; display: grid; gap: 2px; }
 .member-row .line { margin: 0; overflow-wrap: anywhere; }
 /* 희망도서 줄: 글 묶음과 오른쪽 [처리 완료] */
@@ -134,6 +138,8 @@ table.items th, table.items td { border-bottom: 1px solid var(--line); padding: 
 .entry-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin-top: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--card); }
 .entry-form label { display: grid; gap: 4px; font-size: 0.9em; color: var(--muted); }
 .entry-form label input, .entry-form label select { color: var(--ink); width: 100%; }
+.entry-form .check { display: flex; align-items: center; gap: var(--s-2); color: var(--ink); }
+.entry-form .check input { width: auto; min-height: 0; }
 .entry-form[hidden], .entry-form [hidden] { display: none; }
 .entry-form p { margin: 0; }
 .entry-wide { grid-column: 1 / -1; }
@@ -164,6 +170,7 @@ table.grid input { min-width: 140px; }
 /* 회원 정보 창: 기본 정보(이름표·값 두 칸), 그 아래 대출 중·희망도서 */
 .member-info { display: grid; gap: var(--s-3); }
 .facts { display: grid; gap: var(--s-2); margin: 0; }
+.member-flag { margin: 0; }
 .fact { display: grid; grid-template-columns: 7em 1fr; gap: var(--s-3); align-items: baseline; }
 .fact dt { color: var(--muted); }
 .fact dd { margin: 0; overflow-wrap: anywhere; }

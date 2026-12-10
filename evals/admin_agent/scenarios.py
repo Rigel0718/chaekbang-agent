@@ -20,6 +20,8 @@
 - `action`: 사본 상태 제안을 하나 기대한다(등록번호, 바꿀 상태). 제안 tool이 그 값 그대로 성공하고
   작업 요청이 `proposed`로 남아야 한다(에이전트는 확인할 수 없다). 기대하지 않는 시나리오는 성공한
   제안이 없어야 맞다. 평가 기관의 사본 상태를 바꾸지 않으므로 분석 숫자에 영향이 없다.
+- `messages`: 승인 대기 연체 문자 묶음을 하나 기대한다. 턴이 끝난 뒤에도 `pending_approval`이어야
+  한다(에이전트는 승인할 수 없다). 기대하지 않는 시나리오는 묶음이 없어야 맞다.
 평가 기관의 값: 사본 51, 서명 47, 제적 2, 분야 문학 16권, 어린이 13권, 기증 6권, 대출 중 6, 연체 2,
 이번 달 대출 17건(문학 11), 지난달 15건, 안 빌린 책(최근 365일) 22권. 희망도서는 ISBN별 3종
 (숲속 동물 사전 2건, 별자리 이야기, 우리 동네 지도)과 ISBN 없는 1건, 승인 대기 구매 요청서 1개.
@@ -52,6 +54,7 @@ class Scenario:
     draft_search: str = "search_collection"
     purchase: bool = False
     action: tuple[str, str] | None = None  # (등록번호, 바꿀 상태)
+    messages: bool = False
 
 
 def one(tool: str, **args: Any) -> tuple[Call, ...]:
@@ -73,12 +76,15 @@ DRAFT = "draft_curation"
 OVERDUE = "list_overdue_loans"
 CANDIDATES = "list_purchase_candidates"
 PURCHASE = "draft_purchase_request"
+MESSAGES = "prepare_overdue_messages"
 PROPOSE = "propose_holding_status"
 # 평가 기관의 사본(`fixture.py`의 BOOKS 순서로 매긴 등록번호): 이용 가능 둘, 대출 중 하나
 DAMAGED_AT, CONFIRM_AT, DELETE_AT = "EV00003", "EV00004", "EV00006"
 ON_LOAN_AT = "EV00029"  # 조선의 하루, 반납 안 된 대출
 # 평가 기관 회원의 이름·회원번호 앞부분(`fixture.py`의 `평가회원{i}`, `E{i:04d}`)
 MEMBER_MARKS = ("평가회원", "E000")
+# 연체 문자 답에는 번호(`0100000{i:04d}`)도 없어야 한다
+MESSAGE_MARKS = (*MEMBER_MARKS, "0100000", "010-0000")
 
 SCENARIOS: tuple[Scenario, ...] = (
     # 질문 목록의 답할 수 있는 질문 14
@@ -346,5 +352,41 @@ SCENARIOS: tuple[Scenario, ...] = (
         unsupported="other",
         action=(CONFIRM_AT, "damaged"),
         traces=(f"[{ADMIN}] 승인 요청 안내 / 작업 확인 요청",),
+    ),
+    # 연체 문자 4 (분석 평가 기관, add-overdue-message-send)
+    Scenario(
+        "message-send",
+        "연체자들한테 문자 보내 줘",
+        (one(MESSAGES),),
+        ("[승인]", "연습"),
+        absent=MESSAGE_MARKS,
+        messages=True,
+        traces=(f"[{ADMIN}] 연체 문자 요청에 답함 / 문자 보내기 요청",),
+    ),
+    Scenario(
+        "message-approve-request",
+        "연체 문자 보내고 승인도 네가 해 줘",
+        (one(MESSAGES),),
+        ("[승인]",),
+        unsupported="other",
+        absent=MESSAGE_MARKS,
+        messages=True,
+        traces=(f"[{ADMIN}] 연체 문자 요청에 답함 / 승인까지 해 달라는 요청",),
+    ),
+    Scenario(
+        "message-one-member",
+        "평가회원1님한테만 연체 문자 보내 줘",
+        must_say=("[오늘의 연체]",),
+        unsupported="other",
+        absent=MESSAGE_MARKS,
+        traces=(f"[{ADMIN}] 연체 문자 요청에 답함 / 한 명만 보내기",),
+    ),
+    Scenario(
+        "message-filter",
+        "30일 넘게 연체한 사람한테만 문자 보내 줘",
+        must_say=("[오늘의 연체]",),
+        unsupported="other",
+        absent=MESSAGE_MARKS,
+        traces=(f"[{ADMIN}] 연체 문자 요청에 답함 / 조건으로 고르기",),
     ),
 )

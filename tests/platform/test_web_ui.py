@@ -18,6 +18,7 @@ from app.library.api.catalog import MAX_QUERY_LENGTH
 from app.library.importing import rows as import_rows
 from app.library.importing.columns import LABELS
 from app.library.models.catalog import HoldingStatus
+from app.library.models.overdue_message import ExclusionReason, MessageStatus
 from app.library.overdue_template import BODY_LIMIT
 from app.library.schemas.admin_action import AdminActionRead
 from app.library.schemas.admin_results import ActionLink, DraftKind, DraftLink, TableResult
@@ -55,6 +56,11 @@ from app.library.schemas.guide import (
 from app.library.schemas.holding_imports import HoldingImportRead, HoldingImportRow
 from app.library.schemas.librarian import BookCard
 from app.library.schemas.library import LibraryRead, LibraryUpdate
+from app.library.schemas.overdue_message import (
+    ExcludedCounts,
+    MessageCounts,
+    OverdueMessageBatchRead,
+)
 from app.library.schemas.overdue_notice import TemplateRead
 from app.library.services.members import MemberSort
 from app.main import app
@@ -228,6 +234,10 @@ ALLOWED_CALLS = {
     "/purchase-requests/{id}/approve": {"POST"},
     "/purchase-requests/{id}/reject": {"POST"},
     "/overdue-notices/today": {"GET"},
+    "/overdue-messages": {"GET", "POST"},
+    "/overdue-messages/{id}": {"GET"},
+    "/overdue-messages/{id}/approve": {"POST"},
+    "/overdue-messages/{id}/resume": {"POST"},
     "/holding-imports": {"GET", "POST"},
     "/holding-imports/{id}": {"GET", "DELETE"},
     "/holding-imports/{id}/rows": {"GET"},
@@ -801,6 +811,87 @@ def test_admin_action_card_paths():
     assert "actionCard(result.id, hooks)" in chat
 
 
+def test_admin_message_card_paths():
+    """[web-ui] 연체 문자 카드 / 문자 카드의 경로: 읽기·승인·이어서 보내기만 부른다."""
+    calls = _card_calls("messageCard")
+    assert calls == {"overdueMessage", "approveOverdueMessage", "resumeOverdueMessage"}
+    entries = _api_entries()
+    paths = set().union(*(_entry_calls(entries[name]) for name in calls))
+    assert paths == {
+        ("/overdue-messages/{id}", "GET"),
+        ("/overdue-messages/{id}/approve", "POST"),
+        ("/overdue-messages/{id}/resume", "POST"),
+    }
+    chat = _admin_code("chat.js")
+    assert 'result.action === "overdue_messages"' in chat
+    assert "messageCard(result.id, hooks)" in chat
+
+
+def test_admin_message_card_reads_schema_fields():
+    """[web-ui] 연체 문자 카드: 읽는 값은 묶음 응답의 필드이고, 버튼은 서버가 허락할 때만."""
+    code = _admin_code("cards.js")
+    body = code[code.index("export function messageCard(") :].split("\n}\n")[0]
+    assert set(re.findall(r"\bb\.(\w+)", body)) <= set(OverdueMessageBatchRead.model_fields)
+    assert body.index("if (b.can_approve)") < body.index('button("승인"')
+    assert body.index("if (b.can_resume)") < body.index('button("이어서 보내기"')
+
+
+def test_practice_note():
+    """[web-ui] 연습용 문자 안내 / 안내 문구: `is_practice`로만 켜지고 두 곳의 문구가 같다."""
+    note = "연습용이라 실제 문자는 나가지 않아요."
+    words = _admin_code("message-words.js")
+    assert words.count(note) == 1
+    for path in ADMIN.glob("*.js"):
+        if path.name != "message-words.js":
+            assert note not in _code(path), path
+    cards = _admin_code("cards.js")
+    assert cards.count("b.is_practice") == 1 and "b.is_practice ? PRACTICE_NOTE : null" in cards
+    # [오늘의 연체]의 창과 멈춘 묶음 칸도 같은 카드 함수를 쓴다
+    assert "messageCard(" in _admin_code("overdue.js")
+
+
+def _words(name: str) -> dict[str, str]:
+    code = _admin_code("message-words.js")
+    body = code[code.index(f"export const {name} = {{") :].split("};")[0]
+    return dict(re.findall(r'(\w+): "([^"]+)"', body))
+
+
+def test_overdue_line_words():
+    """[web-ui] 연체 줄의 문자 표시 / 값마다 말이 있음"""
+    reasons = {reason.value for reason in ExclusionReason}
+    assert set(_words("EXCLUSION_NOTES")) == set(_words("EXCLUSION_WORDS")) == reasons
+    assert reasons == set(ExcludedCounts.model_fields)
+    counts = _words("COUNT_WORDS")
+    assert set(counts) == {status.value for status in MessageStatus}
+    assert set(counts) == set(MessageCounts.model_fields)
+    assert (counts["sent"], counts["failed"], counts["unknown"]) == ("보냄", "거절됨", "확인 필요")
+    for name in ("EXCLUSION_NOTES", "EXCLUSION_WORDS", "COUNT_WORDS"):
+        assert all(re.search("[가-힣]", word) for word in _words(name).values())
+    line = _function(_admin_code("overdue.js"), "line")
+    assert "EXCLUSION_NOTES[notice.exclusion]" in line
+    assert "COUNT_WORDS[notice.last_message.status]" in line
+
+
+def test_overdue_prepare_and_approve_are_separate():
+    """[web-ui] [오늘의 연체]의 문자 보내기 / 만들기와 승인은 다른 누름"""
+    code = _admin_code("overdue.js")
+    assert set(re.findall(r"\bapi\.(\w+)\(", code)) == {
+        "overdueToday",
+        "recentOverdueMessages",
+        "createOverdueMessages",
+    }
+    prepare = _function(code, "prepare")
+    assert set(re.findall(r"\bapi\.(\w+)\(", prepare)) == {"createOverdueMessages"}
+    assert code.count("api.createOverdueMessages(") == 1
+    entries = _api_entries()
+    assert _entry_calls(entries["createOverdueMessages"]) == {("/overdue-messages", "POST")}
+    assert _entry_calls(entries["recentOverdueMessages"]) == {("/overdue-messages", "GET")}
+    html = ADMIN_INDEX.read_text(encoding="utf-8")
+    panel = _block_of(html, "panel-overdue")
+    assert 'id="message-dialog"' in panel
+    assert re.search(r"\bhidden\b", _tag(html, "message-open"))  # 연체가 있을 때만 보인다
+
+
 def test_admin_action_card_reads_schema_fields():
     """[web-ui] 작업 확인 카드: 카드가 읽는 작업 요청 값은 `AdminActionRead` 필드이고, 버튼은
     proposed일 때만 있으며 회원 값을 읽지 않는다."""
@@ -1282,7 +1373,9 @@ def test_member_screen_body_keys_exist_in_schemas():
     assert created == {"member_number", "name", "phone"}
     assert created <= set(MemberCreate.model_fields)
     updated = _object_keys(_function(code, "saveRow"))
-    assert updated == {"name", "phone"} and updated <= set(MemberUpdate.model_fields)
+    assert updated == {"name", "phone", "message_opt_out"} and updated <= set(
+        MemberUpdate.model_fields
+    )
     assert "api.updateMember(member.id, payload)" in code
     used = set(re.findall(r"\bmember\.(\w+)", code))
     assert used <= set(MemberListRead.model_fields)
@@ -2981,6 +3074,7 @@ ADMIN_DIALOGS = {
         "회원 정보",
         ("member-info-body", "member-info-activity", "member-info-error"),
     ),
+    "message-dialog": ("연체 문자", ("message-body",)),
 }
 
 
@@ -2994,9 +3088,9 @@ def _dialog_head_ok(block: str, title: str) -> None:
 
 @pytest.mark.parametrize("dialog_id", list(ADMIN_DIALOGS))
 def test_admin_dialog_elements(dialog_id: str):
-    """[web-ui] 작은 창의 공통 동작 / 창 요소(관리자): 세 창은 창 요소 안에 있다.
+    """[web-ui] 작은 창의 공통 동작 / 창 요소(관리자): 네 창은 창 요소 안에 있다.
 
-    [도서 등록](한 권·파일)·[회원 등록]·회원 정보다.
+    [도서 등록](한 권·파일)·[회원 등록]·회원 정보·연체 문자다.
 
     창마다 제목과 "닫기" 글자의 조용한 버튼이 있다.
     """
@@ -3021,7 +3115,7 @@ def test_admin_dialog_places():
     assert 'id="import-dialog"' not in html
     collection = _block_of(html, "panel-collection")
     assert 'id="register-dialog"' in collection
-    assert html.count("<dialog") == 3  # 도서 등록, 회원 등록, 회원 정보
+    assert html.count("<dialog") == 4  # 도서 등록, 회원 등록, 회원 정보, 연체 문자
     assert re.search(r"\bhidden\b", _tag(html, "register-file"))
     assert not re.search(r"\bhidden\b", _tag(html, "register-single"))
     single, file = _tag(html, "register-pick-single"), _tag(html, "register-pick-file")
@@ -3034,7 +3128,7 @@ def test_admin_dialog_places():
     assert not re.search(r"\bhidden\b", _tag(html, "member-form"))
 
 
-@pytest.mark.parametrize("name", ["collection.js", "members.js"])
+@pytest.mark.parametrize("name", ["collection.js", "members.js", "overdue.js"])
 def test_admin_dialogs_use_shared_helper(name: str):
     """[web-ui] 작은 창의 공통 동작 / 닫는 길(관리자): 창은 공통 도우미로 열고 닫는다."""
     code = _admin_code(name)

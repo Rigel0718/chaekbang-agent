@@ -250,6 +250,7 @@ def test_profile_tools() -> None:
         "list_purchase_candidates",
         "draft_purchase_request",
         "propose_holding_status",
+        "prepare_overdue_messages",
     }
     assert profile.answer_tool is ANSWER_TOOL
 
@@ -267,7 +268,19 @@ def test_profile_has_no_approval_tools() -> None:
         "list_purchase_candidates",
     }
     writes = names - ANALYSIS_TOOLS - reads
-    assert writes <= {"draft_curation", "draft_purchase_request", "propose_holding_status"}
+    assert writes <= {
+        "draft_curation",
+        "draft_purchase_request",
+        "propose_holding_status",
+        "prepare_overdue_messages",
+    }
+
+
+def test_profile_has_no_send_tools() -> None:
+    """[agent/admin] 운영 에이전트 tool / 보내는 tool 없음"""
+    names = {t.name for t in build_admin_profile([admin_extension()]).tools}
+    assert not {n for n in names if any(w in n for w in ("send", "deliver", "resume", "sms"))}
+    assert {n for n in names if "message" in n} == {"prepare_overdue_messages"}
 
 
 def test_profile_has_no_execute_tools() -> None:
@@ -331,7 +344,18 @@ def test_prompt_asks_for_haeyo_style() -> None:
 
 def test_profile_version() -> None:
     """[agent/admin] 운영 에이전트 답 말투 / 프로필 버전"""
-    assert build_admin_profile().version == "v9"
+    assert build_admin_profile().version == "v10"
+
+
+def test_prompt_overdue_message_rules() -> None:
+    """[agent/admin] 연체 문자 요청에 답함 / 프롬프트 규칙"""
+    prompt = build_admin_profile().system_prompt
+    rules = prompt[prompt.index("연체 문자\n") :]
+    assert "prepare_overdue_messages" in rules
+    assert "답 아래 [승인]" in rules
+    assert "연습용" in rules
+    assert "[오늘의 연체]" in rules
+    assert "이 시스템은 문자를 보내지 않아" not in prompt
 
 
 def test_prompt_action_rules() -> None:

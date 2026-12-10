@@ -465,3 +465,33 @@ async def test_other_library_overdue_not_listed(
     body = (await admin_client.get("/overdue-notices/today")).json()
     assert [line["title"] for line in body["lines"]] == ["A의 책"]
     assert "나기관회원" not in str(body)
+
+
+# --- 연체 문자 표시(add-overdue-message-send) ---
+
+
+async def test_line_exclusion(
+    admin_client: AsyncClient, session: AsyncSession, library_a: Tenant
+) -> None:
+    """[library/overdue-notices] 연체 안내 목록 / 빠지는 까닭"""
+    due = date(2026, 11, 10)
+    await _overdue(session, library_a.id, "M0001", "김이용", "공룡", due)
+    await _overdue(session, library_a.id, "M0002", "이이용", "우주", due, phone="01012345678")
+    lines = (await admin_client.get("/overdue-notices/today")).json()["lines"]
+    assert [line["exclusion"] for line in lines] == ["no_phone", None]
+    assert [line["last_message"] for line in lines] == [None, None]
+
+
+async def test_line_after_send(
+    admin_client: AsyncClient, session: AsyncSession, library_a: Tenant
+) -> None:
+    """[library/overdue-notices] 연체 안내 목록 / 보낸 뒤의 줄"""
+    due = date(2026, 11, 10)
+    await _overdue(session, library_a.id, "M0001", "김이용", "공룡", due, phone="01012345678")
+    batch = (await admin_client.post("/overdue-messages")).json()
+    waiting = (await admin_client.get("/overdue-notices/today")).json()["lines"]
+    assert waiting[0]["last_message"] is None  # 아직 보내지 않은 묶음은 보이지 않는다
+    await admin_client.post(f"/overdue-messages/{batch['id']}/approve")
+    [line] = (await admin_client.get("/overdue-notices/today")).json()["lines"]
+    assert line["last_message"] == {"sent_on": TODAY.isoformat(), "status": "sent"}
+    assert line["exclusion"] == "recently_sent"

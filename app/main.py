@@ -41,6 +41,7 @@ from app.library.api import (
     library_books,
     loans,
     members,
+    overdue_messages,
     overdue_notices,
     purchase_requests,
     staff,
@@ -108,6 +109,7 @@ app.include_router(curations.router)
 app.include_router(curations.published_router)
 app.include_router(overdue_notices.template_router)
 app.include_router(overdue_notices.notices_router)
+app.include_router(overdue_messages.router)
 app.include_router(purchase_requests.router)
 app.include_router(operator_router)
 
