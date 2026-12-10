@@ -43,7 +43,7 @@
 화면은 화면 전용 API 없이 기존 API만 MUST 쓴다. 화면이 부르는 경로는 다른 클라이언트도 쓰는 일반 API이고, 화면 때문에 `/ui` 아래에 API 경로를 두지 않는다.
 - 로그인 화면: 로그인, 내 정보
 - 이용자 화면: 내 정보, 자동완성, 검색, 주제 검색, 비슷한 책, AI 사서 대화, 대화 종료, 도서관 안내, 게시된 큐레이션, 회원 로그인·로그아웃, 담은 책(불러오기·담기·빼기·비우기), 사본 찾기(등록번호), 대출, 반납, 희망도서 신청
-- 관리자 화면: 내 정보, 로그아웃, 기관 정보(읽기, 대출 기간 바꾸기), 도서관 안내(읽기, 바꾸기), 운영 에이전트 대화와 대화 종료, 큐레이션·구매 요청서의 목록·상세·승인·반려(큐레이션은 내리기도), 작업 요청(읽기, 확인, 취소), 연체 안내 양식(읽기, 바꾸기, 기본 양식으로 되돌리기), 희망도서 목록과 닫기, 대출 목록(연체 수), 오늘의 연체 안내 목록, 장서 가져오기(올리기, 기록 목록·단건, 행 목록, 적용, 미리 보기 삭제), 장서(사본 찾기·상태 바꾸기, 반납, ISBN으로 기관 도서 확인, 기관 도서·사본 등록), 회원(목록·찾기·정렬, 등록, 고치기, 삭제, 한 명의 지금 이용), 임시 휴관일(목록, 더하기, 지우기), 도서 분류(어린이 구분 갱신)
+- 관리자 화면: 내 정보, 로그아웃, 기관 정보(읽기, 대출 기간 바꾸기), 도서관 안내(읽기, 바꾸기), 운영 에이전트 대화와 대화 종료, 큐레이션·구매 요청서의 목록·상세·승인·반려(큐레이션은 내리기도), 작업 요청(읽기, 확인, 취소), 연체 안내 양식(읽기, 바꾸기, 기본 양식으로 되돌리기), 희망도서 목록과 닫기, 대출 목록(연체 수), 오늘의 연체 안내 목록, 연체 문자(만들기, 읽기, 승인, 이어서 보내기), 장서 가져오기(올리기, 기록 목록·단건, 행 목록, 적용, 미리 보기 삭제), 장서(사본 찾기·상태 바꾸기, 반납, ISBN으로 기관 도서 확인, 기관 도서·사본 등록), 회원(목록·찾기·정렬, 등록, 고치기, 삭제, 한 명의 지금 이용), 임시 휴관일(목록, 더하기, 지우기), 도서 분류(어린이 구분 갱신)
 
 #### Scenario: 서버 경로
 - **WHEN** 서버의 경로 목록을 읽으면
@@ -51,11 +51,11 @@
 
 #### Scenario: 화면이 부르는 경로
 - **WHEN** 화면 스크립트에서 서버에 요청하는 경로를 모두 모으면
-- **THEN** 모두 `/auth/login`, `/auth/me`, `/auth/logout`, `/auth/member-login`, `/auth/member-logout`, `/catalog/suggest`, `/catalog/search`, `/catalog/topic`, `/catalog/books/{id}/similar`, `/librarian/messages`, `/librarian/sessions/{id}`, `/librarian/curations`, `/library`, `/library/guide`, `/library/closures`, `/library/closures/{id}`, `/basket`, `/basket/{id}`, `/loans`, `/loans/return`, `/book-requests`, `/book-requests/{id}`, `/admin-agent/messages`, `/admin-agent/sessions/{id}`, `/admin-actions/{id}`, `/admin-actions/{id}/confirm`, `/admin-actions/{id}/cancel`, `/curations`, `/curations/{id}`, `/curations/{id}/approve`, `/curations/{id}/reject`, `/curations/{id}/unpublish`, `/overdue-notice-template`, `/purchase-requests`, `/purchase-requests/{id}`, `/purchase-requests/{id}/approve`, `/purchase-requests/{id}/reject`, `/overdue-notices/today`, `/holding-imports`, `/holding-imports/{id}`, `/holding-imports/{id}/rows`, `/holding-imports/{id}/apply`, `/holdings`, `/holdings/{id}`, `/library-books`, `/members`, `/members/{id}`, `/members/{id}/activity`, `/children/refresh` 중 하나다
+- **THEN** 모두 `/auth/login`, `/auth/me`, `/auth/logout`, `/auth/member-login`, `/auth/member-logout`, `/catalog/suggest`, `/catalog/search`, `/catalog/topic`, `/catalog/books/{id}/similar`, `/librarian/messages`, `/librarian/sessions/{id}`, `/librarian/curations`, `/library`, `/library/guide`, `/library/closures`, `/library/closures/{id}`, `/basket`, `/basket/{id}`, `/loans`, `/loans/return`, `/book-requests`, `/book-requests/{id}`, `/admin-agent/messages`, `/admin-agent/sessions/{id}`, `/admin-actions/{id}`, `/admin-actions/{id}/confirm`, `/admin-actions/{id}/cancel`, `/curations`, `/curations/{id}`, `/curations/{id}/approve`, `/curations/{id}/reject`, `/curations/{id}/unpublish`, `/overdue-notice-template`, `/purchase-requests`, `/purchase-requests/{id}`, `/purchase-requests/{id}/approve`, `/purchase-requests/{id}/reject`, `/overdue-notices/today`, `/overdue-messages`, `/overdue-messages/{id}`, `/overdue-messages/{id}/approve`, `/overdue-messages/{id}/resume`, `/holding-imports`, `/holding-imports/{id}`, `/holding-imports/{id}/rows`, `/holding-imports/{id}/apply`, `/holdings`, `/holdings/{id}`, `/library-books`, `/members`, `/members/{id}`, `/members/{id}/activity`, `/children/refresh` 중 하나다
 
 #### Scenario: 부르는 경로가 서버에 있음
 - **WHEN** 화면 스크립트가 요청하는 경로와 메서드를 서버의 경로 목록과 맞춰 보면
-- **THEN** 모두 서버에 있는 경로와 메서드다(`/library`는 `GET`과 `PATCH`, `/library/guide`는 `GET`과 `PUT`, `/loans`는 `GET`과 `POST`, `/members/{id}/activity`는 `GET`, `/children/refresh`는 `POST`, `/overdue-notice-template`은 `GET`·`PUT`·`DELETE`, `/admin-actions/{id}`는 `GET`, `/admin-actions/{id}/confirm`·`/admin-actions/{id}/cancel`은 `POST`)
+- **THEN** 모두 서버에 있는 경로와 메서드다(`/library`는 `GET`과 `PATCH`, `/library/guide`는 `GET`과 `PUT`, `/loans`는 `GET`과 `POST`, `/members/{id}/activity`는 `GET`, `/children/refresh`는 `POST`, `/overdue-notice-template`은 `GET`·`PUT`·`DELETE`, `/admin-actions/{id}`는 `GET`, `/admin-actions/{id}/confirm`·`/admin-actions/{id}/cancel`은 `POST`, `/overdue-messages`는 `GET`과 `POST`, `/overdue-messages/{id}`는 `GET`, `/overdue-messages/{id}/approve`·`/overdue-messages/{id}/resume`은 `POST`)
 
 ### Requirement: 브라우저 저장
 화면은 브라우저에 직원 토큰 말고 아무것도 MUST NOT 저장한다. 토큰은 화면마다 키 하나다. 키오스크 토큰은 `localStorage`에, 관리자 토큰은 `sessionStorage`에 둔다. 관리자 토큰은 탭을 닫으면 사라지고 키오스크 토큰을 덮어쓰지 않는다. 대화, 검색어, 회원 토큰, 관리자 화면의 목록은 화면 메모리에만 두고, 새로 고치거나 화면을 비우면 사라진다. 담은 책도 화면에는 메모리의 사본만 두고 브라우저 저장소에는 두지 않는다(회원별 보관은 서버가 맡는다. `circulation/member-basket`). 회원 토큰은 새로 고치면 로그아웃된다는 뜻이다. 공용 PC에서 다음 사람이 앞사람의 기록을 보지 않게 하기 위해서다.
@@ -535,8 +535,8 @@
 ### Requirement: 회원 화면
 관리자 화면의 [회원]은 회원 목록을 SHALL 보이고 등록·수정·삭제와 회원 한 명 보기를 한다. 들어오면 `GET /members` 첫 20명을 회원번호 순으로 읽고, 찾기 칸(이름·회원번호)으로 거르며, 정렬(회원번호 순, 최근 등록 순, 연체 순)을 고르고, [더 보기]로 더 읽는다. 찾기와 정렬은 함께 쓴다. 칸 머리의 순서는 찾기 칸, [찾기], [회원 등록], 정렬 고르기다. 열은 회원번호, 이름, 휴대폰 번호(없는 기존 회원은 `-`), 등록일, 대출 중 권수이고 연체가 있으면 "연체 N" 배지를 더한다. 모든 기관이 같고 운영 방식을 읽지 않는다.
 - 등록은 [회원 등록]이 여는 작은 창에서 이름·휴대폰 번호(필수)와 회원번호(선택)를 받는다. 회원번호 칸에는 비우면 다음 번호를 매긴다는 안내가 보이고, 비우면 회원번호를 보내지 않는다. 성공하면 창을 닫고 찾기를 비우고 최근 등록 순으로 다시 읽어 새 회원이 첫 줄에 보이고, "회원번호 {번호}로 등록했어요."를 보인다. 실패하면 서버 문구를 창 안에 보이고 창은 열린 채다.
-- 표의 줄에는 행동 버튼이 없다. 줄을 누르거나 줄에 초점을 두고 Enter를 누르면 "회원 정보" 작은 창이 열린다. 창 위쪽에는 회원번호, 이름, 휴대폰 번호(없으면 `-`), 등록일이 있고, 그 아래에 `GET /members/{id}/activity`(열 때마다 다시 읽음)로 대출 중인 책(도서명, 등록번호, 반납 예정일, 연체면 "연체 N일" 배지)과 처리 전 희망도서(도서명, 저자, 신청 날짜)를 보인다. 비면 "대출 중인 책이 없어요.", "처리 전 희망도서가 없어요."다. 반납한 기록은 보이지 않는다. 읽는 동안은 뼈대 줄, 실패하면 그 자리에 오류 띠다.
-- 창 아래에 [수정](조용한 버튼)과 [삭제](오류 색 조용한 버튼)가 있다. [수정]을 누르면 창 위쪽이 이름·휴대폰 번호 입력칸과 [저장](채운 버튼)·[취소](조용한 버튼)로 바뀐다. 번호가 있는 회원의 번호 칸을 비우면 요청하지 않고 번호를 넣으라고 알린다. 번호 없는 기존 회원은 번호 칸을 비운 채 이름만 수정할 수 있다(번호를 보내지 않는다). 저장에 성공하면 창의 값과 목록을 다시 읽고, 실패하면 서버 문구를 창 안에 보이고 입력한 값을 둔다. [삭제]는 확인 한 번 뒤 부르고, 성공하면 창을 닫고 목록을 다시 읽으며, 실패(대출 중 등)하면 서버 문구를 창 안에 보인다. 입력칸은 브라우저 자동 완성을 끈다.
+- 표의 줄에는 행동 버튼이 없다. 줄을 누르거나 줄에 초점을 두고 Enter를 누르면 "회원 정보" 작은 창이 열린다. 창 위쪽에는 회원번호, 이름, 휴대폰 번호(없으면 `-`), 등록일, 문자 수신 거부를 켠 회원이면 "문자 수신 거부" 배지가 있고, 그 아래에 `GET /members/{id}/activity`(열 때마다 다시 읽음)로 대출 중인 책(도서명, 등록번호, 반납 예정일, 연체면 "연체 N일" 배지)과 처리 전 희망도서(도서명, 저자, 신청 날짜)를 보인다. 비면 "대출 중인 책이 없어요.", "처리 전 희망도서가 없어요."다. 반납한 기록은 보이지 않는다. 읽는 동안은 뼈대 줄, 실패하면 그 자리에 오류 띠다.
+- 창 아래에 [수정](조용한 버튼)과 [삭제](오류 색 조용한 버튼)가 있다. [수정]을 누르면 창 위쪽이 이름·휴대폰 번호 입력칸, "문자 수신 거부" 체크 칸과 [저장](채운 버튼)·[취소](조용한 버튼)로 바뀐다. 번호가 있는 회원의 번호 칸을 비우면 요청하지 않고 번호를 넣으라고 알린다. 번호 없는 기존 회원은 번호 칸을 비운 채 이름만 수정할 수 있다(번호를 보내지 않는다). 저장에 성공하면 창의 값과 목록을 다시 읽고, 실패하면 서버 문구를 창 안에 보이고 입력한 값을 둔다. [삭제]는 확인 한 번 뒤 부르고, 성공하면 창을 닫고 목록을 다시 읽으며, 실패(대출 중 등)하면 서버 문구를 창 안에 보인다. 입력칸은 브라우저 자동 완성을 끈다.
 
 #### Scenario: 보내는 값
 - **WHEN** 회원 화면 스크립트가 보내는 본문의 키를 요청 스키마와 맞춰 보면
@@ -597,6 +597,10 @@
 #### Scenario: 회원 한 명 보기
 - **WHEN** 대출 중인 책과 반납한 책, 처리 전 희망도서가 있는 회원의 줄을 누르면
 - **THEN** 회원 정보 창이 열려 그 회원의 회원번호·이름과 대출 중인 책(연체면 연체 일수), 처리 전 희망도서가 보이고 반납한 책은 없으며, Esc로 닫으면 초점이 그 줄로 돌아간다(브라우저 확인)
+
+#### Scenario: 문자 수신 거부 켜기
+- **WHEN** 회원 정보 창에서 [수정]을 눌러 "문자 수신 거부"를 켜고 [저장]하면
+- **THEN** 창에 "문자 수신 거부" 배지가 보이고 [오늘의 연체]에서 그 회원의 줄에 문자를 보내지 않는 까닭이 보인다(브라우저 확인)
 
 ### Requirement: 휴관일 화면
 관리자 화면의 [도서관 안내] 탭은 안내 고치기 아래 칸에서 오늘부터 1년의 임시 휴관일을 SHALL 보이고 등록과 삭제를 한다. 이 칸은 안내 양식의 [저장]과 따로 동작한다. 들어오면 `GET /library/closures`를 `from`(오늘)과 `to`(오늘부터 365일)로 읽는다. 줄은 날짜와 사유(없으면 비움)와 [삭제]다. [등록]은 날짜(필수)와 사유(100자까지)를 `POST /library/closures`로 보낸다. [삭제]는 확인 한 번 뒤 부른다. 성공은 문구 없이 목록을 다시 읽고, 실패(같은 날짜 409 등)는 서버 문구를 글자로 보인다.
@@ -1840,3 +1844,55 @@
 #### Scenario: 구매 요청서 금액
 - **WHEN** 구매 요청서 초안을 만든 답 아래 카드를 보면
 - **THEN** 항목 수와 어림 금액이 [승인]보다 먼저 보인다(브라우저 확인)
+
+### Requirement: 연체 문자 카드
+[AI 도우미]는 연체 문자 결과(`action = overdue_messages`)마다 답 아래에 카드를 SHALL 둔다. 카드는 `GET /overdue-messages/{id}`로 읽어 받을 건수, 0이 아닌 제외 까닭별 건수, 양식 문장을 보이고, 승인할 수 있으면 [승인](채운 버튼), 이어서 보낼 수 있으면 [이어서 보내기](채운 버튼)를 보인다. [받을 사람 보기](조용한 버튼)는 [오늘의 연체] 탭으로 간다. 누르면 버튼을 막고, 끝나면 다시 읽어 상태별 건수를 보인다. 실패하면 서버 문구를 카드 안에 보인다. 카드에는 회원 값이 없다.
+
+#### Scenario: 문자 카드의 경로
+- **WHEN** 연체 문자 카드를 그리는 스크립트가 요청하는 경로를 모으면
+- **THEN** `GET /overdue-messages/{id}`, `POST /overdue-messages/{id}/approve`, `POST /overdue-messages/{id}/resume`뿐이다
+
+#### Scenario: 대화에서 승인
+- **WHEN** 연체 문자를 부탁한 답 아래 카드의 [승인]을 누르면
+- **THEN** 카드의 [승인]이 사라지고 보낸 건수가 보이며 [오늘의 연체]의 그 줄에 오늘 보낸 표시가 있다(브라우저 확인)
+
+#### Scenario: 대신한 묶음의 카드
+- **WHEN** 묶음을 두 번 만든 뒤 앞 답의 카드에서 [승인]을 누르면
+- **THEN** 카드에 서버 문구가 보이고 버튼이 없다(브라우저 확인)
+
+### Requirement: [오늘의 연체]의 문자 보내기
+[오늘의 연체]는 연체가 있으면 [문자 보내기]를 SHALL 둔다. 누르면 묶음을 만들고 작은 창에 연체 문자 카드와 같은 내용과 [승인]을 보인다. 만들기만으로는 나가지 않고, 창을 닫으면 아무것도 나가지 않는다. 탭에 들어올 때 최근 묶음이 이어서 보낼 수 있는 상태면 [문자 보내기] 대신 남은 건수와 [이어서 보내기]를 보인다. 승인하거나 이어서 보낸 뒤 목록을 다시 읽는다.
+
+#### Scenario: 만들기와 승인은 다른 누름
+- **WHEN** [오늘의 연체] 스크립트를 검사하면
+- **THEN** [문자 보내기]는 `POST /overdue-messages`만 부르고, 승인 경로는 창의 [승인]만 부른다
+
+#### Scenario: 창을 닫음
+- **WHEN** [문자 보내기]로 연 창을 [닫기]로 닫고 탭을 다시 열면
+- **THEN** 어느 줄에도 보낸 표시가 없다(브라우저 확인)
+
+#### Scenario: 창에서 승인
+- **WHEN** 창의 [승인]을 누르면
+- **THEN** 창에 보낸 건수가 보이고 목록의 줄에 오늘 보낸 표시가 있다(브라우저 확인)
+
+### Requirement: 연체 줄의 문자 표시
+[오늘의 연체]의 줄은 문자에서 빠지는 까닭(수신 거부, 번호 없음, 휴대폰 번호 아님, 최근에 보냄)과 마지막 문자의 날짜와 결과(보냄, 거절됨, 확인 필요)를 SHALL 보인다. 둘 다 없으면 아무 표시도 없다. 서버의 영어 값을 그대로 보이지 않는다.
+
+#### Scenario: 값마다 말이 있음
+- **WHEN** 연체 화면 스크립트의 까닭과 결과 말을 서버의 값 목록과 맞춰 보면
+- **THEN** 줄에 올 수 있는 모든 값에 한국어 말이 있다
+
+#### Scenario: 번호 없는 회원
+- **WHEN** 번호 없는 회원의 연체가 있는 [오늘의 연체]를 보면
+- **THEN** 그 줄에 번호가 없어 문자를 보내지 않는다는 표시가 있다(브라우저 확인)
+
+### Requirement: 연습용 문자 안내
+묶음 응답의 `is_practice`가 true면 연체 문자 카드와 [오늘의 연체]의 창은 [승인]을 누르기 전과 뒤 모두 "연습용이라 실제 문자는 나가지 않아요."를 MUST 보인다. false면 보이지 않는다.
+
+#### Scenario: 안내 문구
+- **WHEN** 카드와 창을 그리는 스크립트를 검사하면
+- **THEN** 문구는 `is_practice` 값으로만 켜지고 두 곳이 같은 문구를 쓴다
+
+#### Scenario: 승인한 뒤의 안내
+- **WHEN** 연습용 발송기로 승인한 뒤 카드와 창을 보면
+- **THEN** 보낸 건수와 함께 안내 문구가 그대로 보인다(브라우저 확인)

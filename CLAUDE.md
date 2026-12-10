@@ -16,7 +16,7 @@ MVP 대상은 작은도서관이다. 독립서점은 2단계 '모드'(대출 대
 ## 현재 단계
 
 <!-- 이 절은 세 줄까지만. 결정·수치·미룬 일은 docs/roadmap.md에 쓴다. -->
-진행 중: 없음 · 끝난 최근 change: `add-admin-action-confirm`(운영 에이전트 사본 상태 제안과 대화 안 [확인]·[승인] 카드) · 다음 change: `add-overdue-message-send` 또는 두 기관 대화 추천 어울림 라벨(둘 다 propose 전)
+진행 중: 없음 · 끝난 최근 change: `add-overdue-message-send`(연체 문자 한 묶음 승인, 연습용 발송기) · 다음 change: `add-admin-chat-channels` 또는 두 기관 대화 추천 어울림 라벨(둘 다 propose 전)
 change 순서와 상태, 확정된 기본값(임베딩 텍스트, 주제로 찾기, 비슷한 책, 최근 기록), 미룬 일은 `docs/roadmap.md`에 있다.
 
 ## OpenSpec 작업 규칙
