@@ -170,6 +170,7 @@ YES24는 세 출처 중 하나로 채움에 쓴다(소개, 목차, 시리즈, �
 - 도서 정보를 받아 두는 예외는 둘이고 둘 다 한 번만 받아 저장소 밖 파일(`.gitignore`)에 둔다. 서비스 경로에서 부르지 않는다.
   - 상품 검색 `search_items`: 평가 표본 약 100권(`evals/librarian/fetch_sample.py`). 테스트 DB 트랜잭션에서만 쓴다.
   - 카테고리 스테디셀러 `category.steady_sellers`: 실험 장서 약 500권(`evals/collection/fetch.py`). 개발 DB의 가상 기관에만 넣는다(`scripts/seed_experiment.py`). 파일이 있으면 받기가 멈춘다. `add-bibliographic-sources`에서도 지우지 않고, 정보나루·카카오 값은 따로 받은 파일(`evals/collection/sources.py`)에 둔다.
+- 벤치 평가 장서(`evals/bench/enrich.py`, `prepare-bench-eval-collections`): 벤치용 DB의 작은도서관 셋이 소장한 공식 서지(약 26,630종)를 상품 상세와 카카오 ISBN 검색으로 한 번씩 채운다. 실제 도서관 규모의 에이전트 평가용이고 서비스 경로가 아니다. 값은 벤치용 DB(내 PC)에만 있다(`docs/data-sources.md`).
 - 판매가, 판매 상태, 포인트, 판매지수, 평점은 저장하지 않는다. 받은 원본 파일에도 넣지 않는다(키 목록은 `definitions.py`의 `VOLATILE_ITEM_KEYS`).
 - 표지는 원본 URL만 저장하고, 조회 응답에 출처와 상품 링크를 함께 돌려준다.
 - 키는 `.env`의 `YES24_API_KEY`에서만 읽고 `X-Api-Key` 헤더로만 보낸다. 출력과 로그에 남기지 않는다.

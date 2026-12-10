@@ -309,3 +309,73 @@ def test_colab_notebook_matches_server_and_settings() -> None:
     assert "np.linalg.norm" in source and "1_Pooling/config.json" in source  # 풀링, 길이 1
     assert "CUDAExecutionProvider" in source
     assert "np.float16" in source and embed.VECTORS_NAME in source and embed.IDS_NAME in source
+
+
+# --- 글이 바뀐 공식 서지의 벡터 바꾸기 ---
+
+
+async def test_import_replaces_vector_after_description(
+    session: AsyncSession, test_db: str, tmp_path: Path
+) -> None:
+    """[platform/bench-collection] 글이 바뀐 공식 서지의 벡터 바꾸기
+
+    시나리오: 소개를 채운 뒤 다시 만든 벡터
+    """
+    bench = await make_bench(session)
+    write_vectors(tmp_path, await exported(session, tmp_path, test_db))
+    await embed.import_vectors(session, tmp_path, allowed=test_db)
+    book_a = bench.books["A"]
+    old_hash = await session.scalar(
+        text("SELECT content_hash FROM official_book_embeddings WHERE book_id = :id"),
+        {"id": book_a},
+    )
+    await session.execute(
+        text("UPDATE books SET description = '공룡을 찾아 떠나는 이야기' WHERE id = :id"),
+        {"id": book_a},
+    )
+    await session.commit()
+
+    second = tmp_path / "second"
+    ids = await exported(session, second, test_db, codes=["L1"])
+    vectors = write_vectors(second, list(reversed(ids)))  # 다른 벡터 값이 되게 순서를 바꾼다
+    embed.write_npy(second / embed.IDS_NAME, ids, (len(ids),), "<i8")
+    report = await embed.import_vectors(session, second, allowed=test_db)
+    new_hash = {row["id"]: row["hash"] for row in read_lines(second / embed.TEXTS_NAME)[1]}
+    rows = (
+        await session.execute(
+            text(
+                "SELECT content_hash, embedding::text FROM official_book_embeddings"
+                " WHERE book_id = :id"
+            ),
+            {"id": book_a},
+        )
+    ).all()
+    assert len(rows) == 1
+    stored_hash, stored_vector = rows[0]
+    assert stored_hash == new_hash[book_a] != old_hash
+    position = ids.index(book_a)
+    expected = list(vectors.values())[position]
+    assert json.loads(stored_vector) == pytest.approx(expected, abs=1e-3)
+    assert report.loaded == 1  # A만 바뀌었다(B는 같은 해시로 이미 실렸다)
+    assert report.already == 1
+
+
+async def test_export_text_includes_description(
+    session: AsyncSession, test_db: str, tmp_path: Path
+) -> None:
+    """[platform/bench-collection] 글이 바뀐 공식 서지의 벡터 바꾸기
+
+    시나리오: 내보낸 글에 소개가 들어간다
+    """
+    bench = await make_bench(session)
+    await session.execute(
+        text("UPDATE books SET description = '공룡을 찾아 떠나는 이야기' WHERE id = :id"),
+        {"id": bench.books["A"]},
+    )
+    await session.commit()
+    path = tmp_path / embed.TEXTS_NAME
+    await embed.export_texts(session, path, codes=["L1"], allowed=test_db)
+    row = next(r for r in read_lines(path)[1] if r["id"] == bench.books["A"])
+    assert "공룡을 찾아 떠나는 이야기" in row["text"]
+    book = await session.get(Book, bench.books["A"], populate_existing=True)
+    assert row["hash"] == content_hash(official_embedding_text(book, embed.KIND))
