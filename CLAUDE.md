@@ -16,7 +16,7 @@ MVP 대상은 작은도서관이다. 독립서점은 2단계 '모드'(대출 대
 ## 현재 단계
 
 <!-- 이 절은 세 줄까지만. 결정·수치·미룬 일은 docs/roadmap.md에 쓴다. -->
-진행 중: 없음 · 끝난 최근 change: `polish-screens-feedback`(운영자·관리자·키오스크 화면 피드백 6건과 화면 파일 캐시 확인) · 다음 change: 미정
+진행 중: 없음 · 끝난 최근 change: `dedupe-result-editions`(추천 결과에서 같은 책 판본은 한 권만) · 다음 change: 미정
 change 순서와 상태, 확정된 기본값(임베딩 텍스트, 주제로 찾기, 비슷한 책, 최근 기록), 미룬 일은 `docs/roadmap.md`에 있다.
 
 ## OpenSpec 작업 규칙

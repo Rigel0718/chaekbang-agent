@@ -9,10 +9,12 @@ tool(`find_related_books`)이 이 함수만 부른다(설계 원칙 1). LLM을 �
   채우기는 우리 도서관 인기에서 끝난다.
 - 범위는 부르는 쪽 조건(`within`)과 기관 개별 기능이 등록한 조건(`hooks.related_scope_conditions`)을
   모두 건다. 질의, 실행, 노출 기록을 남기지 않는다.
+- 결과에 같은 책의 판본이 여럿이면 앞의 한 권만 남긴다(`merge_editions`). 순위는 정한 권수의 두
+  배를 받아 합친 뒤 자른다. 순위 함수는 실험이 그대로 부르므로 거기서 합치지 않는다.
 """
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from sqlalchemy import Select, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -21,6 +23,7 @@ from app.core.config import get_settings
 from app.library.hooks import related_scope_conditions
 from app.library.models.catalog import LibraryBook
 from app.library.recommendation.basis import basis_codes, basis_texts
+from app.library.recommendation.editions import merge_editions
 from app.library.recommendation.lookup import get_findable
 from app.library.recommendation.ranking import Ranked
 from app.library.recommendation.related import (
@@ -55,6 +58,14 @@ async def _scope(
     return query
 
 
+async def _merged(
+    session: AsyncSession, library_id: int, ranked: Sequence[Ranked], limit: int
+) -> list[Ranked]:
+    """같은 책의 판본은 앞의 한 권만 남기고 정한 권수로 자른다."""
+    kept = set(await merge_editions(session, library_id, [r.library_book_id for r in ranked]))
+    return [r for r in ranked if r.library_book_id in kept][:limit]
+
+
 async def _items(
     session: AsyncSession, library_id: int, ranked: Sequence[Ranked], *, history: bool
 ) -> list[RelatedItem]:
@@ -87,15 +98,17 @@ async def similar_for_book(
     기준 책이 그 기관의 찾을 수 있는 책이 아니면 NotFoundError다.
     """
     await get_findable(session, library_id, library_book_id)
+    settings = SimilarSettings()
     ranked = await find_similar(
         session,
         get_settings().embedding_model,
         library_id=library_id,
         library_book_id=library_book_id,
         within=await _scope(session, library_id, [library_book_id], within),
-        settings=SimilarSettings(),
+        settings=replace(settings, limit=settings.limit * 2),
         loan_signals=None,
     )
+    ranked = await _merged(session, library_id, ranked, settings.limit)
     return await _items(session, library_id, ranked, history=False)
 
 
@@ -116,13 +129,15 @@ async def related_for_session(
     candidates = await get_candidates(session, library_id, wanted)
     bases = [i for i in wanted if i in candidates and candidates[i].recommendable]
     bases = bases[:SESSION_BOOK_LIMIT]
+    settings = HistorySettings()
     ranked = await find_from_history(
         session,
         get_settings().embedding_model,
         library_id=library_id,
         library_book_ids=bases,
         within=await _scope(session, library_id, bases, within),
-        settings=HistorySettings(),
+        settings=replace(settings, limit=settings.limit * 2),
         loan_signals=None,
     )
+    ranked = await _merged(session, library_id, ranked, settings.limit)
     return await _items(session, library_id, ranked, history=True)

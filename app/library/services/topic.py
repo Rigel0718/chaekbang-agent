@@ -6,6 +6,8 @@
 - 낱말이 없으면 키워드 없는 둘러보기(`search_collection`)다.
 - 인코더가 없거나 인코딩이 실패하면(꺼짐, 시간 제한, 다른 모델, 쉬는 중) 키워드 순위만으로 내려간다.
   결과는 같은 낱말의 키워드 검색과 같은 책, 같은 순서다. 로그에는 실패 종류만 남긴다.
+- 결과에 같은 책의 판본이 여럿이면 앞의 한 권만 남긴다(`merge_editions`). 순위·내려가기·둘러보기
+  모두 결과 수의 두 배를 받아 합친 뒤 자른다. 실험이 부르는 `find_by_topic`에서는 합치지 않는다.
 - 실패를 여기서 받는 이유: `find_by_topic`은 실험이 그대로 부르는 함수라, 실험 중의 인코딩 실패가
   조용히 키워드만으로 바뀌면 안 된다.
 """
@@ -19,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.central.embedding import Embedder, EmbeddingError, EmbeddingFailure
 from app.core.text import match_key
+from app.library.recommendation.editions import merge_editions
 from app.library.recommendation.search import (
     SEARCH_LIMIT,
     Candidate,
@@ -46,9 +49,14 @@ class TopicResult:
         return self.vector_used and not self.keyword_matched and bool(self.candidates)
 
 
+POOL = SEARCH_LIMIT * 2  # 판본을 합치기 전에 받는 권수
+
+
 async def _ordered(session: AsyncSession, library_id: int, ids: Sequence[int]) -> list[Candidate]:
-    found = await get_candidates(session, library_id, ids)
-    return [found[i] for i in ids if i in found]
+    """판본을 합치고 결과 수로 잘라 그 순서의 후보로."""
+    kept = (await merge_editions(session, library_id, ids))[:SEARCH_LIMIT]
+    found = await get_candidates(session, library_id, kept)
+    return [found[i] for i in kept if i in found]
 
 
 async def search_by_topic(
@@ -60,8 +68,9 @@ async def search_by_topic(
     within: Select | None = None,
 ) -> TopicResult:
     if not clean_keywords(keywords):
-        browse = await search_collection(session, library_id, keywords, within=within)
-        return TopicResult(browse, keyword_matched=True, vector_used=False)
+        browse = await search_collection(session, library_id, keywords, within=within, limit=POOL)
+        ids = [c.library_book.id for c in browse]
+        return TopicResult(await _ordered(session, library_id, ids), True, vector_used=False)
     if encoder is not None:
         try:
             ranked = await find_by_topic(
@@ -71,7 +80,7 @@ async def search_by_topic(
                 text=" ".join(keywords),
                 keywords=keywords,
                 within=within,
-                settings=replace(TopicSettings(), limit=SEARCH_LIMIT),
+                settings=replace(TopicSettings(), limit=POOL),
             )
         except EmbeddingError as exc:
             level = logging.DEBUG if exc.failure is EmbeddingFailure.PAUSED else logging.WARNING
@@ -80,7 +89,7 @@ async def search_by_topic(
             ids = [item.library_book_id for item in ranked]
             matched = any(KEYWORD in item.ranks for item in ranked)
             return TopicResult(await _ordered(session, library_id, ids), matched, True)
-    ids = await keyword_ranking(session, library_id, keywords, within=within, depth=SEARCH_LIMIT)
+    ids = await keyword_ranking(session, library_id, keywords, within=within, depth=POOL)
     return TopicResult(await _ordered(session, library_id, ids), bool(ids), vector_used=False)
 
 
