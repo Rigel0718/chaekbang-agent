@@ -5,6 +5,7 @@ from app.central import models as central
 from app.core.model_base import Base
 from app.features.children import models as children
 from app.library.models import (
+    action,
     book_request,
     catalog,
     chat,
@@ -48,6 +49,7 @@ TENANT_TABLES: set[str] = {
     "purchase_requests",
     "purchase_request_items",
     "basket_items",
+    "admin_actions",
 }
 
 __all__ = [
@@ -55,6 +57,7 @@ __all__ = [
     "SHARED_TABLES",
     "TENANT_TABLES",
     "Base",
+    "action",
     "agent",
     "book_request",
     "catalog",

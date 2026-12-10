@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.agent.tools import Tool, ToolContext
 from app.core import clock
 from app.features.children.analytics import AUDIENCE_AXIS
+from app.library.action_tools import PROPOSE_HOLDING_STATUS
 from app.library.analytics.fields import Field
 from app.library.analytics_tools import (
     GET_COLLECTION_STATUS,
@@ -94,8 +95,8 @@ async def _draft(session: AsyncSession, library_id: int, tool: Tool, values: dic
     return tool.present(data, output)
 
 
-async def _plant(session: AsyncSession, library_id: int) -> None:
-    """회원 값과 기증처가 있는 대출·연체·희망도서."""
+async def _plant(session: AsyncSession, library_id: int) -> str:
+    """회원 값과 기증처가 있는 대출·연체·희망도서. 연체한 사본의 등록번호를 돌려준다."""
     who = await add_member(session, library_id, CANARY_NUMBER, CANARY_NAME, phone=CANARY_PHONE)
     _, holdings = await book(
         session,
@@ -111,6 +112,7 @@ async def _plant(session: AsyncSession, library_id: int) -> None:
     await loan(session, holdings[0], who, date(2026, 3, 1), returned_on=date(2026, 3, 9))
     await loan(session, late[0], who, date(2026, 11, 1), due_on=date(2026, 11, 10))  # 연체
     await add_book_request(session, library_id, member_id=who.id, isbn=VALID_ISBN)
+    return late[0].accession_number
 
 
 async def test_columns_allowlist(session: AsyncSession, library_a: Tenant) -> None:
@@ -126,7 +128,7 @@ async def test_columns_allowlist(session: AsyncSession, library_a: Tenant) -> No
 
 async def test_planted_member_values_absent(session: AsyncSession, library_a: Tenant) -> None:
     """[agent/admin] 결과 사건의 개인정보와 기관 범위 / 회원 값 없음"""
-    await _plant(session, library_a.id)
+    late_accession = await _plant(session, library_a.id)
     values = [
         v for tables in (await _analytics_results(session, library_a.id)).values() for v in tables
     ]
@@ -152,7 +154,15 @@ async def test_planted_member_values_absent(session: AsyncSession, library_a: Te
             },
         )
     )
-    assert [v.kind for v in values[-2:]] == ["draft", "draft"]
+    values.append(
+        await _draft(
+            session,
+            library_a.id,
+            PROPOSE_HOLDING_STATUS,
+            {"accession_number": late_accession, "status": "lost"},
+        )
+    )
+    assert [v.kind for v in values[-3:]] == ["draft", "draft", "action"]
     dumped = json.dumps([v.model_dump(mode="json") for v in values], ensure_ascii=False)
     for canary in CANARIES:
         assert canary not in dumped

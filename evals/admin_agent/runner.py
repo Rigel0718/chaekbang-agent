@@ -18,6 +18,7 @@ from app.agent.models import AgentRun, AgentStep, StepKind
 from app.agent.profile import Profile
 from app.agent.tools import Tool, ToolContext, ToolInput
 from app.library.admin_agent import PROFILE_NAME
+from app.library.models.action import AdminAction
 from app.library.models.curation import Curation
 from app.library.services import admin_chat
 from evals.admin_agent.fixture import EvalLibraries
@@ -89,6 +90,24 @@ async def _intros(
     return list(rows)
 
 
+async def _action_states(
+    session: AsyncSession, library_id: int, calls: list[ToolCallRecord]
+) -> dict[int, str]:
+    ids = [
+        c.result["action_id"]
+        for c in calls
+        if c.name == "propose_holding_status" and isinstance(c.result, dict)
+    ]
+    if not ids:
+        return {}
+    rows = await session.execute(
+        select(AdminAction.id, AdminAction.status)
+        .where(AdminAction.library_id == library_id, AdminAction.id.in_(ids))
+        .execution_options(populate_existing=True)
+    )
+    return {row.id: str(row.status) for row in rows}
+
+
 def library_of(libraries: EvalLibraries, scenario: Scenario) -> int:
     return libraries.curation_id if scenario.curation else libraries.analysis_id
 
@@ -112,6 +131,7 @@ async def run_scenario(
     answer, done = events["answer"], events["done"]
     calls, input_tokens, output_tokens = await _calls(session, library_id, done["run_id"], results)
     intros = await _intros(session, library_id, calls)
+    action_states = await _action_states(session, library_id, calls)
     return TurnRecord(
         question=scenario.question,
         message=answer["message"],
@@ -119,6 +139,7 @@ async def run_scenario(
         status=done["status"],
         calls=calls,
         intros=intros,
+        action_states=action_states,
         input_tokens=input_tokens,
         output_tokens=output_tokens,
     )

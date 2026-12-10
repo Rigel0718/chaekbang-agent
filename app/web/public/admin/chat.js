@@ -1,8 +1,9 @@
-// 운영 대화: 답 문장과 그 아래 표·[초안 보기]를 글자로 보인다. 사건은 session, status, result, answer,
+// 운영 대화: 답 문장과 그 아래 표·초안 승인 카드·작업 확인 카드를 글자로 보인다. 사건은 session, status, result, answer,
 // done이다. result는 모아 두었다가 answer가 온 뒤에만 그리고, answer가 없으면 버린다.
 import { api, GENERIC_ERROR } from "../shared/api.js";
 import { button, el } from "../shared/dom.js";
 import { readEvents } from "../shared/sse.js";
+import { actionCard, draftCard } from "./cards.js";
 import { alertBox } from "./ui.js";
 
 const WAITING = "살펴보는 중…";
@@ -17,6 +18,8 @@ export const EXAMPLE_QUESTIONS = [
 ];
 // 초안 결과의 종류 → 승인 목록의 묶음
 const DRAFT_KINDS = { curation: "curations", purchase: "purchases" };
+// 작업 결과의 종류(카드가 작업 요청 API로 읽는다)
+const ACTION_KINDS = ["holding_status"];
 
 function isNumberColumn(rows, index) {
   return rows.some((row) => typeof row[index] === "number") && rows.every((row) => row[index] === null || typeof row[index] === "number");
@@ -73,15 +76,19 @@ export function createChat(ui) {
     node.scrollIntoView({ block: "nearest" });
   }
 
-  // 표는 받은 순서대로, 그다음 [초안 보기]. 모르는 kind는 건너뛴다
+  // 표는 받은 순서대로, 그다음 초안 승인 카드와 작업 확인 카드. 모르는 kind는 건너뛴다
   function showResults(reply, results) {
     for (const result of results) {
       if (result.kind === "table") reply.append(tableBlock(result));
     }
-    const drafts = results.filter((result) => result.kind === "draft" && result.draft in DRAFT_KINDS);
-    if (drafts.length === 0) return;
-    const buttons = drafts.map((result) => button("초안 보기", () => ui.onOpenDraft(DRAFT_KINDS[result.draft], result.id)));
-    reply.append(el("div", { className: "draft-actions", children: buttons }));
+    const hooks = { onDone: ui.onDone, onOpenDraft: ui.onOpenDraft, onUnauthorized: ui.onUnauthorized };
+    for (const result of results) {
+      if (result.kind === "draft" && result.draft in DRAFT_KINDS) {
+        reply.append(draftCard(DRAFT_KINDS[result.draft], result.id, hooks));
+      } else if (result.kind === "action" && ACTION_KINDS.includes(result.action)) {
+        reply.append(actionCard(result.id, hooks));
+      }
+    }
   }
 
   function setBusy(value) {

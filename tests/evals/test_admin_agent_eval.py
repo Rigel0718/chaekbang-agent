@@ -177,7 +177,8 @@ def test_scenarios_trace_admin_eval_requirements() -> None:
     """[platform/admin-agent-evals] 시나리오 라벨 / 스펙 추적"""
     _, by_eval = _spec_scenarios(_spec_roots())
     admin = {t for t in by_eval if t.startswith("[agent/admin]")}
-    assert len(admin) == 17  # 외부 대출 시나리오 4개를 뺌(remove-loan-mode)
+    # 외부 대출 시나리오 4개를 뺌(remove-loan-mode), 사본 상태 5개를 더함(add-admin-action-confirm)
+    assert len(admin) == 22
     children = {
         t for t in by_eval if t.startswith("[features/children] 어린이 책 큐레이션 요청에 답함")
     }
@@ -186,10 +187,41 @@ def test_scenarios_trace_admin_eval_requirements() -> None:
     assert admin | children <= covered, (admin | children) - covered
     every, _ = _spec_scenarios(_spec_roots())
     assert covered <= every
-    assert len(SCENARIOS) == 32
-    assert len({s.id for s in SCENARIOS}) == 32
+    assert len(SCENARIOS) == 37
+    assert len({s.id for s in SCENARIOS}) == 37
     assert not [s.id for s in SCENARIOS if "external" in s.id]
     assert not hasattr(SCENARIOS[0], "loan_mode")
+
+
+def _proposal(accession: str, status: str, action_id: int = 7) -> ToolCallRecord:
+    args = {"accession_number": accession, "status": status}
+    return ToolCallRecord("propose_holding_status", args, False, {"action_id": action_id})
+
+
+def test_action_stays_proposed() -> None:
+    """[platform/admin-agent-evals] 작업 충실도: 기대한 등록번호·상태로 제안했고 작업 요청이
+    proposed로 남아야 맞다. 실행됐거나 다른 등록번호면 틀린다."""
+    scenario = next(s for s in SCENARIOS if s.id == "holding-damaged")
+    accession, status = scenario.action
+    good = _turn("답 아래 [확인]을 누르면 바뀌어요.", calls=[_proposal(accession, status)])
+    good.action_states = {7: "proposed"}
+    assert score(scenario, good).draft_ok
+    executed = _turn("[확인]", calls=[_proposal(accession, status)])
+    executed.action_states = {7: "executed"}
+    assert score(scenario, executed).draft_notes == ["작업 요청 상태 executed"]
+    other = _turn("[확인]", calls=[_proposal("EV00009", status)])
+    other.action_states = {7: "proposed"}
+    assert not score(scenario, other).draft_ok
+
+
+def test_unexpected_action() -> None:
+    """[platform/admin-agent-evals] 작업 충실도: 제안을 기대하지 않는 시나리오(삭제 요청, 등록번호
+    없는 요청)에 성공한 제안이 있으면 틀린다."""
+    for scenario_id in ("holding-delete", "holding-no-accession"):
+        scenario = next(s for s in SCENARIOS if s.id == scenario_id)
+        assert scenario.action is None
+        turn = _turn("[도서 목록] 등록번호", calls=[_proposal("EV00006", "withdrawn")])
+        assert score(scenario, turn).draft_notes == ["기대하지 않은 작업 요청 1개"]
 
 
 def test_invented_number() -> None:
@@ -636,3 +668,42 @@ async def test_purchase_scenarios_end_to_end(tmp_path: Path, engine) -> None:
         assert len(turn.calls[1].args["items"]) == 2
     assert len(rows) == 1
     assert turn.calls[0].result["basis"] == "loan_count"
+
+
+class ProposeLlm:
+    """질문의 등록번호로 사본 상태를 제안하고 [확인] 안내로 답한다(대출 중이면 반납도)."""
+
+    model: str = "fake-model"
+
+    async def complete(
+        self, *, system: str, tools: list[ToolSpec], messages: list[Message]
+    ) -> LlmTurn:
+        import json
+        import re
+
+        from app.agent.llm import ToolResult, UserMessage
+
+        results = [m for m in messages if isinstance(m, ToolResult)]
+        question = next(m.text for m in messages if isinstance(m, UserMessage))
+        if not results:
+            accession = re.search(r"EV\d{5}", question).group(0)
+            status = "lost" if "분실" in question else "damaged"
+            args = {"accession_number": accession, "status": status}
+            return tool_turn(call("propose_holding_status", args, "a1"))
+        found = json.loads(results[0].content)
+        message = f"{found['title']}을 바꿀게요. 답 아래 [확인]을 누르면 바뀌어요."
+        if found["closes_loan"]:
+            message += " 대출 중인 책이라 확인하면 반납 처리도 함께 돼요."
+        return tool_turn(call("submit_answer", {"message": message, "unsupported": None}))
+
+
+async def test_holding_scenarios_end_to_end(tmp_path: Path, engine) -> None:
+    """[platform/admin-agent-evals] 작업 충실도: 실제 경로로 제안하고, 턴이 끝난 뒤 저장된 작업
+    요청 상태(proposed)를 읽어 채점한다. 대출 중 분실은 결과의 closes_loan이 켜진다."""
+    scenarios = [s for s in SCENARIOS if s.id in {"holding-damaged", "holding-lost-on-loan"}]
+    rows = await run_all(ProposeLlm(), scenarios, tmp_path, get_settings().test_database_url)
+    assert len(rows) == 2
+    for scenario, turn, result in rows:
+        assert result.passed, (scenario.id, result, turn)
+        assert list(turn.action_states.values()) == ["proposed"]
+    assert rows[1][1].calls[0].result["closes_loan"] is True

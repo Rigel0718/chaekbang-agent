@@ -199,6 +199,10 @@ export const api = {
   overdueLoanCount: () => request("/loans?status=overdue&limit=1").then((r) => r.json()),
   adminOpenMessages: (body, signal) => request("/admin-agent/messages", { method: "POST", body, signal }),
   adminEndSession: (id) => request(`/admin-agent/sessions/${id}`, { method: "DELETE" }),
+  // 작업 요청(운영 에이전트가 제안한 사본 상태 바꾸기): 읽기·확인·취소만. 만들기는 에이전트 tool만 한다.
+  adminAction: (id) => request(`/admin-actions/${id}`).then((r) => r.json()),
+  confirmAdminAction: (id) => request(`/admin-actions/${id}/confirm`, { method: "POST" }).then((r) => r.json()),
+  cancelAdminAction: (id) => request(`/admin-actions/${id}/cancel`, { method: "POST" }).then((r) => r.json()),
   // 승인 목록: kind는 curations | purchases. 한 종류의 경로는 APPROVAL_BASES 한 곳에 있다.
   approvalPending: (kind) =>
     request(`${APPROVAL_BASES[kind]}?status=pending_approval`).then((r) => r.json()),

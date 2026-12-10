@@ -8,7 +8,7 @@ const REJECT_LIMIT = 200; // 서버 반려 사유 상한과 같다
 const BUSY = "처리하는 중…";
 const NOT_FOUND = "그 초안을 찾지 못했어요.";
 
-const STATUS_LABELS = {
+export const STATUS_LABELS = {
   draft: "초안",
   pending_approval: "승인 대기",
   approved: "승인",
@@ -19,7 +19,8 @@ const STATUS_LABELS = {
 const REASON_KINDS = { book_request: "희망도서", popular: "인기", field_gap: "부족 분야", manual: "직접 입력" };
 const PRICE_SOURCES = { yes24_list_price: "YES24 정가" };
 
-const APPROVE_CONFIRM = {
+// [AI 도우미]의 승인 카드(chat.js)도 같은 확인 문구를 쓴다.
+export const APPROVE_CONFIRM = {
   curations: "승인할까요? 바로 게시돼 이용자가 볼 수 있어요.",
   purchases:
     "승인할까요? 정가로 금액을 기록하고 같은 ISBN의 희망도서를 처리 완료로 둬요. 승인한 뒤에는 수정할 수 없어요.",

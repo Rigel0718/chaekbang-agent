@@ -66,6 +66,14 @@ async def create_loan(
 async def return_loan(session: AsyncSession, library_id: int, accession_number: str) -> Loan:
     """등록번호로 그 사본의 반납 안 된 대출을 반납한다. 회원번호는 받지 않는다."""
     holding = await _lock_holding(session, library_id, accession_number)
+    loan = await close_open_loan(session, library_id, holding)
+    await session.commit()
+    return await get_loan(session, library_id, loan.id)
+
+
+async def close_open_loan(session: AsyncSession, library_id: int, holding: Holding) -> Loan:
+    """잠근 사본의 반납 안 된 대출에 오늘 반납을 기록하고 사본을 이용 가능으로 둔다. 커밋하지
+    않는다(반납, 대출 중 분실 작업이 함께 쓴다)."""
     loan = await session.scalar(
         select(Loan)
         .where(
@@ -79,8 +87,7 @@ async def return_loan(session: AsyncSession, library_id: int, accession_number: 
         raise ConflictError("대출 중인 책이 아니에요.")
     loan.returned_on = clock.today()
     holding.status = HoldingStatus.AVAILABLE
-    await session.commit()
-    return await get_loan(session, library_id, loan.id)
+    return loan
 
 
 async def get_loan(session: AsyncSession, library_id: int, loan_id: int) -> Loan:

@@ -19,7 +19,8 @@ from app.library.importing import rows as import_rows
 from app.library.importing.columns import LABELS
 from app.library.models.catalog import HoldingStatus
 from app.library.overdue_template import BODY_LIMIT
-from app.library.schemas.admin_results import DraftKind, DraftLink, TableResult
+from app.library.schemas.admin_action import AdminActionRead
+from app.library.schemas.admin_results import ActionLink, DraftKind, DraftLink, TableResult
 from app.library.schemas.book_request import BookRequestAdminRead
 from app.library.schemas.catalog import (
     BookSummary,
@@ -213,6 +214,9 @@ ALLOWED_CALLS = {
     "/book-requests/{id}": {"PATCH"},
     "/admin-agent/messages": {"POST"},
     "/admin-agent/sessions/{id}": {"DELETE"},
+    "/admin-actions/{id}": {"GET"},
+    "/admin-actions/{id}/confirm": {"POST"},
+    "/admin-actions/{id}/cancel": {"POST"},
     "/curations": {"GET"},
     "/curations/{id}": {"GET"},
     "/curations/{id}/approve": {"POST"},
@@ -746,7 +750,7 @@ def test_admin_chat_request_body_keys():
 
 def test_admin_chat_draws_results_after_answer():
     """[web-ui] 운영 대화의 표 / 사건 처리: result는 모으기만 하고 answer에서 그리며,
-    table과 draft 종류만 처리한다."""
+    table, draft, action 종류만 처리한다."""
     code = _admin_code("chat.js")
     assert 'else if (event.name === "result") results.push(event.data);' in code
     answer = code[code.index('event.name === "answer"') : code.index('event.name === "done"')]
@@ -756,6 +760,7 @@ def test_admin_chat_draws_results_after_answer():
     assert kinds == {
         TableResult.model_fields["kind"].default,
         DraftLink.model_fields["kind"].default,
+        ActionLink.model_fields["kind"].default,
     }
 
 
@@ -765,8 +770,72 @@ def test_admin_chat_result_table_reads_schema_fields():
     code = _admin_code("chat.js")
     read = set(re.findall(r"\bresult\.(\w+)", code))
     read |= set(re.findall(r"const \{ ([\w, ]+) \} = result;", code)[0].split(", "))
-    assert read <= set(TableResult.model_fields) | set(DraftLink.model_fields)
+    fields = set(TableResult.model_fields) | set(DraftLink.model_fields)
+    assert read <= fields | set(ActionLink.model_fields)
     assert "if (result.truncated)" in code and "${result.total}건 중 ${rows.length}건" in code
+
+
+def _card_calls(name: str) -> set[str]:
+    """cards.js의 카드 함수 하나가 부르는 api 항목 이름."""
+    code = _admin_code("cards.js")
+    body = code[code.index(f"export function {name}(") :]
+    body = body[: body.index("\n}\n")]
+    return set(re.findall(r"\bapi\.(\w+)\(", body))
+
+
+def test_admin_action_card_paths():
+    """[web-ui] 작업 확인 카드 / 확인 카드의 경로: 작업 카드는 작업 요청 읽기·확인·취소만 부른다."""
+    calls = _card_calls("actionCard")
+    assert calls == {"adminAction", "confirmAdminAction", "cancelAdminAction"}
+    entries = _api_entries()
+    paths = set().union(*(_entry_calls(entries[name]) for name in calls))
+    assert paths == {
+        ("/admin-actions/{id}", "GET"),
+        ("/admin-actions/{id}/confirm", "POST"),
+        ("/admin-actions/{id}/cancel", "POST"),
+    }
+    chat = _admin_code("chat.js")
+    actions = re.search(r"const ACTION_KINDS = \[([^\]]*)\];", chat).group(1)
+    action_kinds = set(get_args(ActionLink.model_fields["action"].annotation))
+    assert set(re.findall(r'"(\w+)"', actions)) == action_kinds
+    assert "actionCard(result.id, hooks)" in chat
+
+
+def test_admin_action_card_reads_schema_fields():
+    """[web-ui] 작업 확인 카드: 카드가 읽는 작업 요청 값은 `AdminActionRead` 필드이고, 버튼은
+    proposed일 때만 있으며 회원 값을 읽지 않는다."""
+    code = _admin_code("cards.js")
+    body = code[code.index("export function actionCard(") :].split("\n}\n")[0]
+    assert set(re.findall(r"\ba\.(\w+)", body)) <= set(AdminActionRead.model_fields)
+    assert body.index('if (a.status === "proposed")') < body.index('button("확인"')
+    assert 'button("확인", () => act(() => api.confirmAdminAction(id)), "primary")' in body
+    assert 'button("취소", () => act(() => api.cancelAdminAction(id)), "btn btn-quiet")' in body
+    for word in ("member", "phone", "name"):
+        assert word not in code, word
+
+
+def test_admin_draft_card_paths():
+    """[web-ui] 초안 승인 카드 / 승인 카드의 경로: 승인 카드는 초안 상세와 승인만 부르고
+    반려가 없다. [승인]은 승인 목록과 같은 확인 문구로 한 번 묻는다."""
+    calls = _card_calls("draftCard")
+    assert calls == {"approvalGet", "approve"}
+    entries = _api_entries()
+    paths = set().union(*(_entry_calls(entries[name]) for name in calls))
+    assert paths == {
+        ("/curations/{id}", "GET"),
+        ("/purchase-requests/{id}", "GET"),
+        ("/curations/{id}/approve", "POST"),
+        ("/purchase-requests/{id}/approve", "POST"),
+    }
+    code = _admin_code("cards.js")
+    assert "reject" not in code
+    assert 'import { APPROVE_CONFIRM, STATUS_LABELS } from "./approvals.js";' in code
+    assert "if (confirm(APPROVE_CONFIRM[kind])) act(() => api.approve(kind, id));" in code
+    # 성공·실패 뒤 승인 대기 수를 다시 센다(화면의 onDone)
+    assert "hooks.onDone();" in code
+    chat = _admin_code("chat.js")
+    assert "draftCard(DRAFT_KINDS[result.draft], result.id, hooks)" in chat
+    assert "onDone: ui.onDone" in chat
 
 
 def test_admin_draft_kinds_match_server_and_approval_groups():
@@ -787,7 +856,8 @@ def test_admin_open_draft_button_and_reveal():
     """[web-ui] 초안 보기: [초안 보기]는 승인 목록의 reveal을 거쳐 탭을 바꾸고, 대기에 없으면 전체
     보기로 찾은 뒤 없으면 알린다."""
     chat = _admin_code("chat.js")
-    assert 'button("초안 보기", () => ui.onOpenDraft(' in chat
+    assert "onOpenDraft: ui.onOpenDraft" in chat
+    assert 'button("초안 보기", () => hooks.onOpenDraft(kind, id)' in _admin_code("cards.js")
     main = _admin_code("main.js")
     assert "onOpenDraft: openDraft" in main
     assert "tabs.approvals.reveal(kind, id);" in main and 'location.hash = "approvals"' in main
