@@ -24,10 +24,11 @@ from app.central.models import Book
 from app.core import clock
 from app.core.embedding_text import TextKind
 from app.core.tenancy import get_owned
-from app.core.text import kdc_key, korean_order, match_key, strip_edition
+from app.core.text import kdc_key, korean_order
 from app.library.models.catalog import Holding, LibraryBook
 from app.library.models.circulation import Loan
 from app.library.recommendation.authors import same_author_books, writer_keys_sql
+from app.library.recommendation.editions import editions_of
 from app.library.recommendation.embeddings import book_vectors, neighbors_of
 from app.library.recommendation.ranking import RRF_K, Ranked, cap_series, fuse_rrf, mmr
 from app.library.recommendation.search import LABEL, recommendable_ids
@@ -337,45 +338,6 @@ async def co_loan_ranking(
     return await held_ranking(
         session, library_id, isbns, within=within, depth=depth, exclude=[library_book_id]
     )
-
-
-async def editions_of(
-    session: AsyncSession, library_id: int, library_book_ids: Sequence[int]
-) -> set[int]:
-    """기준 책들의 다른 판본(기준 책은 빼고). 그 기관의 책만 본다.
-
-    판본·묶음 표기를 지운 표시 서명에서 공백과 문장부호를 지운 값이 같고 지은이가 한 명 이상
-    겹치면 같은 책이다(`코스모스`와 `코스모스 (특별판)`, `총 균 쇠`와 `총, 균, 쇠`).
-    """
-    keys = writer_keys_sql().label("keys")
-    bases = (
-        await session.execute(
-            select(LibraryBook.id, _TITLE, keys)
-            .outerjoin(Book, Book.id == LibraryBook.book_id)
-            .where(LibraryBook.library_id == library_id, LibraryBook.id.in_(list(library_book_ids)))
-        )
-    ).all()
-    wanted = sorted({key for _, _, base_keys in bases for key in base_keys or ()})
-    if not wanted:
-        return set()
-    rows = await session.execute(
-        select(LibraryBook.id, _TITLE, keys)
-        .outerjoin(Book, Book.id == LibraryBook.book_id)
-        .where(
-            LibraryBook.library_id == library_id,
-            LibraryBook.id.not_in([base_id for base_id, _, _ in bases]),
-            writer_keys_sql().op("&&")(literal(wanted, ARRAY(Text))),
-        )
-    )
-    titles = [(match_key(strip_edition(title)), set(found or ())) for _, title, found in bases]
-    return {
-        book_id
-        for book_id, title, book_keys in rows
-        if any(
-            match_key(strip_edition(title)) == base_title and base_keys & set(book_keys or ())
-            for base_title, base_keys in titles
-        )
-    }
 
 
 def _default_signals() -> dict[str, float]:

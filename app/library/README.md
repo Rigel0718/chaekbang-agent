@@ -40,6 +40,7 @@
 | `recommendation/ranking.py` | 순수 함수: 역순위 합 `fuse_rrf`, 시리즈 묶기 `cap_series`, 결과 다양화 `mmr`. DB를 모른다 |
 | `recommendation/topic.py` | 주제로 찾기 `find_by_topic`(키워드·벡터 순위를 합침), 깊은 키워드 순위 `keyword_ranking`, 설정 `TopicSettings` |
 | `recommendation/related.py` | 비슷한 책 `find_similar`(같은 시리즈·같은 저자·KDC·벡터 이웃·함께 대출, 판본 제외 `editions_of`, 근거), 최근 기록 `find_from_history`(기록 신호), 우리 도서관 인기 `popular_ranking`, 정보나루 인기 `national_popular_ranking`, ISBN 순위 → 소장 책 `held_ranking`, 대출 신호 공급 `LoanSignals`, 벡터 근거만 있는 책의 최소 유사도, 설정 `SimilarSettings`·`HistorySettings` |
+| `recommendation/editions.py` | 같은 책의 판본 판정: 기준 책의 다른 판본 `editions_of`, 순위 목록에서 같은 책은 앞의 한 권만 `merge_editions` |
 | `recommendation/basis.py` | 관련 책의 근거 코드 `basis_codes`와 문구 `basis_texts`(순수 함수) |
 | `services/related.py` | 제품 경로: 비슷한 책 `similar_for_book`, 대화 세션의 책으로 최근 기록 `related_for_session`. REST와 tool이 이 함수만 부른다 |
 | `services/topic.py` | 제품 경로: 주제로 찾기 `search_by_topic`(기본 설정, 10권, 키워드 순위로 내려가기, 키워드 근거 없음), 질의 글을 낱말로 나눠 부르는 `search_topic_text`(REST용), 실행 값 이름 `QUERY_ENCODER`. 소장 도서 검색 tool이 이 함수만 부른다 |
@@ -160,7 +161,7 @@
 
 - `find_similar`는 기준 책 하나에서 후보 순위를 만든다. 신호는 같은 시리즈(공식 서지 시리즈 키), 같은 저자(`same_author_books`), 같은 KDC 세목(표시 KDC가 소수점 첫째 자리까지 같음), 벡터 이웃(기준 책의 **저장된** 벡터, `neighbors_of`)이다. 질의를 인코딩하지 않아 임베딩 서버 없이 돌고, 인코더 대신 모델 이름을 받는다.
 - 합치기는 RRF(`fuse_rrf`) 또는 규칙 신호 먼저(`fuse_priority`: 시리즈 → 저자 → KDC → 벡터)다. 결과마다 신호별 순위(근거)가 있다. 시리즈 묶기와 MMR은 주제로 찾기의 함수를 쓴다.
-- 기준 책 자신과 같은 책의 다른 판본은 내지 않는다. 판본 규칙은 `editions_of`다: 판본·묶음 표기를 지운 표시 서명에서 공백·문장부호를 지운 값이 같고 지은이가 겹친다. 괄호 안 권 표기(`(봄·여름)`)도 판본으로 본다(한계).
+- 기준 책 자신과 같은 책의 다른 판본은 내지 않는다. 판본 규칙은 `recommendation/editions.py`의 `editions_of`다: 판본·묶음 표기를 지운 표시 서명에서 공백·문장부호를 지운 값이 같고 지은이가 겹친다. 괄호 안 권 표기(`(봄·여름)`)도 판본으로 본다(한계).
 - `category_scope`는 벡터 이웃을 같은 외부 분류 원문 안으로 좁힌다. 외부 분류는 상위 분야라 KDC 세목 대신으로 쓰지 않는다.
 - 같은 KDC의 단위(`kdc_level`)는 세목(기본, 소수점 첫째 자리까지), 세 자리, 계층(세목 먼저, 그다음 세 자리)이고, 단위 안 순서(`kdc_order`)는 서명 순(기본) 또는 기준 책 벡터 순이다. `kdc_scope`는 진단용으로 벡터 이웃을 같은 KDC 단위 안으로 좁힌다.
 - 함께 대출(`co_loan`)은 정보나루 함께 대출 ISBN 순위에서 그 기관이 가진 추천 가능한 책만 남긴 순위다(`held_ranking`: 공식 서지 ISBN 먼저, 없으면 기관 도서 ISBN). 순위는 `LoanSignals`가 준다(실험은 파일, 제품 테이블은 정보나루 약관 확인 뒤 `add-loan-signal-store`에서). `mania`·`reader`는 진단 신호다. ISBN 없는 기준 책이나 공급이 없으면 비어 있다.
@@ -175,6 +176,7 @@
   - 저장된 벡터만 쓴다. 모델 이름은 설정의 `embedding_model`이고 임베딩 서버를 부르지 않는다. 적재 전인 책은 벡터 이웃이 비어 규칙 신호만 남는다. 새 책은 `scripts/embed_books.py --incremental`로 적재한다.
   - 대출 신호 공급이 없다. 함께 대출은 비고, 인기 채우기는 우리 도서관 인기에서 끝난다. 정보나루 인기는 테이블이 생긴 뒤(`add-loan-signal-store`)다. 대출 행이 없는 기관이면 "아무거나"는 빈 결과다.
   - 기준 책은 그 기관의 찾을 수 있는 책이어야 한다(`get_findable`). 아니면 NotFoundError(404)다.
+- **판본 합치기**(`dedupe-result-editions`): 제품 경로(`services/related.py`, `services/topic.py`의 순위·키워드 순위로 내려가기·둘러보기)는 결과에 같은 책의 판본이 여럿이면 앞의 한 권만 남긴다(`merge_editions`). 순위 함수에 정한 권수의 두 배를 받아 합친 뒤 자른다(합치기 전 앞 권수의 순서는 같다). 순위 함수(`find_similar`, `find_from_history`, `find_by_topic`)는 실험이 그대로 부르므로 거기서 합치지 않는다. 서명·저자 찾기는 합치지 않는다. 카드에 다른 판본을 보이지 않는다(판본 줄·책갈피를 해 보고 뺐다, roadmap 미룬 일).
 - 결과마다 근거 코드(오른 신호 모두)와 문구(두 개까지)가 있다(`recommendation/basis.py`). 순서는 시리즈 → 지은이 → 분류 → 내용 → 인기다. 분류 문구는 그 책의 표시 KDC 세목(`같은 분류 813.7`)이다. 지은이 이름은 넣지 않는다(카드에 있다).
 - **범위 제공자**: 기관 개별 기능은 `hooks.register_related_scope`로 기준 책(들)에 따라 결과를 좁힐 조건을 등록한다. 공통 코드는 조건의 뜻을 모르고, 부르는 쪽 `within`과 등록된 조건을 모두 건다. 서버를 거치지 않는 진입점(평가)도 같은 등록을 해야 한다.
 - 질의, 실행 기록, 노출 기록을 남기지 않는다.
