@@ -16,7 +16,7 @@ MVP 대상은 작은도서관이다. 독립서점은 2단계 '모드'(대출 대
 ## 현재 단계
 
 <!-- 이 절은 세 줄까지만. 결정·수치·미룬 일은 docs/roadmap.md에 쓴다. -->
-진행 중: 없음 · 끝난 최근 change: `prepare-bench-eval-collections`(벤치 작은도서관 평가 장서 준비) · 다음 change: 두 기관으로 에이전트·검색 평가(propose 전)
+진행 중: 없음 · 끝난 최근 change: `evaluate-bench-agents`(벤치 두 기관 검색·운영 분석·대화 규칙 평가) · 다음 change: 두 기관 대화 추천 어울림 라벨(propose 전)
 change 순서와 상태, 확정된 기본값(임베딩 텍스트, 주제로 찾기, 비슷한 책, 최근 기록), 미룬 일은 `docs/roadmap.md`에 있다.
 
 ## OpenSpec 작업 규칙
@@ -92,9 +92,12 @@ uv run python -m evals.catalog_search        # 서명·저자 찾기 평가 (표
 uv run python -m evals.conversation           # 대화 추천 평가 (LLM 호출, 승인 먼저. 실험 장서·임베딩 서버 필요)
 uv run python -m evals.admin_agent            # 운영 에이전트 분석 질문 평가 (LLM 호출, 승인 먼저. 가상 기관, 임베딩 서버 없음)
 uv run python -m evals.bench.report           # 벤치 장서 요약: 벤치용 DB(chaekbang_bench)의 겹침과 적재 숫자 (읽기만. 받기·싣기는 정보나루 호출이라 승인 먼저)
+uv run python -m evals.bench_eval search      # 벤치 두 기관 서명·저자 찾기 평가 (LLM 없음, 벤치용 DB 트랜잭션 되돌림)
+uv run python -m evals.bench_eval admin       # 벤치 운영 분석 평가 (LLM 호출, --dry-run으로 턴 수 먼저, 승인 먼저)
+uv run python -m evals.bench_eval chat        # 벤치 대화 추천 규칙 검사 (LLM 호출, 임베딩 서버 필요, 승인 먼저)
 ```
 
-추천 실험과 실험 장서 명령은 `evals/recommendation/README.md`, `evals/collection/README.md`에, 벤치 장서 명령은 `evals/bench/README.md`에 있다.
+추천 실험과 실험 장서 명령은 `evals/recommendation/README.md`, `evals/collection/README.md`에, 벤치 장서 명령은 `evals/bench/README.md`에, 벤치 평가는 `evals/bench_eval/README.md`에 있다.
 
 ## 디렉터리 구조
 
