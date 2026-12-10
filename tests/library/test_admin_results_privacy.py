@@ -26,6 +26,7 @@ from app.library.analytics_tools import (
     analytics_tools,
 )
 from app.library.curation_tools import DRAFT_CURATION
+from app.library.overdue_tools import PREPARE_OVERDUE_MESSAGES
 from app.library.purchase_tools import DRAFT_PURCHASE_REQUEST
 from tests.conftest import Tenant
 from tests.helpers import VALID_ISBN, add_held_book, add_member
@@ -162,7 +163,8 @@ async def test_planted_member_values_absent(session: AsyncSession, library_a: Te
             {"accession_number": late_accession, "status": "lost"},
         )
     )
-    assert [v.kind for v in values[-3:]] == ["draft", "draft", "action"]
+    values.append(await _draft(session, library_a.id, PREPARE_OVERDUE_MESSAGES, {}))
+    assert [v.kind for v in values[-4:]] == ["draft", "draft", "action", "action"]
     dumped = json.dumps([v.model_dump(mode="json") for v in values], ensure_ascii=False)
     for canary in CANARIES:
         assert canary not in dumped

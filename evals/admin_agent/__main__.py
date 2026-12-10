@@ -76,6 +76,7 @@ def _record(index: int, scenario: Scenario, turn: TurnRecord, result: Score) -> 
             "draft": scenario.draft,
             "purchase": scenario.purchase,
             "action": scenario.action,
+            "messages": scenario.messages,
         },
         "score": asdict(result),
         "turn": asdict(turn),

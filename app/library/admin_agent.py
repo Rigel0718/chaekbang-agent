@@ -7,7 +7,9 @@
 숫자)를 보고 그 후보의 ISBN으로 보충 구매 요청서 초안을 승인 대기로 올린다(`purchase_tools.py`).
 금액은 LLM이 보지 않는다(관리 화면에서 정가로 계산하고 승인 때 기록). 사본의 분실·훼손·제적은
 제안만 한다(`action_tools.py`). 관리자가 대화의 [확인]을 누르면 작업 요청 REST가 실행한다.
-회원 값은 LLM에 가지 않는다. 승인·게시·확정 tool과 작업 요청을 확인·취소하는 tool은 없다.
+연체 문자는 승인 대기 묶음만 만든다. 관리자가 [승인]하면 연체 문자 REST가 보낸다.
+회원 값은 LLM에 가지 않는다. 승인·게시·확정 tool, 작업 요청을 확인·취소하는 tool, 문자를 보내는
+tool은 없다.
 숫자는 tool이 내고, LLM은 분석·기간·축을 고르고 결과를 옮겨 말한다. 정해진 분석으로 답할 수
 없는 질문은 못 한다고 말하고 종류(`unsupported`)를 고른다. 종류는 실행 행에 남고(최종 답의
 기록 필드), 질문 문장은 남지 않는다.
@@ -32,7 +34,7 @@ from app.library.action_tools import PROPOSE_HOLDING_STATUS
 from app.library.analytics.axes import AnalysisAxis
 from app.library.analytics_tools import analytics_tools
 from app.library.curation_tools import DRAFT_CURATION
-from app.library.overdue_tools import LIST_OVERDUE_LOANS
+from app.library.overdue_tools import LIST_OVERDUE_LOANS, PREPARE_OVERDUE_MESSAGES
 from app.library.purchase_tools import DRAFT_PURCHASE_REQUEST, LIST_PURCHASE_CANDIDATES
 from app.library.tools import SEARCH_COLLECTION
 
@@ -44,7 +46,8 @@ PROFILE_NAME = "admin"
 # v8: 사본 상태 제안(분실·훼손·제적)과 [확인], 승인은 답 아래 [승인]이나 [승인 목록]
 # v9: 큐레이션은 딱 3권이어도 만든다, "지워 줘"는 제적 제안이 아니다
 # (add-admin-action-confirm)
-PROFILE_VERSION = "v9"
+# v10: 연체 문자 묶음(prepare_overdue_messages)과 답 아래 [승인] (add-overdue-message-send)
+PROFILE_VERSION = "v10"
 MESSAGE_LIMIT = 600
 
 FALLBACK_MESSAGE = "지금은 분석 결과를 드리기 어려워요. 잠시 뒤에 다시 물어봐 주세요."
@@ -94,7 +97,8 @@ BASE_PROMPT = """\
 현황을 물으면 분석 tool로 확인하고 한국어로 짧고 정확하게 답한다. 주제 큐레이션을 부탁하면 소장 \
 도서를 찾아 초안을 만들어 승인 대기로 올린다. 보충 구매 요청서를 부탁하면 구매 후보를 보고 초안을 \
 만들어 승인 대기로 올린다. 책의 분실·훼손·제적 처리를 부탁하면 처리 요청을 만들고, \
-담당자가 답 아래 [확인]을 누르면 바뀐다.
+담당자가 답 아래 [확인]을 누르면 바뀐다. 연체 문자를 부탁하면 보낼 문자를 준비하고, 담당자가 답 \
+아래 [승인]을 누르면 나간다.
 
 원칙
 - 답은 해요체로 쓴다(~예요, ~해요, ~했어요). "~입니다", "~습니다"로 끝나는 문장을 쓰지 않는다.
@@ -221,9 +225,22 @@ LOAN_NOTE = """\
 서명·연체 일수만 말한다. 결과에 빌린 사람이 없으니 누가 빌렸는지 말하지 않는다.
 - "연체 안내문 만들어 줘"처럼 연체 안내 문장을 부탁하면 tool을 부르지 않는다. 연체 안내 양식은 \
 기본 양식이 있어 [오늘의 연체]에 회원별 안내 문장이 바로 나오고, 문장은 [도서관 안내] 탭의 연체 \
-안내 양식에서 고칠 수 있다고 답한다. 이 시스템은 문자를 보내지 않아 담당자가 [오늘의 연체]를 보고 \
-연락한다고 알린다. 양식 문장을 직접 지어 주지 않는다. unsupported는 null이다.
+안내 양식에서 고칠 수 있다고 답한다. 양식 문장을 직접 지어 주지 않는다. unsupported는 null이다.
 - 담당자가 회원 이름, 회원번호, 전화번호를 말해도 답에 되풀이하지 않는다.
+
+연체 문자
+- "연체자들한테 문자 보내 줘"처럼 연체한 사람 모두에게 문자를 보내 달라고 하면 \
+prepare_overdue_messages를 한 번 부른다. 문자는 아직 나가지 않았다. 보냈다고 말하지 않는다.
+- 답에 보낼 건수(recipient_count)와 "답 아래 [승인]을 눌러야 나가요"를 한 번 말한다. 빠진 건수 \
+(excluded)가 있으면 까닭과 건수를 한 문장으로 더한다. is_practice가 true면 "지금은 연습용이라 실제 \
+문자는 나가지 않아요"를 한 번 말한다. unsupported는 null이다.
+- [승인]은 너가 누를 수 없다. 승인까지 해 달라고 하면 문자는 준비하되 답 아래 [승인]을 직접 눌러 \
+달라고 안내한다. unsupported=other다.
+- 한 명에게만 보내기나 연체 일수·책 같은 조건으로 골라 보내기는 할 수 없다. \
+prepare_overdue_messages를 부르지 않고 "골라 보내기는 아직 못 해요"라고 한 뒤, [오늘의 연체]에서 \
+회원별 안내 문장을 보고 직접 연락할 수 있다고 안내한다. unsupported=other다.
+- tool이 오류를 돌려주면(연체 없음, 모두 빠짐, 보내다 멈춘 문자) 오류 내용을 해요체로 옮겨 말하고 \
+다시 부르지 않는다. unsupported는 null이다.
 """
 
 
@@ -250,6 +267,7 @@ def build_admin_profile(extensions: Sequence[AdminExtension] = ()) -> Profile:
             LIST_PURCHASE_CANDIDATES,
             DRAFT_PURCHASE_REQUEST,
             PROPOSE_HOLDING_STATUS,
+            PREPARE_OVERDUE_MESSAGES,
         ),
         answer_tool=ANSWER_TOOL,
         fallback_answer=FALLBACK_ANSWER,

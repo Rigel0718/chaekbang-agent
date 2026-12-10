@@ -4,9 +4,11 @@ from datetime import date
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.library.models.overdue_message import ExclusionReason, MessageStatus
 from app.library.overdue_template import BODY_LIMIT
 
 __all__ = [
+    "LastMessageRead",
     "NoticeLine",
     "NoticeList",
     "OverdueLoanItem",
@@ -30,6 +32,11 @@ class TemplateRead(BaseModel):
     default_body: str
 
 
+class LastMessageRead(BaseModel):
+    sent_on: date  # 묶음 날짜
+    status: MessageStatus  # sent, failed, unknown
+
+
 class NoticeLine(BaseModel):
     """연체 대출 한 건. 회원 값은 이 관리자용 목록에만 있다."""
 
@@ -41,6 +48,8 @@ class NoticeLine(BaseModel):
     due_on: date
     overdue_days: int
     message: str
+    exclusion: ExclusionReason | None  # 지금 연체 문자를 보낸다면 빠지는 까닭
+    last_message: LastMessageRead | None  # 지금 발송기로 보낸 마지막 문자
 
 
 class NoticeList(BaseModel):

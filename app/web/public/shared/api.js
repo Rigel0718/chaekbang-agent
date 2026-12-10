@@ -220,6 +220,12 @@ export const api = {
   closeBookRequest: (id) =>
     request(`/book-requests/${id}`, { method: "PATCH", body: { status: "closed" } }).then((r) => r.json()),
   overdueToday: () => request("/overdue-notices/today").then((r) => r.json()),
+  // 연체 문자: 만들기(승인 대기, 아무것도 나가지 않음) → 승인(보냄) → 멈추면 이어서 보내기. 본문이 없다.
+  createOverdueMessages: () => request("/overdue-messages", { method: "POST" }).then((r) => r.json()),
+  recentOverdueMessages: () => request("/overdue-messages?limit=1").then((r) => r.json()),
+  overdueMessage: (id) => request(`/overdue-messages/${id}`).then((r) => r.json()),
+  approveOverdueMessage: (id) => request(`/overdue-messages/${id}/approve`, { method: "POST" }).then((r) => r.json()),
+  resumeOverdueMessage: (id) => request(`/overdue-messages/${id}/resume`, { method: "POST" }).then((r) => r.json()),
   // 연체 안내 양식([도서관 안내] 맨 아래 칸). 되돌리기는 204라 본문이 없다.
   overdueTemplate: () => request("/overdue-notice-template").then((r) => r.json()),
   saveOverdueTemplate: (body) =>

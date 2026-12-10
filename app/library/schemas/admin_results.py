@@ -51,11 +51,11 @@ class DraftLink(BaseModel):
     id: int
 
 
-ActionKindName = Literal["holding_status"]
+ActionKindName = Literal["holding_status", "overdue_messages"]
 
 
 class ActionLink(BaseModel):
-    """작업 요청의 종류와 id. 화면이 작업 요청 API로 내용을 읽는다(서명·상태를 싣지 않는다)."""
+    """작업의 종류와 id(작업 요청, 연체 문자 묶음). 화면이 그 종류의 API로 내용을 읽는다."""
 
     model_config = ConfigDict(extra="forbid")
 

@@ -5,7 +5,7 @@
 
 from fastapi import APIRouter, Response, status
 
-from app.library.deps import AdminStaff, Session
+from app.library.deps import AdminStaff, Sender, Session
 from app.library.schemas.overdue_notice import NoticeList, TemplateRead, TemplateWrite
 from app.library.services import overdue_notices as svc
 
@@ -33,6 +33,6 @@ async def reset_template(staff: AdminStaff, session: Session):
 
 
 @notices_router.get("/today", response_model=NoticeList)
-async def notice_list(staff: AdminStaff, session: Session):
+async def notice_list(staff: AdminStaff, session: Session, sender: Sender):
     """지금의 연체 대출마다 쓰는 양식으로 채운 문안. 요청할 때마다 계산하고 저장하지 않는다."""
-    return await svc.notice_list(session, staff.library_id)
+    return await svc.notice_list(session, staff.library_id, sender.name)

@@ -21,7 +21,14 @@ from app.library.models.catalog import Holding, LibraryBook
 from app.library.models.circulation import Loan, Member
 from app.library.models.library import Library
 from app.library.privacy import mask_personal
-from app.library.schemas.overdue_notice import NoticeLine, NoticeList, TemplateRead, TemplateWrite
+from app.library.schemas.overdue_notice import (
+    LastMessageRead,
+    NoticeLine,
+    NoticeList,
+    TemplateRead,
+    TemplateWrite,
+)
+from app.library.services.overdue_exclusion import exclusion_of, last_messages
 
 PERSONAL_IN_BODY = (
     "양식에 전화번호·이메일·회원번호 같은 개인정보가 있어요. 회원 값은 자리표시로만 써 주세요."
@@ -40,6 +47,7 @@ class OverdueLoan:
     member_number: str
     name: str
     phone: str | None
+    message_opt_out: bool
 
 
 async def _library(session: AsyncSession, library_id: int) -> Library:
@@ -89,14 +97,19 @@ async def reset_template(session: AsyncSession, library_id: int) -> None:
 
 
 async def overdue_loans(
-    session: AsyncSession, library_id: int, today: date | None = None
+    session: AsyncSession,
+    library_id: int,
+    today: date | None = None,
+    *,
+    loan_id: int | None = None,
 ) -> list[OverdueLoan]:
     """연체 대출을 회원번호, 반납 예정일, 대출 id 순으로 돌려준다(`services/loans.py`와 같은 조건).
+    loan_id를 주면 그 대출만 본다(아직 연체인지 다시 볼 때).
 
     서명은 공식 서지를 먼저 쓴다. 미반납 대출은 저장 계층이 회원을 요구하므로 회원은 늘 있다.
     """
     today = today or clock.today()
-    rows = await session.execute(
+    query = (
         select(
             Loan.id,
             Loan.due_on,
@@ -106,6 +119,7 @@ async def overdue_loans(
             Member.member_number,
             Member.name,
             Member.phone,
+            Member.message_opt_out,
         )
         .join(
             Holding,
@@ -123,6 +137,8 @@ async def overdue_loans(
         .where(Loan.library_id == library_id, Loan.returned_on.is_(None), Loan.due_on < today)
         .order_by(Member.member_number, Loan.due_on, Loan.id)
     )
+    if loan_id is not None:
+        query = query.where(Loan.id == loan_id)
     return [
         OverdueLoan(
             loan_id=row.id,
@@ -133,8 +149,9 @@ async def overdue_loans(
             member_number=row.member_number,
             name=row.name,
             phone=row.phone,
+            message_opt_out=row.message_opt_out,
         )
-        for row in rows
+        for row in await session.execute(query)
     ]
 
 
@@ -152,12 +169,16 @@ def fill_message(body: str, loan: OverdueLoan, library_name: str) -> str:
     )
 
 
-async def notice_list(session: AsyncSession, library_id: int) -> NoticeList:
-    """지금의 연체 대출마다 쓰는 양식으로 채운 문안. 양식은 늘 있다. 저장하지 않는다."""
+async def notice_list(session: AsyncSession, library_id: int, sender_name: str) -> NoticeList:
+    """지금의 연체 대출마다 쓰는 양식으로 채운 문안. 양식은 늘 있다. 저장하지 않는다.
+
+    줄마다 지금 연체 문자를 보낸다면 빠지는 까닭과 그 발송기로 보낸 마지막 문자를 함께 준다.
+    """
     library = await _library(session, library_id)
     body = current_body(library)
     today = clock.today()
     loans = await overdue_loans(session, library_id, today)
+    last = await last_messages(session, library_id, sender_name)
     return NoticeList(
         today=today,
         is_default=library.overdue_notice_body is None,
@@ -172,6 +193,17 @@ async def notice_list(session: AsyncSession, library_id: int) -> NoticeList:
                 due_on=loan.due_on,
                 overdue_days=loan.overdue_days,
                 message=fill_message(body, loan, library.name),
+                exclusion=exclusion_of(
+                    opted_out=loan.message_opt_out,
+                    phone=loan.phone,
+                    last=last.get(loan.loan_id),
+                    today=today,
+                ),
+                last_message=(
+                    LastMessageRead(sent_on=sent.on, status=sent.status)
+                    if (sent := last.get(loan.loan_id))
+                    else None
+                ),
             )
             for loan in loans
         ],

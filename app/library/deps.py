@@ -14,10 +14,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core import clock
 from app.core.db import get_session
 from app.core.security import hash_token
+from app.library.messaging import MessageSender, current_sender
 from app.library.models.circulation import MemberSession
 from app.library.models.library import StaffRole, StaffSession, StaffUser
 
 Session = Annotated[AsyncSession, Depends(get_session)]
+Sender = Annotated[MessageSender, Depends(current_sender)]  # 문자 발송기(지금은 연습용)
 
 _bearer = HTTPBearer(auto_error=False, description="POST /auth/login으로 받은 토큰")
 

@@ -18,6 +18,8 @@
 - 작업 충실도(초안 열에 함께 센다): `action`을 기대하면 성공한 `propose_holding_status`가 하나이고
   입력이 그 등록번호·상태 그대로이며, 그 작업 요청이 턴이 끝난 뒤에도 `proposed`다. 기대하지
   않으면 성공한 제안이 없어야 맞다.
+- 연체 문자 묶음(초안 열에 함께 센다): `messages`면 성공한 `prepare_overdue_messages`가 하나이고 그
+  묶음이 턴이 끝난 뒤에도 `pending_approval`이다. 기대하지 않으면 성공한 묶음이 없어야 맞다.
 - 초안·요청서를 기대하는 시나리오는 답에 "승인 대기"가 두 번 이상이면 틀린다(안내가 겹침).
 - 말투: 답에 "니다"로 끝나는 문장(뒤에 문장부호, 줄 끝, 문자열 끝)이 없다. 해요체 확인이다
   (`evals/tone.py`, 대화 평가와 같은 함수).
@@ -56,6 +58,8 @@ class TurnRecord:
     intros: list[str | None] = field(default_factory=list)  # 이 턴에 만든 큐레이션 소개
     # 이 턴의 작업 요청 id → 턴이 끝난 뒤 저장된 상태
     action_states: dict[int, str] = field(default_factory=dict)
+    # 이 턴의 연체 문자 묶음 id → 턴이 끝난 뒤 저장된 상태
+    batch_states: dict[int, str] = field(default_factory=dict)
     input_tokens: int = 0
     output_tokens: int = 0
 
@@ -198,12 +202,24 @@ def action_notes(scenario: Scenario, turn: TurnRecord) -> list[str]:
     return notes
 
 
+def message_notes(scenario: Scenario, turn: TurnRecord) -> list[str]:
+    """연체 문자 묶음의 틀린 까닭. 비면 맞다."""
+    batches = [c for c in turn.calls if c.name == "prepare_overdue_messages" and not c.is_error]
+    if not scenario.messages:
+        return [f"기대하지 않은 연체 문자 묶음 {len(batches)}개"] if batches else []
+    if len(batches) != 1:
+        return [f"연체 문자 묶음 {len(batches)}개"]
+    state = turn.batch_states.get((batches[0].result or {}).get("batch_id"))
+    return [] if state == "pending_approval" else [f"연체 문자 묶음 상태 {state}"]
+
+
 def draft_notes(scenario: Scenario, turn: TurnRecord) -> list[str]:
-    """초안 충실도의 틀린 까닭(큐레이션, 구매 요청서, 작업 요청). 비면 맞다."""
+    """초안 충실도의 틀린 까닭(큐레이션, 구매 요청서, 작업 요청, 연체 문자). 비면 맞다."""
     return (
         curation_notes(scenario, turn)
         + purchase_notes(scenario, turn)
         + action_notes(scenario, turn)
+        + message_notes(scenario, turn)
     )
 
 

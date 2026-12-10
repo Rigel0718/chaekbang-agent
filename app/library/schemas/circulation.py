@@ -50,10 +50,11 @@ class MemberCreate(BaseModel):
 class MemberUpdate(PatchModel):
     """번호는 바꿀 수만 있고 지울 수 없다. 번호 없는 기존 회원은 번호 없이 이름만 고친다."""
 
-    NOT_NULL_FIELDS = ("name", "phone")
+    NOT_NULL_FIELDS = ("name", "phone", "message_opt_out")
 
     name: NonEmpty | None = None
     phone: Phone = None
+    message_opt_out: bool | None = None  # 문자 수신 거부. 켜면 연체 문자를 보내지 않는다
 
 
 class MemberRead(ReadModel):
@@ -61,6 +62,7 @@ class MemberRead(ReadModel):
     member_number: str
     name: str
     phone: str | None
+    message_opt_out: bool
     created_at: datetime
 
 

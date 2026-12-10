@@ -14,6 +14,7 @@ from app.library.models import (
     embedding,
     guide,
     library,
+    overdue_message,
     purchase_request,
 )
 from app.operator import models as operator
@@ -50,6 +51,8 @@ TENANT_TABLES: set[str] = {
     "purchase_request_items",
     "basket_items",
     "admin_actions",
+    "overdue_message_batches",
+    "overdue_messages",
 }
 
 __all__ = [
@@ -70,5 +73,6 @@ __all__ = [
     "guide",
     "library",
     "operator",
+    "overdue_message",
     "purchase_request",
 ]

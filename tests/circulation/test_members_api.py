@@ -27,8 +27,15 @@ async def test_create_member(admin_client: AsyncClient) -> None:
     assert res.status_code == 201
     body = res.json()
     assert (body["member_number"], body["name"]) == ("M0001", "김이용")
-    # 최소 정보: 회원번호, 이름, 전화번호 외의 개인정보 필드가 없다
-    assert set(body) == {"id", "member_number", "name", "phone", "created_at"}
+    # 최소 정보: 회원번호, 이름, 전화번호와 수신 거부 표시 외의 개인정보 필드가 없다
+    assert set(body) == {
+        "id",
+        "member_number",
+        "name",
+        "phone",
+        "message_opt_out",
+        "created_at",
+    }
     assert body["phone"] == "01012345678"
 
 
@@ -666,3 +673,49 @@ async def test_activity_kiosk(
     """[circulation/members] 회원 한 명의 지금 이용 보기 / 키오스크"""
     member = await add_member(session, library_a.id, "M0001")
     assert (await kiosk_client.get(f"/members/{member['id']}/activity")).status_code == 403
+
+
+# --- 문자 수신 거부(add-overdue-message-send) ---
+
+
+async def test_opt_out_default(admin_client: AsyncClient) -> None:
+    """[circulation/members] 문자 수신 거부 / 처음 값"""
+    res = await admin_client.post("/members", json={"name": "김이용", "phone": "01012345678"})
+    assert res.status_code == 201
+    assert res.json()["message_opt_out"] is False
+    assert (await admin_client.get("/members")).json()["items"][0]["message_opt_out"] is False
+
+
+async def test_opt_out_turn_on_and_off(admin_client: AsyncClient) -> None:
+    """[circulation/members] 문자 수신 거부 / 켜기(회원 API, 묶음에서 빠지는 것은
+    tests/library/test_overdue_messages.py)"""
+    created = (
+        await admin_client.post("/members", json={"name": "김이용", "phone": "01012345678"})
+    ).json()
+    url = f"/members/{created['id']}"
+    on = await admin_client.patch(url, json={"message_opt_out": True})
+    assert on.status_code == 200
+    assert on.json() == {**created, "message_opt_out": True}
+    off = await admin_client.patch(url, json={"message_opt_out": False})
+    assert off.json() == created
+
+
+async def test_opt_out_null(admin_client: AsyncClient) -> None:
+    """[circulation/members] 문자 수신 거부 / null"""
+    created = (
+        await admin_client.post("/members", json={"name": "김이용", "phone": "01012345678"})
+    ).json()
+    url = f"/members/{created['id']}"
+    await admin_client.patch(url, json={"message_opt_out": True})
+    assert (await admin_client.patch(url, json={"message_opt_out": None})).status_code == 422
+    assert (await admin_client.get(url)).json()["message_opt_out"] is True
+
+
+async def test_opt_out_other_library(
+    admin_client: AsyncClient, session: AsyncSession, library_b: Tenant
+) -> None:
+    """[circulation/members] 문자 수신 거부 / 다른 기관 회원"""
+    member = await add_member(session, library_b.id, "M0001", phone="01012345678")
+    res = await admin_client.patch(f"/members/{member['id']}", json={"message_opt_out": True})
+    assert res.status_code == 404
+    assert (await fetch(session, "members", member["id"]))["message_opt_out"] is False

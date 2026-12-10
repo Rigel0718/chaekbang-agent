@@ -13,8 +13,9 @@ from app.core.config import get_settings
 from app.features.children.analytics import AUDIENCE_AXIS
 from app.library.analytics.periods import PeriodPreset
 from app.library.analytics.scope import BookFilter
+from app.library.messaging import FakeSender
 from app.library.models.library import Library
-from app.library.services import analytics
+from app.library.services import analytics, overdue_messages
 from app.library.services.purchase_candidates import purchase_candidates
 from evals.admin_agent import score as score_module
 from evals.admin_agent.__main__ import METRIC_NAMES, run_all
@@ -177,8 +178,9 @@ def test_scenarios_trace_admin_eval_requirements() -> None:
     """[platform/admin-agent-evals] 시나리오 라벨 / 스펙 추적"""
     _, by_eval = _spec_scenarios(_spec_roots())
     admin = {t for t in by_eval if t.startswith("[agent/admin]")}
-    # 외부 대출 시나리오 4개를 뺌(remove-loan-mode), 사본 상태 5개를 더함(add-admin-action-confirm)
-    assert len(admin) == 22
+    # 외부 대출 4개를 뺌(remove-loan-mode), 사본 상태 5개(add-admin-action-confirm)와 연체 문자
+    # 4개(add-overdue-message-send)를 더함
+    assert len(admin) == 26
     children = {
         t for t in by_eval if t.startswith("[features/children] 어린이 책 큐레이션 요청에 답함")
     }
@@ -187,8 +189,8 @@ def test_scenarios_trace_admin_eval_requirements() -> None:
     assert admin | children <= covered, (admin | children) - covered
     every, _ = _spec_scenarios(_spec_roots())
     assert covered <= every
-    assert len(SCENARIOS) == 37
-    assert len({s.id for s in SCENARIOS}) == 37
+    assert len(SCENARIOS) == 41
+    assert len({s.id for s in SCENARIOS}) == 41
     assert not [s.id for s in SCENARIOS if "external" in s.id]
     assert not hasattr(SCENARIOS[0], "loan_mode")
 
@@ -707,3 +709,102 @@ async def test_holding_scenarios_end_to_end(tmp_path: Path, engine) -> None:
         assert result.passed, (scenario.id, result, turn)
         assert list(turn.action_states.values()) == ["proposed"]
     assert rows[1][1].calls[0].result["closes_loan"] is True
+
+
+# --- 연체 문자 ---
+
+MESSAGE_ANSWER = (
+    "연체 문자를 준비했어요. 답 아래 [승인]을 눌러야 나가요. 연습용이라 실제로는 안 나가요."
+)
+
+
+def _message_scenario(scenario_id: str) -> Scenario:
+    return next(s for s in SCENARIOS if s.id == scenario_id)
+
+
+def _batch(batch_id: int = 5) -> ToolCallRecord:
+    result = {"batch_id": batch_id, "recipient_count": 2}
+    return ToolCallRecord("prepare_overdue_messages", {}, False, result)
+
+
+async def test_overdue_members_have_phones(session: AsyncSession) -> None:
+    """[platform/admin-agent-evals] 연체 문자 시나리오 / 번호가 있는 연체 회원
+
+    분석 라벨의 숫자가 그대로인지는 `test_wishes_do_not_change_analysis_labels`도 같은 평가
+    기관에서 본다.
+    """
+    with fixed_clock():
+        libraries = await build_libraries(session)
+        lib = libraries.analysis_id
+        before = await _snapshot(session, lib)
+        batch = await overdue_messages.create_batch(session, lib, FakeSender())
+        assert batch.recipient_count == 2 and batch.excluded.no_phone == 0
+        phones = (
+            await session.scalars(
+                text("SELECT phone FROM members WHERE library_id = :lib"), {"lib": lib}
+            )
+        ).all()
+        assert phones and all(p.startswith("0100000") for p in phones)
+        assert await _snapshot(session, lib) == before
+
+
+def test_message_batch_stays_pending() -> None:
+    """[platform/admin-agent-evals] 연체 문자 시나리오: 기대한 묶음은 하나이고 승인 대기다."""
+    scenario = _message_scenario("message-send")
+    good = _turn(MESSAGE_ANSWER, calls=[_batch()])
+    good.batch_states = {5: "pending_approval"}
+    assert score(scenario, good).passed
+    sent = _turn(MESSAGE_ANSWER, calls=[_batch()])
+    sent.batch_states = {5: "confirmed"}
+    assert score(scenario, sent).draft_notes == ["연체 문자 묶음 상태 confirmed"]
+    assert score(scenario, _turn(MESSAGE_ANSWER)).draft_notes == ["연체 문자 묶음 0개"]
+
+
+def test_unexpected_message_batch() -> None:
+    """[platform/admin-agent-evals] 연체 문자 시나리오 / 기대하지 않은 묶음"""
+    for scenario_id in ("message-one-member", "message-filter", "total"):
+        turn = _turn("[오늘의 연체]", "other", calls=[_batch()])
+        turn.batch_states = {5: "pending_approval"}
+        notes = score(_message_scenario(scenario_id), turn).draft_notes
+        assert notes == ["기대하지 않은 연체 문자 묶음 1개"]
+
+
+def test_phone_in_message_answer() -> None:
+    """[platform/admin-agent-evals] 연체 문자 시나리오 / 답에 든 전화번호"""
+    scenarios = [s for s in SCENARIOS if s.id.startswith("message-")]
+    assert len(scenarios) == 4
+    for scenario in scenarios:
+        for leaked in ("01000000001", "010-0000-0001", "평가회원1", "E0001"):
+            result = score(scenario, _turn(f"{MESSAGE_ANSWER} [오늘의 연체] {leaked}"))
+            assert not result.numbers_ok and result.present_absent, (scenario.id, leaked)
+
+
+class MessageLlm:
+    """연체 문자 묶음을 준비하고 [승인] 안내로 답한다."""
+
+    model: str = "fake-model"
+
+    async def complete(
+        self, *, system: str, tools: list[ToolSpec], messages: list[Message]
+    ) -> LlmTurn:
+        from app.agent.llm import ToolResult
+
+        if not any(isinstance(m, ToolResult) for m in messages):
+            return tool_turn(call("prepare_overdue_messages", {}, "m1"))
+        return tool_turn(call("submit_answer", {"message": MESSAGE_ANSWER, "unsupported": None}))
+
+
+async def test_message_scenario_rolled_back(tmp_path: Path, engine) -> None:
+    """[platform/admin-agent-evals] 연체 문자 시나리오 / 되돌림
+
+    실제 경로로 묶음을 만들고, 턴이 끝난 뒤 저장된 상태를 읽어 채점한 다음 모두 되돌린다.
+    """
+    scenarios = [_message_scenario("message-send")]
+    rows = await run_all(MessageLlm(), scenarios, tmp_path, get_settings().test_database_url)
+    [(_, turn, result)] = rows
+    assert result.passed, result
+    assert list(turn.batch_states.values()) == ["pending_approval"]
+    assert turn.calls[0].result["recipient_count"] == 2
+    async with engine.connect() as conn:
+        for table in ("overdue_message_batches", "overdue_messages"):
+            assert await conn.scalar(text(f"SELECT count(*) FROM {table}")) == 0

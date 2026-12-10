@@ -3,6 +3,7 @@
 from datetime import date, datetime
 
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
     Date,
     DateTime,
@@ -38,6 +39,8 @@ class Member(TimestampMixin, Base):
     phone: Mapped[str | None] = mapped_column(
         String(11)
     )  # 숫자만, 관리자 API와 연체 안내 목록에서만 돌려준다
+    # 켜면 연체 문자를 보내지 않는다(연체 안내 목록의 줄은 그대로 있다)
+    message_opt_out: Mapped[bool] = mapped_column(Boolean, server_default="false", default=False)
 
 
 class MemberSession(TimestampMixin, Base):
@@ -70,6 +73,7 @@ class MemberSession(TimestampMixin, Base):
 class Loan(TimestampMixin, Base):
     __tablename__ = "loans"
     __table_args__ = (
+        UniqueConstraint("library_id", "id", name="uq_loans_library_id_id"),
         # 같은 기관의 사본·회원만 가리킨다. member_id가 NULL이면(회원 삭제 후) 검사하지 않는다.
         ForeignKeyConstraint(
             ["library_id", "holding_id"],

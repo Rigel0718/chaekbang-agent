@@ -119,6 +119,9 @@ const tabs = {
     newChat: $("chat-new"),
     onDone: refreshPendingCount,
     onOpenDraft: openDraft,
+    onOpenOverdue() {
+      location.hash = "overdue";
+    },
     onUnauthorized,
   }),
   approvals: createApprovals({
@@ -138,6 +141,12 @@ const tabs = {
   overdue: createOverdue({
     summary: $("overdue-summary"),
     list: $("list-overdue"),
+    open: $("message-open"),
+    error: $("message-error"),
+    stopped: $("message-stopped"),
+    dialog: $("message-dialog"),
+    close: $("message-close"),
+    body: $("message-body"),
     onUnauthorized,
   }),
   collection: createCollection({

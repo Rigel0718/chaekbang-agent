@@ -10,11 +10,12 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agent.llm import ToolResult
-from app.agent.runner import run
+from app.agent.runner import ResultEvent, run
 from app.core import clock
 from app.features.children.analytics import admin_extension
 from app.library.admin_agent import build_admin_profile
-from app.library.overdue_tools import LIST_OVERDUE_LOANS
+from app.library.messaging import FakeSender
+from app.library.overdue_tools import LIST_OVERDUE_LOANS, PREPARE_OVERDUE_MESSAGES
 from app.library.schemas.overdue_notice import OverdueLoanList, TemplateWrite
 from app.library.services import overdue_notices as svc
 from tests.agent.fakes import FakeLlm, call, tool_turn
@@ -205,3 +206,117 @@ async def test_canary_member_values_never_reach_llm_or_records(
     listed = await admin_client.get("/overdue-notices/today")
     for value in CANARY.values():
         assert value in listed.text
+
+
+# --- 연체 문자 묶음 tool(add-overdue-message-send) ---
+
+
+def preparing(**arguments: Any) -> Any:
+    return tool_turn(call("prepare_overdue_messages", arguments))
+
+
+async def _batches(session: AsyncSession) -> list[Any]:
+    rows = await session.execute(text("SELECT * FROM overdue_message_batches ORDER BY id"))
+    return list(rows.mappings())
+
+
+@pytest.fixture
+def no_send(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def send(*args: Any) -> None:
+        raise AssertionError("tool이 문자를 보냈다")
+
+    monkeypatch.setattr(FakeSender, "send", send)
+
+
+async def test_prepare(session: AsyncSession, library_a: Tenant, no_send: None) -> None:
+    """[agent/admin] 연체 문자 묶음 tool / 묶음 만들기"""
+    for n, phone in enumerate(("01012340001", "01012340002", None)):
+        who = await _member(session, library_a.id, member_number=f"M{n}", phone=phone)
+        await _overdue(session, library_a.id, who, f"책 {n}")
+    llm = FakeLlm([preparing(), answer("2건을 준비했어요.")])
+    await _run_admin(session, llm, library_a.id)
+    [result] = _results(llm)
+    assert not result.is_error, result.content
+    body = json.loads(result.content)
+    [batch] = await _batches(session)
+    assert set(body) == {"batch_id", "recipient_count", "excluded", "is_practice", "note"}
+    assert (body["batch_id"], body["recipient_count"]) == (batch["id"], 2)
+    assert body["excluded"] == {
+        "opted_out": 0,
+        "no_phone": 1,
+        "not_mobile": 0,
+        "recently_sent": 0,
+    }
+    assert body["is_practice"] is True
+    assert "[승인]" in body["note"]
+    assert batch["status"] == "pending_approval"
+
+
+async def test_prepare_without_overdue(session: AsyncSession, library_a: Tenant) -> None:
+    """[agent/admin] 연체 문자 묶음 tool / 보낼 대출 없음,
+    연체 문자 결과 사건 / 오류면 결과 없음"""
+    llm = FakeLlm([preparing(), answer("연체가 없어요.")])
+    events = await _run_admin(session, llm, library_a.id)
+    [result] = _results(llm)
+    assert result.is_error and "연체 중인 책이 없어요" in result.content
+    assert await _batches(session) == []
+    assert not any(isinstance(e, ResultEvent) for e in events)
+
+
+async def test_prepare_takes_no_member(session: AsyncSession, library_a: Tenant) -> None:
+    """[agent/admin] 연체 문자 묶음 tool / 회원을 고를 수 없음"""
+    assert PREPARE_OVERDUE_MESSAGES.spec.parameters.get("properties", {}) == {}
+    assert PREPARE_OVERDUE_MESSAGES.record_fields == ()
+    who = await _member(session, library_a.id, phone="01012340001")
+    await _overdue(session, library_a.id, who, "공룡")
+    llm = FakeLlm([preparing(member="김이용"), answer("못 해요.")])
+    await _run_admin(session, llm, library_a.id)
+    assert _results(llm)[0].is_error
+    assert await _batches(session) == []
+
+
+async def test_prepare_result_event(session: AsyncSession, library_a: Tenant) -> None:
+    """[agent/admin] 연체 문자 결과 사건 / 묶음 결과"""
+    who = await _member(session, library_a.id, phone="01012340001")
+    await _overdue(session, library_a.id, who, "공룡")
+    llm = FakeLlm([preparing(), answer("1건을 준비했어요.")])
+    events = await _run_admin(session, llm, library_a.id)
+    [value] = [e.value for e in events if isinstance(e, ResultEvent)]
+    [batch] = await _batches(session)
+    assert value.model_dump(mode="json") == {
+        "kind": "action",
+        "action": "overdue_messages",
+        "id": batch["id"],
+    }
+
+
+async def test_canary_overdue_messages(
+    admin_client: AsyncClient, fake_llm: LlmSlot, session: AsyncSession, library_a: Tenant
+) -> None:
+    """[agent/admin] 연체 문자 tool의 회원 값 / 카나리아 회원의 연체 문자"""
+    who = await _member(session, library_a.id, **CANARY)
+    await _overdue(session, library_a.id, who, "공룡 대백과")
+    fake_llm.script(preparing(), answer("1건을 준비했어요. 답 아래 [승인]을 눌러 주세요."))
+    res = await admin_client.post("/admin-agent/messages", json={"message": "연체 문자 보내 줘"})
+    assert res.status_code == 200
+    events = parse_sse(res.text)
+    assert [e.name for e in events][-1] == "done"
+    assert [e.data["action"] for e in events if e.name == "result"] == ["overdue_messages"]
+
+    sent = repr(fake_llm.llm.requests)
+    assert "recipient_count" in sent  # 묶음 결과는 LLM에 갔다
+    dumped = [res.text]
+    for table in (
+        "agent_runs",
+        "agent_steps",
+        "chat_messages",
+        "chat_sessions",
+        "overdue_message_batches",
+        "overdue_messages",
+    ):
+        rows = await session.execute(text(f"SELECT row_to_json(t)::text FROM {table} t"))
+        dumped.extend(r[0] for r in rows)
+    stored = " ".join(dumped)
+    for value in CANARY.values():
+        assert value not in sent, value
+        assert value not in stored, value

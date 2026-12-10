@@ -85,6 +85,20 @@
     <section id="panel-overdue" class="panel" data-panel="overdue" hidden>
       <h2>오늘의 연체 안내</h2>
       <p id="overdue-summary" class="muted"></p>
+      <div class="detail-actions message-actions">
+        <button type="button" id="message-open" class="btn" hidden>문자 보내기</button>
+      </div>
+      <p id="message-error" class="alert alert-error" role="alert"></p>
+      <!-- 오늘 보내다 멈춘 연체 문자: 남은 건수와 [이어서 보내기] -->
+      <div id="message-stopped"></div>
+      <!-- 연체 문자: [문자 보내기]가 여는 작은 창. 창의 [승인]을 눌러야 나간다 -->
+      <dialog id="message-dialog" class="dialog" aria-labelledby="message-title">
+        <div class="dialog-head">
+          <h2 id="message-title">연체 문자</h2>
+          <button type="button" id="message-close" class="btn btn-quiet">닫기</button>
+        </div>
+        <div id="message-body"></div>
+      </dialog>
       <ul class="list" id="list-overdue"></ul>
     </section>
 

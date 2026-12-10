@@ -1,9 +1,10 @@
-// [AI 도우미]의 답 아래 카드 둘: 초안 승인 카드와 작업 확인 카드.
+// [AI 도우미]의 답 아래 카드 셋: 초안 승인 카드, 작업 확인 카드, 연체 문자 카드([오늘의 연체]도 쓴다).
 // 결과 사건에는 종류와 id만 있어 카드가 기존 API로 내용을 읽는다. 회원 값은 읽지도 보이지도 않는다.
 // 반려는 사유를 적어야 해서 카드에 두지 않는다([승인 목록]에서 한다).
 import { api, GENERIC_ERROR } from "../shared/api.js";
 import { button, el, won } from "../shared/dom.js";
 import { APPROVE_CONFIRM, STATUS_LABELS } from "./approvals.js";
+import { COUNT_WORDS, countText, EXCLUSION_WORDS, PRACTICE_NOTE } from "./message-words.js";
 import { alertBox, skeletonLines } from "./ui.js";
 
 const HOLDING_WORDS = { available: "대출 가능", on_loan: "대출 중", lost: "분실", damaged: "훼손", withdrawn: "제적" };
@@ -13,6 +14,7 @@ const ACTION_STATES = {
   expired: "시간이 지나 확인할 수 없어요. 다시 부탁해 주세요.",
 };
 const CLOSES_LOAN = "대출 중인 책이라 반납 처리도 함께 해요.";
+const PAST_BATCH = "만든 날이 지나 승인할 수 없어요. 새로 만들어 주세요.";
 const DRAFT_DONE = { published: "게시했어요.", confirmed: "확정했어요." };
 const DRAFT_NAMES = { curations: "큐레이션", purchases: "구매 요청서" };
 
@@ -81,6 +83,35 @@ export function actionCard(id, hooks) {
         const text = a.status === "executed" ? ACTION_DONE[a.target_status] : ACTION_STATES[a.status];
         out.push(el("p", { className: "chat-card-state", text: text || a.status }));
       }
+      return out;
+    },
+    hooks,
+  );
+}
+
+// 연체 문자 카드: 받을 건수, 빠진 건수, 양식 문장, [승인] 또는 [이어서 보내기]. 누구에게 가는지는 [오늘의 연체]에만 있다.
+// hooks.onOpenOverdue가 있으면 [받을 사람 보기]를 둔다([오늘의 연체]의 창에는 없다).
+export function messageCard(id, hooks) {
+  return card(
+    () => api.overdueMessage(id),
+    (b, act) => {
+      const excluded = countText(EXCLUSION_WORDS, b.excluded);
+      const out = lines(
+        `연체 문자 ${b.recipient_count}건`,
+        excluded ? `빠진 대출: ${excluded}` : null,
+        `문장: ${b.body}`,
+        b.is_practice ? PRACTICE_NOTE : null,
+      );
+      if (b.status !== "pending_approval") {
+        out.push(el("p", { className: "chat-card-state", text: countText(COUNT_WORDS, b.counts) }));
+      } else if (!b.can_approve) {
+        out.push(el("p", { className: "chat-card-line", text: PAST_BATCH }));
+      }
+      const buttons = [];
+      if (b.can_approve) buttons.push(button("승인", () => act(() => api.approveOverdueMessage(id)), "primary"));
+      if (b.can_resume) buttons.push(button("이어서 보내기", () => act(() => api.resumeOverdueMessage(id)), "primary"));
+      if (hooks.onOpenOverdue) buttons.push(button("받을 사람 보기", hooks.onOpenOverdue, "btn btn-quiet"));
+      if (buttons.length) out.push(actions(...buttons));
       return out;
     },
     hooks,

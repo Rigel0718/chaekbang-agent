@@ -64,6 +64,8 @@ ALL_TABLES = {
     "book_embeddings",
     "basket_items",
     "admin_actions",
+    "overdue_message_batches",
+    "overdue_messages",
 }
 
 
@@ -79,7 +81,7 @@ async def test_upgrade_creates_all_tables(engine: AsyncEngine) -> None:
     conftest의 migrated_db가 base로 내린 뒤 head까지 올린 DB다.
     """
     assert await _table_names(engine) == ALL_TABLES
-    assert len(ALL_TABLES) == 32
+    assert len(ALL_TABLES) == 34
     async with engine.connect() as conn:
         extensions = set(await conn.scalars(text("select extname from pg_extension")))
         functions = set(await conn.scalars(text("select proname from pg_proc")))
@@ -95,7 +97,7 @@ async def test_korean_collation_present(engine: AsyncEngine) -> None:
     """
     async with engine.connect() as conn:
         await conn.run_sync(lambda c: require_collation(c, KOREAN_COLLATION))
-    assert len(await _table_names(engine)) == 32
+    assert len(await _table_names(engine)) == 34
 
 
 async def test_korean_collation_missing(engine: AsyncEngine) -> None:
@@ -1407,3 +1409,129 @@ async def test_remove_loan_mode_releases_orphan_loans(
         "MIG-lost": "lost",
         "MIG-own": "on_loan",
     }
+
+
+# --- 연체 문자(add-overdue-message-send) ---
+
+BEFORE_OVERDUE_MESSAGES = "f1a2c3d4e5b6"
+
+
+async def _batch(session: AsyncSession, library_id: int, status: str = "pending_approval"):
+    return await insert(
+        session,
+        "overdue_message_batches",
+        library_id=library_id,
+        status=status,
+        body="{서명} {반납예정일}",
+        target_date=date(2026, 12, 11),
+        sender="fake",
+    )
+
+
+async def _loan(session: AsyncSession, library_id: int, accession: str = "S0001"):
+    book = await add_library_book(session, library_id, None, title="문자 책")
+    holding = await add_holding(session, library_id, book["id"], accession)
+    member = await add_member(session, library_id, f"M{accession}")
+    return await add_loan(session, holding, member)
+
+
+async def test_overdue_message_tables_rules(
+    session: AsyncSession, library_a: Tenant, library_b: Tenant
+) -> None:
+    """[platform/database-schema] 마이그레이션으로 스키마 생성 /
+    연체 문자 테이블의 저장 계층 규칙"""
+    batch = await _batch(session, library_a.id)
+    for status in ("pending_approval", "approved"):
+        await assert_rejected(
+            session,
+            "overdue_message_batches",
+            library_id=library_a.id,
+            status=status,
+            body="{서명}",
+            target_date=date(2026, 12, 11),
+            sender="fake",
+            match="uq_overdue_message_batches_open",
+        )
+    # 다른 기관과 끝난 묶음은 막지 않는다
+    await _batch(session, library_b.id)
+    await _batch(session, library_a.id, "confirmed")
+
+    loan = await _loan(session, library_a.id)
+    values = {"library_id": library_a.id, "batch_id": batch["id"], "loan_id": loan["id"]}
+    await insert(session, "overdue_messages", **values)
+    await assert_rejected(
+        session, "overdue_messages", **values, match="uq_overdue_messages_batch_id_loan_id"
+    )
+    await session.execute(
+        text("DELETE FROM overdue_message_batches WHERE id = :id"), {"id": batch["id"]}
+    )
+    assert await session.scalar(text("SELECT count(*) FROM overdue_messages")) == 0
+
+
+async def test_overdue_message_tables_have_no_member_columns(engine: AsyncEngine) -> None:
+    """[platform/database-schema] 마이그레이션으로 스키마 생성 / 연체 문자 테이블에 회원 칸 없음"""
+
+    def columns(sync_conn, table):
+        return {c["name"] for c in inspect(sync_conn).get_columns(table)}
+
+    async with engine.connect() as conn:
+        batches = await conn.run_sync(columns, "overdue_message_batches")
+        messages = await conn.run_sync(columns, "overdue_messages")
+    assert messages == {
+        "id",
+        "library_id",
+        "batch_id",
+        "loan_id",
+        "status",
+        "reason",
+        "attempted_at",
+    }
+    for name in batches | messages:
+        assert not any(word in name for word in ("member", "phone_number", "text", "message_body"))
+    assert "name" not in batches and "phone" not in batches
+
+
+async def test_existing_members_have_opt_out_off(engine: AsyncEngine, migrated_db: str) -> None:
+    """[platform/database-schema] 마이그레이션으로 스키마 생성 / 기존 회원의 수신 거부 칸"""
+    config = alembic_config(migrated_db)
+    await asyncio.to_thread(command.downgrade, config, BEFORE_OVERDUE_MESSAGES)
+    try:
+        async with engine.begin() as conn:
+            library_id = await conn.scalar(
+                text(
+                    "INSERT INTO libraries (name, type, default_loan_days) "
+                    "VALUES ('수신 거부 칸 도서관', 'small_library', 14) RETURNING id"
+                )
+            )
+            await conn.execute(
+                text(
+                    "INSERT INTO members (library_id, member_number, name) "
+                    "VALUES (:library, 'M0001', '옛 회원')"
+                ),
+                {"library": library_id},
+            )
+    finally:
+        await asyncio.to_thread(command.upgrade, config, "head")
+    async with engine.begin() as conn:
+        value = await conn.scalar(
+            text("SELECT message_opt_out FROM members WHERE library_id = :id"), {"id": library_id}
+        )
+        await conn.execute(text("DELETE FROM members WHERE library_id = :id"), {"id": library_id})
+        await conn.execute(text("DELETE FROM libraries WHERE id = :id"), {"id": library_id})
+    assert value is False
+
+
+async def test_overdue_messages_reject_other_library_loan(
+    session: AsyncSession, library_a: Tenant, library_b: Tenant
+) -> None:
+    """[platform/database-schema] 기관 간 참조 금지 / 다른 기관 대출로 연체 문자 직접 저장"""
+    batch = await _batch(session, library_a.id)
+    loan_b = await _loan(session, library_b.id)
+    await assert_rejected(
+        session,
+        "overdue_messages",
+        library_id=library_a.id,
+        batch_id=batch["id"],
+        loan_id=loan_b["id"],
+        match="fk_overdue_messages_library_id_loan_id_loans",
+    )

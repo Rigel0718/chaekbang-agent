@@ -3,7 +3,7 @@
 import { api, GENERIC_ERROR } from "../shared/api.js";
 import { button, el } from "../shared/dom.js";
 import { readEvents } from "../shared/sse.js";
-import { actionCard, draftCard } from "./cards.js";
+import { actionCard, draftCard, messageCard } from "./cards.js";
 import { alertBox } from "./ui.js";
 
 const WAITING = "살펴보는 중…";
@@ -18,8 +18,8 @@ export const EXAMPLE_QUESTIONS = [
 ];
 // 초안 결과의 종류 → 승인 목록의 묶음
 const DRAFT_KINDS = { curation: "curations", purchase: "purchases" };
-// 작업 결과의 종류(카드가 작업 요청 API로 읽는다)
-const ACTION_KINDS = ["holding_status"];
+// 작업 결과의 종류(카드가 그 종류의 API로 읽는다)
+const ACTION_KINDS = ["holding_status", "overdue_messages"];
 
 function isNumberColumn(rows, index) {
   return rows.some((row) => typeof row[index] === "number") && rows.every((row) => row[index] === null || typeof row[index] === "number");
@@ -81,12 +81,12 @@ export function createChat(ui) {
     for (const result of results) {
       if (result.kind === "table") reply.append(tableBlock(result));
     }
-    const hooks = { onDone: ui.onDone, onOpenDraft: ui.onOpenDraft, onUnauthorized: ui.onUnauthorized };
+    const hooks = { onDone: ui.onDone, onOpenDraft: ui.onOpenDraft, onOpenOverdue: ui.onOpenOverdue, onUnauthorized: ui.onUnauthorized };
     for (const result of results) {
       if (result.kind === "draft" && result.draft in DRAFT_KINDS) {
         reply.append(draftCard(DRAFT_KINDS[result.draft], result.id, hooks));
       } else if (result.kind === "action" && ACTION_KINDS.includes(result.action)) {
-        reply.append(actionCard(result.id, hooks));
+        reply.append(result.action === "overdue_messages" ? messageCard(result.id, hooks) : actionCard(result.id, hooks));
       }
     }
   }
