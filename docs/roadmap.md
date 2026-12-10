@@ -417,4 +417,4 @@ MVP는 약 8주다. 이전 방향(무인 서점)의 1주차 결과는 저장소 
 - **`add-admin-action-confirm`에서 미룸**(2026-12-11, `openspec/changes/archive/2026-12-11-add-admin-action-confirm/design.md`)
   - 분실로 닫은 대출은 반납(`returned_on`)으로 집계된다. 분실 대출을 따로 세려면 대출에 닫힌 까닭 칸이 필요하다
   - 작업 요청 종류는 사본 상태 하나. 다른 되돌릴 수 있는 기관 안 작업(휴관일 등록 등)은 필요할 때 종류를 더한다
-  - 다음 change 순서(탐색 결과): `add-overdue-message-send`(끝남, 가짜 문자 발송기) → `add-admin-chat-channels` → `add-discord-admin-bot` → `add-admin-mcp-server`. 두 기관 대화 추천 어울림 라벨 change와의 앞뒤는 사용자가 정한다
+  - 다음 change 순서(탐색 결과): `add-overdue-message-send`(끝남, 가짜 문자 발송기) → 두 기관 대화 추천 어울림 라벨 → `add-discord-admin-bot` → `add-admin-mcp-server`(2026-12-11 사용자 결정). `add-admin-chat-channels`는 따로 두지 않고 `add-discord-admin-bot`에 합친다: 쓰는 채널 없이 공통 틀을 먼저 만들지 않고, 채널 계정과 관리자 연결·카드 그리기를 디스코드에 필요한 만큼만 만든 뒤 MCP를 붙일 때 겹치는 부분을 뺀다. 시작 전에 담당자가 실제로 쓰는 채널(디스코드·카카오톡)을 확인한다
