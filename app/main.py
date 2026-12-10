@@ -25,6 +25,7 @@ from app.features.children.service import related_scope as children_related_scop
 from app.features.children.tools import children_extension
 from app.library.admin_agent import build_admin_profile
 from app.library.api import (
+    admin_actions,
     admin_agent,
     auth,
     basket,
@@ -102,6 +103,7 @@ app.include_router(book_requests.router)
 app.include_router(basket.router)
 app.include_router(librarian.router)
 app.include_router(admin_agent.router)
+app.include_router(admin_actions.router)
 app.include_router(curations.router)
 app.include_router(curations.published_router)
 app.include_router(overdue_notices.template_router)

@@ -3,7 +3,13 @@
 import pytest
 from pydantic import TypeAdapter, ValidationError
 
-from app.library.schemas.admin_results import MAX_ROWS, DraftLink, ResultPayload, TableResult
+from app.library.schemas.admin_results import (
+    MAX_ROWS,
+    ActionLink,
+    DraftLink,
+    ResultPayload,
+    TableResult,
+)
 
 
 def _table(**values) -> TableResult:
@@ -55,6 +61,14 @@ def test_draft_keys() -> None:
         DraftLink(draft="loan", id=1)
 
 
+def test_action_keys() -> None:
+    """[agent/admin] 결과 사건의 모양 / 작업 모양"""
+    data = ActionLink(action="holding_status", id=7).model_dump(mode="json")
+    assert data == {"kind": "action", "action": "holding_status", "id": 7}
+    with pytest.raises(ValidationError):
+        ActionLink(action="delete_member", id=1)
+
+
 def test_payload_discriminated_by_kind() -> None:
     """[agent/admin] 결과 사건의 모양 / 두 모양을 kind로 나눔"""
     adapter = TypeAdapter(ResultPayload)
@@ -62,3 +76,7 @@ def test_payload_discriminated_by_kind() -> None:
         adapter.validate_python({"kind": "draft", "draft": "purchase", "id": 3}), DraftLink
     )
     assert isinstance(adapter.validate_python(_table().model_dump()), TableResult)
+    assert isinstance(
+        adapter.validate_python({"kind": "action", "action": "holding_status", "id": 1}),
+        ActionLink,
+    )

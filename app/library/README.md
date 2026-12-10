@@ -13,6 +13,7 @@
 - 도서관 안내: 대표 연락처, 운영 시간, 휴관일, 이용 규칙, 자유 항목, 개관 여부와 반납 예정일 계산
 - AI 사서: 후보 검색, 조회 tool, 프로필, 대화 세션, 개인정보 가리기, 추천 카드와 노출 기록
 - 운영 에이전트: 장서·대출 분석(정해진 분석 tool), 프로필, 관리자 대화
+- 작업 요청: 운영 에이전트가 제안하고 관리자가 대화의 [확인]으로 실행하는 되돌릴 수 있는 기관 안 작업(사본 상태)
 - 승인 흐름: 확정 작업의 공통 상태·전이, 큐레이션(초안 → 승인 → 게시), 구매 요청서(초안 → 승인 → 확정, 정가는 승인 때 기록)
 - 연체 안내: 승인 없는 양식(기관의 칸, 비면 기본 양식)과 그 양식으로 계산하는 목록
 
@@ -22,7 +23,7 @@
 | --- | --- |
 | `api/` | 라우터. 로직을 넣지 않는다 |
 | `services/` | 비즈니스 로직. REST API와 이후 에이전트 tool이 함께 쓴다 |
-| `models/` | `library`(기관·직원·세션, 연체 안내 양식 칸), `catalog`(기관 도서·사본·파일 등록 기록), `circulation`(회원·회원 세션·대출), `book_request`(희망도서 신청), `guide`(안내), `curation`(큐레이션), `purchase_request`(구매 요청서와 항목) |
+| `models/` | `library`(기관·직원·세션, 연체 안내 양식 칸), `catalog`(기관 도서·사본·파일 등록 기록), `circulation`(회원·회원 세션·대출), `book_request`(희망도서 신청), `guide`(안내), `curation`(큐레이션), `purchase_request`(구매 요청서와 항목), `action`(작업 요청) |
 | `schemas/` | Pydantic 스키마 |
 | `importing/` | 파일 읽기, 머리글 인식, 정규화. DB와 HTTP를 모른다 |
 | `deps.py` | 현재 직원·기관, 역할, 현재 회원(`current_member`, 회원 세션) |
@@ -53,9 +54,11 @@
 | `services/analytics.py` | 분석 service 넷: 장서 현황 `collection_status`, 상태별 사본 `holdings_by_status`, 대출 통계 `loan_stats`, 안 빌린 책 `unborrowed_books`. REST는 아직 없고 tool이 부른다 |
 | `schemas/analytics.py` | 분석 결과 스키마. 필드는 허용 목록 테스트(`tests/library/test_admin_agent.py`)가 고정한다 |
 | `analytics_tools.py` | 운영 에이전트의 분석 tool 넷. 등록된 축으로 입력 모델을 조립 때 만든다. 화면용 변환 `present_*`(묶음·순위·목록 표) |
-| `schemas/admin_results.py` | 운영 에이전트의 결과 사건(SSE `result`) 모양: 표 `TableResult`, 초안 링크 `DraftLink`. 프로필을 import하는 `schemas/admin_agent.py`와 나눠 순환 import를 피한다 |
+| `schemas/admin_results.py` | 운영 에이전트의 결과 사건(SSE `result`) 모양: 표 `TableResult`, 초안 링크 `DraftLink`, 작업 링크 `ActionLink`. 프로필을 import하는 `schemas/admin_agent.py`와 나눠 순환 import를 피한다 |
 | `admin_agent.py` | 운영 에이전트: 답 구조(`message`, `unsupported`), 프롬프트, 프로필 하나(`build_admin_profile`), `AdminExtension` |
 | `services/admin_chat.py`, `api/admin_agent.py` | 관리자 대화 `POST /admin-agent/messages`, `DELETE /admin-agent/sessions/{id}`(키오스크 403) |
+| `action_tools.py` | 운영 에이전트의 작업 제안 tool: `propose_holding_status`(등록번호·바꿀 상태). 제안만 하고 확인·취소 tool은 없다 |
+| `services/admin_actions.py`, `api/admin_actions.py`, `schemas/admin_action.py` | 작업 요청: 제안 `propose_holding_status`(tool만), 읽기 `GET /admin-actions/{id}`, 확인·취소 `POST /admin-actions/{id}/confirm`·`/cancel`(모두 관리자) |
 | `approval.py` | 공통 승인 틀: 상태 `ApprovalStatus`, 종류별 전이 표 `TransitionTable`(`PUBLISHING`·`CONFIRMING`), 조건부 갱신 `transition`, 실행 상태 `mark_executed`, 승인 칸 `ApprovalMixin` |
 | `overdue_tools.py` | 운영 에이전트의 연체 tool: `list_overdue_loans`(회원 값 없는 결과 `OverdueLoanList`). 양식 tool은 없다 |
 | `services/overdue_notices.py`, `api/overdue_notices.py`, `overdue_template.py` | 연체 안내: 양식 `GET`·`PUT`·`DELETE /overdue-notice-template`, 오늘의 목록 `GET /overdue-notices/today`(모두 관리자), 기본 양식 `DEFAULT_BODY`·자리표시 검사·채우기(순수 함수) |
@@ -203,8 +206,16 @@
 - **개인정보**: 분석은 `members`와 `holdings.donor`를 읽지 않는다. 연체는 건수만 낸다. 분석 tool 입력은 enum과 정수라 모두 실행 기록에 남긴다. 답의 `unsupported`는 최종 답의 기록 필드로 실행 행에 남고, 질문 문장은 새로 저장하지 않는다.
 - **프로필 하나**: 모든 기관이 분석 tool 넷과 연체 목록 tool을 받는다(`remove-loan-mode`). 대출 행이 없는 기관은 대출 수가 0으로 나온다.
 - 최종 검사는 없다. 답의 숫자가 tool 결과에 있는지는 평가(`evals/admin_agent`)로 잰다.
-- **결과 사건**(관리자 화면의 표·초안 링크): 분석 tool 넷과 초안 tool 둘(큐레이션·구매 요청서)이 화면용 변환(`Tool.present`)을 고른다. 변환은 그 tool 파일에 두고 입력과 지금 분석 결과 모델만 읽는다(DB를 읽지 않는다). 장서·대출은 묶었을 때만 표이고(그룹 표는 막대 열), 상태별 사본·안 빌린 책은 목록 표, 초안은 종류와 id뿐이다. 연체 목록·구매 후보·검색 결과는 내지 않는다. 표의 칸은 일반 값이라 tool마다 열 이름 허용 목록과 심은 회원 값 테스트(`tests/library/test_admin_results_privacy.py`)가 지킨다. 열을 더하면 그 목록을 고친다. 결과는 SSE `result`로만 나가고 `chat_messages`·실행 기록·로그에 남지 않는다. 프롬프트는 표가 화면에 함께 나오는 tool만 알고 숫자를 줄마다 되풀이하지 않게 한다(v6. 표의 값은 받지 않는다).
+- **결과 사건**(관리자 화면의 표·초안 링크): 분석 tool 넷과 초안 tool 둘(큐레이션·구매 요청서)과 작업 제안 tool이 화면용 변환(`Tool.present`)을 고른다. 변환은 그 tool 파일에 두고 입력과 지금 분석 결과 모델만 읽는다(DB를 읽지 않는다). 장서·대출은 묶었을 때만 표이고(그룹 표는 막대 열), 상태별 사본·안 빌린 책은 목록 표, 초안과 작업은 종류와 id뿐이다(화면 카드가 기존 API로 읽는다). 연체 목록·구매 후보·검색 결과는 내지 않는다. 표의 칸은 일반 값이라 tool마다 열 이름 허용 목록과 심은 회원 값 테스트(`tests/library/test_admin_results_privacy.py`)가 지킨다. 열을 더하면 그 목록을 고친다. 결과는 SSE `result`로만 나가고 `chat_messages`·실행 기록·로그에 남지 않는다. 프롬프트는 표가 화면에 함께 나오는 tool만 알고 숫자를 줄마다 되풀이하지 않게 한다(v6. 표의 값은 받지 않는다).
 - 세션은 AI 사서와 같은 테이블이고 종류(`kind`)로 나눈다. 다른 종류의 세션 id는 404다. 만료는 30분, 일일 상한은 200으로 AI 사서와 따로다.
+
+## 작업 요청 (확인 후 실행)
+
+- **승인 흐름과 따로다.** 되돌릴 수 있는 기관 안 작업(지금은 사본 상태 분실·훼손·제적 하나)을 운영 에이전트가 제안하고, 관리자가 대화 답 아래 카드의 [확인]을 누르면 REST가 실행한다. 밖으로 나가는 일과 게시·확정은 승인 흐름이다(CLAUDE.md 원칙 3).
+- **테이블** `admin_actions`(`models/action.py`): 종류, 상태(`proposed`·`executed`·`cancelled`), 사본, 바꿀 상태, 제안 때의 상태(`expected_status`), 대출을 닫는지(`closes_loan`), 만든·만료·실행·취소 시각, 실행한 직원. 읽기 값에는 만료된 제안의 `expired`가 더 있다(저장하지 않는다). 기관으로 나누고 사본을 지우면 함께 지워진다.
+- **제안**은 tool만 한다(`propose_holding_status`). 등록번호로 사본을 찾고(없으면 404 문구), 이미 그 상태면·대출 중인 책을 분실 밖으로 바꾸려면 오류다. 대출 중 분실은 `closes_loan`이 켜진다. 만료는 10분(`ACTION_TTL`)이다. 결과에는 서명·등록번호·지금 상태·바꿀 상태·만료 시각뿐이고 빌린 회원은 없다.
+- **확인**(`confirm_action`)은 조건부 UPDATE(`proposed`이고 만료 전)로 한 번만 잡고, 사본을 잠가 지금 상태가 `expected_status`와 다르면 되돌리고 409다. 대출을 닫는 작업은 반납(`close_open_loan`)과 분실을 한 트랜잭션에서 한다. 분실로 닫은 대출은 반납으로 집계된다(한계). 취소도 `proposed`에서만이다.
+- 에이전트에는 확인·취소 tool이 없다. 확인을 부탁하면 답 아래 [확인]을 누르라고 안내한다(프롬프트 v8).
 
 ## 승인 흐름
 

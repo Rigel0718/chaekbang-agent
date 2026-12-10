@@ -46,6 +46,12 @@ h2 { font-size: 1.05em; margin: 18px 0 8px; }
 .bar-track { flex: 0 0 140px; height: 10px; }
 .bar { display: block; height: 100%; background: var(--accent); border-radius: 3px; }
 .draft-actions { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+/* 답 아래 카드: 초안 승인, 작업 확인 */
+.chat-card { margin-top: 10px; max-width: var(--chat-w); padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--card); }
+.chat-card-title { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.chat-card-line { margin: 2px 0 0; color: var(--muted); font-size: 0.9em; }
+.chat-card-state { margin: 8px 0 0; color: var(--ok); font-size: 0.9em; }
+.chat-card .alert { margin-top: 8px; }
 
 .chat-form { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; align-items: center; padding-inline: var(--s-5); width: 100%; max-width: var(--chat-w); margin-inline: auto; }
 /* 보내기는 입력칸 오른쪽 끝 안의 종이비행기 아이콘(읽기 이름 "보내기"). [새 대화]는 입력칸 밖 */

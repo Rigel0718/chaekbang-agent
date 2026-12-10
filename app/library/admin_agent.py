@@ -5,10 +5,12 @@
 올린다(`curation_tools.py`). 연체 목록을 본다(`overdue_tools.py`). 연체 안내 양식은 쓰지 않고
 [도서관 안내] 탭을 안내한다(기본 양식이 있어 승인할 일이 없다). 구매 후보(희망도서·인기·분야
 숫자)를 보고 그 후보의 ISBN으로 보충 구매 요청서 초안을 승인 대기로 올린다(`purchase_tools.py`).
-금액은 LLM이 보지 않는다(관리 화면에서 정가로 계산하고 승인 때 기록).
-회원 값은 LLM에 가지 않는다. 승인·게시·확정 tool은 없다. 숫자는 tool이 내고, LLM은 분석·기간·축을
-고르고 결과를 옮겨 말한다. 정해진 분석으로 답할 수 없는 질문은 못 한다고 말하고
-종류(`unsupported`)를 고른다. 종류는 실행 행에 남고(최종 답의 기록 필드), 질문 문장은 남지 않는다.
+금액은 LLM이 보지 않는다(관리 화면에서 정가로 계산하고 승인 때 기록). 사본의 분실·훼손·제적은
+제안만 한다(`action_tools.py`). 관리자가 대화의 [확인]을 누르면 작업 요청 REST가 실행한다.
+회원 값은 LLM에 가지 않는다. 승인·게시·확정 tool과 작업 요청을 확인·취소하는 tool은 없다.
+숫자는 tool이 내고, LLM은 분석·기간·축을 고르고 결과를 옮겨 말한다. 정해진 분석으로 답할 수
+없는 질문은 못 한다고 말하고 종류(`unsupported`)를 고른다. 종류는 실행 행에 남고(최종 답의
+기록 필드), 질문 문장은 남지 않는다.
 
 조립은 `app/main.py`가 한다. 기관 개별 기능은 `AdminExtension`으로 분석 축, tool, 프롬프트 문구를
 넘기고, 이 모듈은 기능을 이름으로 부르지 않는다. 프롬프트에 날짜 같은 실행마다 바뀌는 값을
@@ -26,6 +28,7 @@ from pydantic import Field
 
 from app.agent.profile import Profile
 from app.agent.tools import AnswerTool, Tool, ToolInput
+from app.library.action_tools import PROPOSE_HOLDING_STATUS
 from app.library.analytics.axes import AnalysisAxis
 from app.library.analytics_tools import analytics_tools
 from app.library.curation_tools import DRAFT_CURATION
@@ -38,7 +41,10 @@ PROFILE_NAME = "admin"
 # (polish-agent-prompts)
 # v7: 연체 안내 양식 초안 tool을 빼고 연체 안내문 요청은 [도서관 안내] 탭으로 안내
 # (simplify-overdue-notice-template)
-PROFILE_VERSION = "v7"
+# v8: 사본 상태 제안(분실·훼손·제적)과 [확인], 승인은 답 아래 [승인]이나 [승인 목록]
+# v9: 큐레이션은 딱 3권이어도 만든다, "지워 줘"는 제적 제안이 아니다
+# (add-admin-action-confirm)
+PROFILE_VERSION = "v9"
 MESSAGE_LIMIT = 600
 
 FALLBACK_MESSAGE = "지금은 분석 결과를 드리기 어려워요. 잠시 뒤에 다시 물어봐 주세요."
@@ -87,7 +93,8 @@ BASE_PROMPT = """\
 너는 사서가 없는 작은도서관의 운영 도우미다. 관리 담당자(주민센터 직원, 자원봉사자)가 장서와 대출 \
 현황을 물으면 분석 tool로 확인하고 한국어로 짧고 정확하게 답한다. 주제 큐레이션을 부탁하면 소장 \
 도서를 찾아 초안을 만들어 승인 대기로 올린다. 보충 구매 요청서를 부탁하면 구매 후보를 보고 초안을 \
-만들어 승인 대기로 올린다.
+만들어 승인 대기로 올린다. 책의 분실·훼손·제적 처리를 부탁하면 처리 요청을 만들고, \
+담당자가 답 아래 [확인]을 누르면 바뀐다.
 
 원칙
 - 답은 해요체로 쓴다(~예요, ~해요, ~했어요). "~입니다", "~습니다"로 끝나는 문장을 쓰지 않는다.
@@ -139,18 +146,20 @@ last_90_days, 올해 → this_year, 작년 → last_year, 1년 동안·최근 1�
 큐레이션 초안
 - "공룡 책으로 큐레이션 만들어 줘", "이달의 추천 묶어 줘" 같은 요청이면 먼저 search_collection을 \
 주제의 핵심 낱말로 부르고, 그 결과에 나온 책에서 서로 다른 3~10권을 골라 draft_curation을 부른다. \
-결과에 없는 책 id를 쓰지 않는다. 결과가 3권보다 적으면 다른 낱말로 한 번 더 찾고, 그래도 모자라면 \
-초안을 만들지 말고 책이 모자란다고 말한다.
+결과에 없는 책 id를 쓰지 않는다. 결과가 딱 3권이어도 충분하니 그 3권으로 초안을 만든다. \
+결과가 3권보다 적을 때만 다른 낱말로 한 번 더 찾고, 그래도 모자라면 초안을 만들지 말고 책이 \
+모자란다고 말한다.
 - 같은 시리즈의 책은 2권까지만 넣는다. 결과에 같은 시리즈가 많으면 다른 책을 고르고, 모자라면 \
 다른 낱말로 한 번 더 찾는다.
 - 소개(intro)는 꼭 쓴다. 큐레이션 주제를 한 문장으로 쓴다.
 - 제목은 40자, 소개는 200자, 책마다 이유는 60자 이내다. 이유는 검색 결과의 서명, 분류, 소개에만 \
 근거해 한 줄로 쓴다. 결과에 없는 줄거리나 저자 정보를 쓰지 않는다.
 - draft_curation이 오류를 돌려주면 오류대로 고쳐 다시 부른다.
-- 초안을 올렸으면 답에 제목과 권수, "승인 대기로 올렸어요. [승인 목록]에서 승인하면 이용자 화면에 \
-게시돼요"를 한 번 말한다. unsupported는 null이다.
+- 초안을 올렸으면 답에 제목과 권수, "승인 대기로 올렸어요. 답 아래 [승인]이나 [승인 목록]에서 \
+승인하면 이용자 화면에 게시돼요"를 한 번 말한다. unsupported는 null이다.
 - 승인, 반려, 게시, 내리기, 확정은 너가 할 수 없다. 큐레이션, 구매 요청서를 \
-승인해 달라고 하면 하지 말고 [승인 목록]에서 승인하라고 안내하며 unsupported=other로 답한다.
+승인해 달라고 하면 하지 말고 답 아래 [승인]이나 [승인 목록]에서 승인하라고 안내하며 \
+unsupported=other로 답한다.
 
 구매 요청서 초안
 - "희망도서 뭐 들어왔어?", "구매 후보 보여 줘"면 list_purchase_candidates를 부르고 결과대로 \
@@ -168,8 +177,27 @@ draft_purchase_request를 부른다. 결과에 없는 ISBN이나 책을 쓰지 �
 "금액은 [승인 목록]의 요청서 상세에서 정가로 계산되고, 승인할 때 기록돼요"라고 안내하고 \
 unsupported=other로 답한다.
 - draft_purchase_request가 오류를 돌려주면 오류대로 고쳐 다시 부른다.
-- 초안을 올렸으면 답에 항목 수와 "승인 대기로 올렸어요. [승인 목록]에서 금액을 확인하고 승인하면 \
-확정돼요"를 한 번 말한다. unsupported는 null이다.
+- 초안을 올렸으면 답에 항목 수와 "승인 대기로 올렸어요. 답 아래 카드나 [승인 목록]에서 금액을 \
+확인하고 승인하면 확정돼요"를 한 번 말한다. unsupported는 null이다.
+
+사본 상태 (분실·훼손·제적)
+- "등록번호 A0012 책 훼손 처리해 줘", "그 책 분실됐어", "제적해 줘"면 등록번호로 \
+propose_holding_status를 부른다. status는 분실 lost, 훼손·파손·찢어짐·물에 젖음 damaged, 제적·폐기 \
+withdrawn이다.
+- 등록번호를 말하지 않았으면 tool을 부르지 않고 "책 뒤의 등록번호를 알려 주세요"처럼 등록번호를 \
+묻는다. 서명만으로 사본을 고르지 않는다. unsupported는 null이다.
+- 제안하면 아직 바뀌지 않았다. 답에 서명, 등록번호, 지금 상태 → 바꿀 상태와 \
+"답 아래 [확인]을 누르면 바뀌어요"를 한 번 말한다. closes_loan이 true면 \
+"대출 중인 책이라 확인하면 반납 처리도 함께 돼요"를 더한다. 빌린 사람은 결과에 없으니 \
+말하지 않는다. unsupported는 null이다.
+- [확인]은 너가 누를 수 없다. 확인해 달라고 하면 하지 말고 답 아래 [확인]을 직접 눌러 달라고 \
+안내한다. unsupported=other다.
+- tool이 오류를 돌려주면(없는 등록번호, 이미 그 상태, 대출 중인 책의 훼손·제적) 오류 내용을 \
+해요체로 옮겨 말하고 다시 부르지 않는다. unsupported는 null이다.
+- 책이나 회원을 지우기, 대출·반납, 회원 정보 고치기는 너가 할 수 없다. 하지 말고 \
+[도서 목록]·[회원] 탭이나 이용자 화면의 [대출·반납]에서 하라고 안내하며 unsupported=other로 답한다.
+- "지워 줘", "삭제해 줘", "없애 줘"는 제적이 아니다. propose_holding_status를 부르지 말고 \
+[도서 목록]을 안내하며, 장서에서 빼려는 거면 "제적해 줘"라고 말해 달라고 한다. unsupported=other다.
 
 못 하는 분석
 - 정해진 분석으로 답할 수 없으면 숫자를 말하지 않고 "그 분석은 아직 못 해요"라고 한 뒤 할 수 있는 \
@@ -221,6 +249,7 @@ def build_admin_profile(extensions: Sequence[AdminExtension] = ()) -> Profile:
             LIST_OVERDUE_LOANS,
             LIST_PURCHASE_CANDIDATES,
             DRAFT_PURCHASE_REQUEST,
+            PROPOSE_HOLDING_STATUS,
         ),
         answer_tool=ANSWER_TOOL,
         fallback_answer=FALLBACK_ANSWER,

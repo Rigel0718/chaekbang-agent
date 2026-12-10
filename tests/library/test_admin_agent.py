@@ -249,6 +249,7 @@ def test_profile_tools() -> None:
         "list_overdue_loans",
         "list_purchase_candidates",
         "draft_purchase_request",
+        "propose_holding_status",
     }
     assert profile.answer_tool is ANSWER_TOOL
 
@@ -266,7 +267,17 @@ def test_profile_has_no_approval_tools() -> None:
         "list_purchase_candidates",
     }
     writes = names - ANALYSIS_TOOLS - reads
-    assert writes <= {"draft_curation", "draft_purchase_request"}
+    assert writes <= {"draft_curation", "draft_purchase_request", "propose_holding_status"}
+
+
+def test_profile_has_no_execute_tools() -> None:
+    """[agent/admin] 운영 에이전트 tool / 실행 tool 없음"""
+    names = {t.name for t in build_admin_profile([admin_extension()]).tools}
+    words = ("confirm", "cancel", "execute", "delete", "remove", "loan", "return", "member")
+    assert not {n for n in names if any(w in n for w in words)} - {
+        "list_overdue_loans",
+        "get_loan_stats",
+    }
 
 
 def test_answer_length_limit() -> None:
@@ -320,7 +331,22 @@ def test_prompt_asks_for_haeyo_style() -> None:
 
 def test_profile_version() -> None:
     """[agent/admin] 운영 에이전트 답 말투 / 프로필 버전"""
-    assert build_admin_profile().version == "v7"
+    assert build_admin_profile().version == "v9"
+
+
+def test_prompt_action_rules() -> None:
+    """[agent/admin] 사본 상태 요청에 답함 / 프롬프트 규칙, 승인 요청 안내 / 답 아래 [승인]"""
+    prompt = build_admin_profile().system_prompt
+    action = prompt[prompt.index("사본 상태 (분실") :]
+    assert "propose_holding_status" in action
+    assert "답 아래 [확인]" in action
+    assert "등록번호를 말하지 않았으면 tool을 부르지 않" in action
+    assert "반납 처리도 함께" in action
+    assert "답 아래 [승인]이나 [승인 목록]" in prompt
+    assert '"지워 줘", "삭제해 줘", "없애 줘"는 제적이 아니다' in action
+    assert "딱 3권이어도 충분하니" in prompt
+    children = build_admin_profile([admin_extension()]).system_prompt
+    assert "어린이 도서가 딱 3권이어도 그 3권으로 초안을 만든다" in children
 
 
 def test_prompt_points_to_guide_tab_for_notice() -> None:
