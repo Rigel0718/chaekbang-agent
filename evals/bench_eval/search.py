@@ -1,0 +1,104 @@
+"""벤치 검색 평가(서명·저자 찾기). LLM과 외부 API를 부르지 않는다.
+
+기관마다 추천 가능한 책에서 씨앗 값으로 표본(기본 100권)을 고르고, 서명·저자 찾기 평가와 같은
+규칙(`evals/catalog_search/queries.py`)으로 질의를 만들어 같은 지표(`metrics.py`)로 잰다. 판본
+표기를 뺀 서명이 같은 다른 책이 그 기관에 있으면 정답이 하나로 정해지지 않아 표본에서 뺀다.
+"""
+
+import json
+import random
+from collections import Counter
+from collections.abc import Sequence
+from dataclasses import asdict, dataclass
+from pathlib import Path
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.text import compact
+from app.library.recommendation.search import get_candidates, recommendable_ids
+from evals.bench_eval.common import LIBRARY_NAMES, Basis
+from evals.catalog_search.__main__ import outcomes, table_lines
+from evals.catalog_search.metrics import Outcome, misses, summarize
+from evals.catalog_search.queries import Book, Query, clean_title, make_queries
+
+DEFAULT_SAMPLE = 100  # 2026-12-11 사용자 결정(300에서 줄임)
+
+
+@dataclass(frozen=True)
+class Sample:
+    books: list[Book]
+    excluded: int  # 서명이 겹쳐 뺀 책
+    pool: int  # 추천 가능한 책
+
+
+@dataclass
+class LibraryReport:
+    code: str
+    sample: Sample
+    queries: list[Query]
+    new: list[Outcome]
+    base: list[Outcome]
+
+
+def title_key(title: str) -> str:
+    return compact(clean_title(title))
+
+
+def pick_sample(books: Sequence[Book], size: int, seed: int, code: str) -> Sample:
+    """서명이 겹치는 책을 빼고, id 순서의 나머지에서 씨앗 값(기관 코드와 함께)으로 고른다."""
+    counts = Counter(title_key(b.title) for b in books)
+    unique = sorted(
+        (b for b in books if counts[title_key(b.title)] == 1), key=lambda b: b.library_book_id
+    )
+    excluded = len(books) - len(unique)
+    picked = random.Random(f"{seed}-{code}").sample(unique, min(size, len(unique)))
+    return Sample(sorted(picked, key=lambda b: b.library_book_id), excluded, len(books))
+
+
+async def library_books(session: AsyncSession, library_id: int) -> list[Book]:
+    ids = list(await session.scalars(recommendable_ids(library_id)))
+    candidates = await get_candidates(session, library_id, ids)
+    return [
+        Book(i, c.library_book.shown("title"), c.library_book.shown("author") or "")
+        for i, c in sorted(candidates.items())
+    ]
+
+
+async def evaluate_library(
+    session: AsyncSession, code: str, library_id: int, *, size: int, seed: int
+) -> LibraryReport:
+    sample = pick_sample(await library_books(session, library_id), size, seed, code)
+    queries = make_queries(sample.books)
+    new, base = await outcomes(session, library_id, queries)
+    return LibraryReport(code, sample, queries, new, base)
+
+
+def summary_lines(basis: Basis, reports: Sequence[LibraryReport], seconds: float) -> list[str]:
+    lines = [
+        f"벤치 검색 평가. {basis.head()}. LLM·외부 API 호출 없음. 실행 {seconds:.0f}초.",
+        "회원·대출은 가상이고 장서는 실제 도서관 목록이다. 표본만 잰 값이다.",
+    ]
+    for r in reports:
+        s = r.sample
+        lines += [
+            "",
+            f"### {LIBRARY_NAMES.get(r.code, r.code)} `{r.code}`",
+            "",
+            f"추천 가능한 책 {s.pool:,}권, 서명이 겹쳐 뺀 책 {s.excluded:,}권, "
+            f"표본 {len(s.books)}권, 질의 {len(r.queries):,}개",
+            "",
+            *table_lines(summarize(r.new), summarize(r.base)),
+        ]
+    return lines
+
+
+def write_report(out: Path, basis: Basis, reports: Sequence[LibraryReport], seconds: float) -> str:
+    out.mkdir(parents=True, exist_ok=True)
+    for r in reports:
+        missed = [asdict(o) for o in misses(r.new, limit=0)]
+        (out / f"misses-{r.code}.json").write_text(
+            json.dumps(missed, ensure_ascii=False, indent=1), encoding="utf-8"
+        )
+    text = "\n".join(summary_lines(basis, reports, seconds)) + "\n"
+    (out / "summary.md").write_text(text, encoding="utf-8")
+    return text

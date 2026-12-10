@@ -30,3 +30,4 @@ check-samples/
 
 # 벤치 장서 원본(정보나루 도서관 목록·장서 목록)과 고른 결과. 수백 MB라 저장소에 넣지 않는다
 evals/bench/data/
+evals/bench_eval/data/

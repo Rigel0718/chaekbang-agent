@@ -43,7 +43,7 @@ async def _books(session, catalog) -> list[Book]:
     ]
 
 
-async def _outcomes(session, library_id: int, queries: Sequence[Query]) -> tuple[list, list]:
+async def outcomes(session, library_id: int, queries: Sequence[Query]) -> tuple[list, list]:
     new, base = [], []
     for q in queries:
         if q.kind in SEARCH_KINDS:
@@ -67,7 +67,7 @@ def _pct(value: float) -> str:
     return f"{value * 100:5.1f}%"
 
 
-def _table(new: Sequence[Score], base: Sequence[Score]) -> list[str]:
+def table_lines(new: Sequence[Score], base: Sequence[Score]) -> list[str]:
     by_kind = {s.kind: s for s in base}
     lines = [HEADER, "|" + " --- |" * 10]
     for s in new:
@@ -109,9 +109,9 @@ async def evaluate(fuzzy: float, found: float, sweep: bool) -> int:
         lines.append(f"찾을 수 있는 책 {len(books)}권, 질의 {len(queries)}개")
         for fuzzy_t, found_t in settings_list:
             lookup.FUZZY_THRESHOLD, lookup.FOUND_THRESHOLD = fuzzy_t, found_t
-            new, base = await _outcomes(session, catalog.library_id, queries)
+            new, base = await outcomes(session, catalog.library_id, queries)
             lines += ["", f"### 오타 문턱 {fuzzy_t}, 찾은 책 문턱 {found_t}", ""]
-            lines += _table(summarize(new), summarize(base))
+            lines += table_lines(summarize(new), summarize(base))
             missed = [asdict(o) for o in misses(new, limit=0)]
             name = f"misses-{fuzzy_t}-{found_t}.json"
             (out / name).write_text(json.dumps(missed, ensure_ascii=False, indent=1), "utf-8")
