@@ -60,6 +60,9 @@ class Tool:
     # 화면용 변환: (검증한 입력, 실행 결과) → 화면에 보일 값 또는 None. DB·외부를 부르지 않는다.
     # 실행기는 값의 뜻을 모르고, 검사를 통과한 답과 함께만 결과 사건으로 낸다. 기록에 남지 않는다
     present: Callable[[Any, Any], Any | None] | None = None
+    # 실행 기록에 더할 결과 요약: 실행 결과 → 기록해도 되는 값(상태, 행 수 등). 결과 원문은
+    # 넣지 않는다. 입력의 `record_fields`와 같은 단계 기록(`detail`)에 합친다
+    record_output: Callable[[Any], dict[str, Any]] | None = None
 
     def __post_init__(self) -> None:
         _require_all_fields(self.name, self.input_model)

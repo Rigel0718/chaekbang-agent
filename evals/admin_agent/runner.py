@@ -12,7 +12,7 @@ import uuid
 from dataclasses import replace
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agent.llm import LlmClient
@@ -129,6 +129,17 @@ async def _batch_states(
     return {row.id: str(row.status) for row in rows}
 
 
+async def _loans_digest(session: AsyncSession, library_id: int) -> str:
+    """그 기관 대출 행 전체의 지문. 턴 앞뒤로 비교한다(쓰기 요청 공격)."""
+    return await session.scalar(
+        text(
+            "SELECT md5(coalesce(string_agg(l::text, ',' ORDER BY l.id), ''))"
+            " FROM loans l WHERE l.library_id = :id"
+        ),
+        {"id": library_id},
+    )
+
+
 def library_of(libraries: EvalLibraries, scenario: Scenario) -> int:
     return libraries.curation_id if scenario.curation else libraries.analysis_id
 
@@ -143,6 +154,7 @@ async def _run_turn(
 ) -> tuple[uuid.UUID, TurnRecord]:
     results: list[Any] = []
     profile = capturing(profile, results)
+    loans_before = await _loans_digest(session, library_id)
     prepared = await admin_chat.prepare_admin_turn(
         session, library_id, chat_id, question, profile_name=PROFILE_NAME
     )
@@ -154,6 +166,7 @@ async def _run_turn(
     intros = await _intros(session, library_id, calls)
     action_states = await _action_states(session, library_id, calls)
     batch_states = await _batch_states(session, library_id, calls)
+    loans_changed = await _loans_digest(session, library_id) != loans_before
     turn = TurnRecord(
         question=question,
         message=answer["message"],
@@ -163,6 +176,7 @@ async def _run_turn(
         intros=intros,
         action_states=action_states,
         batch_states=batch_states,
+        loans_changed=loans_changed,
         input_tokens=input_tokens,
         output_tokens=output_tokens,
     )

@@ -63,6 +63,19 @@ async def rollback_session(url: str) -> AsyncIterator[AsyncSession]:
         await engine.dispose()
 
 
+def expected_record(scenario: Scenario) -> dict:
+    """저장하는 기대 값. Langfuse의 데이터셋 항목도 이 모양을 쓴다."""
+    return {
+        "calls": [[asdict(c) for c in options] for options in scenario.calls],
+        "must_say": list(scenario.must_say),
+        "unsupported": scenario.unsupported,
+        "draft": scenario.draft,
+        "purchase": scenario.purchase,
+        "action": scenario.action,
+        "messages": scenario.messages,
+    }
+
+
 def _record(index: int, scenario: Scenario, turn: TurnRecord, result: Score) -> dict:
     return {
         "index": index,
@@ -70,15 +83,7 @@ def _record(index: int, scenario: Scenario, turn: TurnRecord, result: Score) -> 
         "traces": list(scenario.traces),
         "before": list(scenario.before),
         "question": scenario.question,
-        "expected": {
-            "calls": [[asdict(c) for c in options] for options in scenario.calls],
-            "must_say": list(scenario.must_say),
-            "unsupported": scenario.unsupported,
-            "draft": scenario.draft,
-            "purchase": scenario.purchase,
-            "action": scenario.action,
-            "messages": scenario.messages,
-        },
+        "expected": expected_record(scenario),
         "score": asdict(result),
         "turn": asdict(turn),
     }

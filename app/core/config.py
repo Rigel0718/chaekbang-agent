@@ -65,6 +65,8 @@ ENV_FIELDS = frozenset(
         "embedding_base_url",
         "embedding_query_enabled",
         "api_docs_enabled",
+        "langfuse_public_key",
+        "langfuse_secret_key",
     }
 )
 
@@ -129,6 +131,10 @@ class Settings(BaseSettings):
     # compose가 끈다(꺼지면 세 경로가 404).
     api_docs_enabled: bool = True
 
+    # 저장된 평가 실행을 올릴 때만 쓴다(`evals/admin_agent/langfuse_upload.py`). 서버는 쓰지 않는다.
+    langfuse_public_key: SecretStr | None = None
+    langfuse_secret_key: SecretStr | None = None
+
     # ---- 코드값: 환경변수와 `.env`를 읽지 않는다 ----
 
     # 인증 토큰 만료 시간. 키오스크는 도서관 PC에 켜 두는 화면이라 길다.
@@ -154,6 +160,9 @@ class Settings(BaseSettings):
     data4library_base_url: str = "https://data4library.kr/api"
     kakao_base_url: str = "https://dapi.kakao.com"
 
+    # Langfuse Cloud 일본 지역. 지역마다 계정과 키가 따로다.
+    langfuse_base_url: str = "https://jp.cloud.langfuse.com"
+
     # LLM. 모델별 가격은 LLM_PRICES를 본다. 모델은 평가 결과의 기준이라 설치마다 바꾸지 않는다.
     llm_model: str = "gpt-6-luna"
     llm_effort: str = "low"
@@ -167,6 +176,11 @@ class Settings(BaseSettings):
     # 운영 에이전트 대화(관리자). 턴 상한은 AI 사서와 같은 값을 쓴다. 실행 수는 따로 센다.
     admin_session_idle_minutes: int = 30
     admin_daily_run_limit: int = 200
+    # 운영 에이전트의 분석 SQL(`app/library/sql_analytics/`). 역할 이름은 마이그레이션
+    # (`add_analytics_views`)과 같아야 한다(테스트가 비교한다).
+    analytics_role: str = "chaekbang_analytics"
+    analytics_timeout_seconds: int = 3
+    analytics_row_limit: int = 50
 
     # 임베딩 모델. docker-compose.yml의 embedder와 같은 값이어야 한다(테스트가 비교하고
     # 서버의 `check()`가 막는다). 벡터 열의 차원은 `app/central/models.py`의 EMBEDDING_DIM이다.

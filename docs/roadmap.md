@@ -75,10 +75,10 @@ MVP는 약 8주다. 이전 방향(무인 서점)의 1주차 결과는 저장소 
 | 51 | `add-children-toggle` | 일반 요청에 어린이 책이 섞이던 것을 고침. 이용자 화면에 [어린이 책] 토글, 꺼지면 AI 사서의 주제 검색·"아무거나"·주제로 찾기 API는 일반 책만, 켜지면 어린이 책만(코드가 강제). 문장·어린이 tool로 자동 켜짐, 어른 문장이면 자동으로 켠 것만 꺼짐. 맞는 일반 책이 거의 없으면 [어린이 책에서 찾기]. 공통 층은 `BookScope` 하나만 알고 어린이 기능이 `children`으로 등록. 서버 저장·마이그레이션 없음, 생년월일·회원 정보 안 씀. 프로필 v10, 벤치 대화 평가에 `scope_children` 위반 | pytest 3033 통과·7 스킵, AI 사서 평가 38개 위반·불일치 0, 벤치 대화 40턴 위반 0·꺼진 검색의 어린이 책 0권, 글혜윰 일반 주제 카드 nDCG@5 0.437 → 0.696, 글혜윰 비슷한 책은 내려감(0.796 → 0.528, 어린이 0.876 → 0.643, 원인 미확인). 새 라벨 69건은 사람 표본 검수를 건너뜀 | 끝남(2026-12-11) |
 | 52 | `improve-admin-analytics` | 운영 에이전트 분석의 빈틈 고치기. `get_loan_stats`·`list_unborrowed_books`의 기간 입력을 프리셋·월 숫자에서 객체 하나의 네 모양(`calendar`·`recent`·`month`·`range`)으로 바꿈. LLM은 말한 그대로 옮기고 날짜는 코드(`app/library/analytics/periods.py`)가 계산. 구매 후보는 프리셋 그대로. 프롬프트 v11(분야 낱말과 `topic_count` 구분, 이어지는 분야 질문, 다른 기간으로 바꾸지 않음, ISBN 직접 입력 안내 뺌). 평가: 순위·제안한 기간 표기를 지어낸 숫자로 보지 않음, 기대 기간을 결과 날짜로 판정, 앞 질문이 있는 시나리오, 저장된 실행 다시 채점(`evals/admin_agent/rescore.py`). 마이그레이션·화면 변경 없음 | 운영 평가 v11 45/45 한 번(다시 채점한 v10은 38/41), 새 시나리오 넷과 과학책 질문 둘은 세 번 모두 맞음, pytest 3071 통과·7 스킵 | 끝남(2026-12-11) |
 | 53 | `add-develop-test-stages` | develop 브랜치와 단계별 검사. change 브랜치는 develop에서 만들어 develop으로 PR, develop → main PR은 배포할 때만. CI는 PR에서만 돌고 같은 PR의 이전 실행을 취소. main으로 가는 PR에는 `release` 작업이 더 돈다(`deploy/check_release.sh`: main의 스키마·시드 데이터가 든 DB에 새 앱 이미지를 띄워 로그인 화면과 행 수를 봄). 커밋 전에는 `scripts/test_changed.py`가 고친 곳과 관련된 테스트만 고름(change 없이 함께 넣음). 스펙 `platform/deployment`의 "CI" 수정, "배포 전 검사" 추가. 앱 코드·API·DB 변경 없음 | pytest 3096 통과·7 스킵. 로컬에서 실제로 돌려 정상은 22초에 통과, 데이터가 있으면 실패하는 마이그레이션·대출을 지우는 마이그레이션·표가 있는 DB는 실패로 끝남. GitHub에서의 확인과 설정(tasks 4.2, 5.1~5.4)은 남음(아래 미룬 일) | 저장소 쪽 끝남(2026-12-12), GitHub 설정 남음 |
-| 54 | 프롬프트를 `.md`로 옮기기 | 에이전트 프롬프트를 파이썬 문자열에서 저장소의 `.md` 파일로, 글자 그대로. 리팩터링이라 change 없이 한다 | | 다음 |
-| 55 | `add-langfuse-eval-experiments` | 저장된 운영 평가 실행(가상 기관)을 Langfuse에 올려 프롬프트 버전별로 비교. 실제 대화는 보내지 않음 | | 54 뒤, propose 전 |
-| 56 | `add-admin-sql-analytics` | 정해진 분석으로 못 하는 질문(회원 집계 등)을 자연어 SQL로. 넣기 전과 후의 평가를 Langfuse에서 비교 | | 55 뒤, propose 전 |
-| 57 | `add-discord-admin-bot` | 운영 에이전트를 디스코드에서 | | 56 뒤, propose 전 |
+| 54 | 프롬프트를 `.md`로 옮기기 | 에이전트 프롬프트를 파이썬 문자열에서 저장소의 `.md` 파일로, 글자 그대로. 리팩터링이라 change 없이 했다. `app/library/prompts/`와 `app/features/children/prompts/`, 프로필 버전 그대로 | | 끝 |
+| 55 | `add-langfuse-eval-experiments` | 저장된 운영 평가 실행(가상 기관만)을 Langfuse Cloud 일본 지역에 실험으로 올려 프롬프트 버전별로 비교. 명령 `evals.admin_agent.langfuse_upload`: 기본은 미리 보기(공통 시나리오 비교표), `--upload`로 보내고 다시 읽어 수를 확인, 같은 이름은 건너뜀(`--suffix`). 점수는 지금 채점, 그때 판정은 `then`. 벤치·대화 평가·실제 대화·프롬프트 본문은 보내지 않음. SDK는 `langfuse` 의존성 묶음(앱 이미지·CI 밖), 키는 `.env`. 스펙 `platform/admin-agent-evals`에 넷 추가 | 여섯 실행(admin v6~v11, 219항목) 올림·다시 읽어 값까지 일치, 공통 32개 29·30·30·29·29·32, pytest 3115 통과·7 스킵 | 끝(2026-12-12) |
+| 56 | `add-admin-sql-analytics` | 정해진 분석으로 못 하는 질문(회원 집계, 요일별 대출, 출판 연도별 등)을 분석 SQL tool `run_analytics_query`로. 막는 층 셋: 로그인 없는 역할 `chaekbang_analytics`(`SET LOCAL ROLE`, 읽기 전용, `set_config` 실행 권한 회수), `analytics` view가 `app.library_id`로 기관을 거름(어린이 구분 view는 어린이 기능 마이그레이션), sqlglot 허용 목록과 회원 한 명씩 결과 거절. 3초·50행, 프로필 admin v12. 스펙 `library/sql-analytics` 새로, `agent/admin`·`platform/admin-agent-evals` 고침 | 평가 56개(새 11개, 공격 5개) 54/56 → 틀린 기존 둘만 다시 돌려 맞음, 프롬프트 그대로. Langfuse 공통 45개 v11 45 · v12 43(다시 돌린 실행은 맞음). pytest(고친 곳) 3197 통과·7 스킵, 손 확인 끝 | 끝(2026-12-12) |
+| 57 | `add-discord-admin-bot` | 운영 에이전트를 디스코드에서 | | 다음, propose 전 |
 | – | `add-loan-signal-store` (가칭) | 함께 대출·정보나루 인기의 운영자 층 테이블과 갱신 실행, 제품의 대출 신호 공급, 미룬 일 D.1·D.2 | | 정보나루 약관 확인 뒤, 순서 미정 |
 
 **진행 순서(2026-11-24, 24c·24f 끝남 2026-11-25, 24b·24g 끝남 2026-11-26, 24h 끝남 2026-11-27, 25 끝남 2026-11-30, 26 끝남 2026-12-03, 27~33 끝남 2026-12-04, 34~36 끝남 2026-12-05)**: 24d → 24e → 24c → 24f → 24b → 24g → 24h(24c를 24b 앞으로 당겼다: 담은 책을 서가에서 쓰는 장면이 3분 상한과 맞지 않아서). 번호는 가칭을 먼저 쓴 순서라 24b·24c가 뒤에 온다(archive된 문서의 24b·24c는 옛 번호 그대로 분석 UI·담은 책 이어 보기다). 정비 전용 `polish-web-ui` change는 열지 않는다: README·소스 검사 테스트 정비는 걸린 점이 아니라서 24d·24e에서 그 파일을 다룰 때 함께 본다.
@@ -134,6 +134,8 @@ MVP는 약 8주다. 이전 방향(무인 서점)의 1주차 결과는 저장소 
 | 운영 에이전트의 기능 tool과 어린이 큐레이션 | 기관 개별 기능의 운영 에이전트 tool은 `AdminExtension.tools`로 넘기고 `search_collection` 뒤에 들어간다. 어린이 기능은 AI 사서와 같은 `search_children_books`를 넘긴다. 어린이 큐레이션의 "그 결과의 책만"은 프롬프트와 평가(`curation-children*`)로 지키고 코드 검사는 없다(승인이 안전망). 운영 에이전트 답은 해요체(프롬프트, admin v5, 평가 지표 "말투"). [AI 도우미] 대출 예시 질문은 끝난 기간(지난달) | `openspec/changes/archive/2026-12-04-add-admin-children-curation/design.md` |
 | 에이전트 답 말투와 화면 말 | 두 에이전트 답은 해요체이고 화면 말을 쓴다. AI 사서(v9)는 답에 "소장 도서"·"장서"·"사본"을 쓰지 않고, 희망도서 안내 표시를 켠 답은 "없어요"까지만(안내 문구와 버튼은 화면), 방법을 묻는 답은 [희망도서 신청]을 말하고 표시를 끈다. 맞는 책이 둘 이상이면 2권 이상. 운영 에이전트(v6)는 [승인 목록]·[오늘의 연체]·연체 안내 양식·권(사본)·종(서명)으로 말하고, 승인 대기 안내는 프롬프트에만 두어 답에 한 번(초안 tool `note`는 사실·금지만), 표가 나오는 답은 질문이 묻는 값만 숫자로, 큐레이션은 같은 시리즈 2권까지·소개 한 문장. 진행 문구도 화면 용어(테스트가 모든 tool의 문구를 본다). 평가: 대화 평가 "말투"(니다·"소장 도서" 없음, 종료 코드 밖)와 카드 1장 수, 운영 평가 초안 충실도에 "승인 대기" 한 번·소개. 판정 함수는 `evals/tone.py` 하나. 프롬프트에 평가 정답 값을 예시로 넣지 않는다 | `openspec/changes/archive/2026-12-04-polish-agent-prompts/design.md` |
 | 이용자 화면 배치 | 창 폭 1440px 이상 가로는 세 칸(왼쪽 메뉴 260px·가운데 대화·오른쪽 회원 칸 300px), 그 밖의 가로는 위 띠, 세로·900px 이하는 한 칸([담은 책] 버튼). HTML·버튼은 한 벌이고 CSS가 자리만 바꾼다. 대화 칸은 800px(`--chat-w`)이고 세 칸 배치에서는 가운데 칸을 채운다(말풍선만 800px). 카드는 한 줄 1~3장(최소 320px). 화면은 창 높이이고 대화 줄·시작 거리·담은 책 목록만 스크롤. 시작 화면 카드 셋, 빈 대화의 시작 거리(예시 질문 `chat.js` 상수 4개, 이달의 추천은 최근 게시본 하나·앞 3권), 칸 제목과 [닫기], 기다림은 점 세 개·카드 뼈대 2장, 오류는 `role="alert"` 띠, 카드의 [비슷한 책 찾기]는 대화 줄에 결과(LLM·세션 없음), 출판사 이름표(`metaLine`). 외부 대출 안내 줄은 `remove-loan-mode`에서 없앰. 키오스크 배율은 100~125% 권장 | `docs/ui-ux.md` 5·7절, `app/web/README.md` 규칙, `openspec/changes/archive/2026-12-04-polish-librarian-layout/design.md` |
+| 운영 분석 SQL | 정해진 분석 tool이 먼저이고, 그것으로 안 되는 집계만 `run_analytics_query`. view 여섯(`library_books`, `holdings`, `loans`, `members`(id·가입일만), `book_requests`, 어린이 기능의 `library_book_audiences`)만 보이고 기관 칸이 없다. 회원은 집계만: 맨 바깥 결과에 회원 한 명씩 줄이 나오면 거절(집계 안의 `min(member_id)`는 막지 않음). 실행은 요청 트랜잭션의 SAVEPOINT 안에서 읽기 전용·3초·`LIMIT 51`이고 늘 되돌린다. `current_date`는 코드의 오늘로 바꿔 실행. 기록에는 SQL·목적·상태·행 수만 남기고 결과 행은 남기지 않는다. 역할은 클러스터 단위라 downgrade가 지우지 않는다 | `openspec/changes/archive/2026-12-12-add-admin-sql-analytics/design.md`, `app/library/README.md` "분석 SQL" |
+| 평가 결과 비교(Langfuse) | 가상 기관의 운영 평가 실행만 올린다. 실험 이름 `admin-<프로필>-<실행 시각>`, 데이터셋 `admin-agent`(항목 id `admin-agent:<시나리오>`). 버전 비교는 화면 평균이 아니라 명령의 공통 시나리오 표로 한다. 무료 요금제는 최근 30일만 보여 데모 전에 다시 올린다(`--suffix`). 근거: `openspec/changes/archive/2026-12-12-add-langfuse-eval-experiments/design.md` |
 | 운영 방식 없음 | 모든 기관이 이용자 화면에서 빌리고 반납한다(운영 방식 칸 없음). 도서는 한 권 또는 파일로 등록하고 파일은 새 사본만 더한다. 마이그레이션은 대출 행 없는 대출 중 사본만 대출 가능으로 바꾸고, downgrade는 모든 기관을 `internal`로 되돌리되 사본 상태는 그대로 둔다. 구매 후보의 인기는 늘 기간 대출 수(`loan_count`). 에이전트 프로필은 하나씩이고 LLM이 받는 글은 예전 자체 대출 프로필과 같다 | `openspec/changes/archive/2026-12-05-remove-loan-mode/design.md` |
 
 ## 미룬 일
@@ -145,7 +147,7 @@ MVP는 약 8주다. 이전 방향(무인 서점)의 1주차 결과는 저장소 
 - 시리즈 묶기(주제로 찾기)는 `add-topic-search-tool`에서 끄기로 정했다. 같은 시리즈만 추천하는 답이 대화 추천 평가에서 문제로 나오면 다시 연다.
 - `add-recommendation-evals`에서 끝낸 것: 실제 LLM 낱말로 벡터 질의 입력 다시 보기(낱말 그대로), `related-anything` 검사 판정(아무거나 뒤 검색 허용). 기준 점수는 프로필 v6, `gpt-6-luna`에서 카드 nDCG@5 0.578·0.575, Hit@5 0.783·0.800(`archive/…-add-recommendation-evals/design.md` 결과). 비슷한 책·아무거나는 카드가 tool 앞 5권보다 낮다(LLM이 3권쯤 냄). 카드 수를 바꿀지는 정하지 않았다.
 - **`add-admin-agent`에서 미룸**
-  - 자연어 SQL(`run_analytics_query`)과 안전장치(읽기 전용 role, 분석 view, sqlglot, 실행 시간 제한). 못 하는 분석 기록(`agent_runs.answer_record`의 `unsupported`)이 모이면 열지 정한다
+  - 자연어 SQL(`run_analytics_query`)과 안전장치 → `add-admin-sql-analytics`에서 끝남(2026-12-12)
   - `list_overdue_loans`와 연체 안내문 초안(LLM은 틀만, 회원별 값은 코드가 채움) → `add-approval-flow`. 회원 연락처 필드를 둘지(회원 스펙의 최소 정보를 바꾸는 일)도 그때 정한다
   - 답 화면의 표·차트 사건은 24b에서 끝남(2026-11-26, 분석 REST는 뺌). 장서 가져오기 화면은 24f로 끝남, ISBN 직접 등록 화면은 `add-admin-collection-ui`(가칭)
   - "작년 9월"·임의 날짜 범위, KDC 강목, 최근 들어온 책(입수일 없음), 주제로 세기("공룡 책 몇 권"). 못 한 질문 기록으로 정한다
@@ -228,7 +230,7 @@ MVP는 약 8주다. 이전 방향(무인 서점)의 1주차 결과는 저장소 
   - 담은 책 칸의 [빌리기]·[이 책 물어보기], 서가 순 정렬, 출력·보내기(기존 "담은 책 출력·보내기"와 같은 줄)
   - 로그인한 동안 담은 책 칸의 책 값을 다시 읽기(지금은 담은 순간의 값이고, 다시 로그인하면 새 값)
   - 보관 시간(3시간)·상한(10권) 조정: 써 보고 걸리면
-  - 자연어 SQL을 열 때 허용 테이블에서 `basket_items`를 빼기(스펙 문장으로만 남아 있고 그때 테스트를 더한다)
+  - 자연어 SQL을 열 때 허용 테이블에서 `basket_items`를 빼기 → `add-admin-sql-analytics`에서 끝남(분석 view에 없고 테스트가 본다)
   - 화면 동작의 Playwright 테스트(위 Playwright 줄에 합침)
 - **`refactor-config-split`에서 미룸**(2026-11-24 탐색, MVP 우선이라 개선 사항으로 둠)
   - 시작할 때 `.env`에서 무시한 옛 키를 경고로 남기기(지금은 조용히 무시, `.env.example` 머리 주석으로만 안내)
@@ -440,6 +442,17 @@ MVP는 약 8주다. 이전 방향(무인 서점)의 1주차 결과는 저장소 
   - 작업 요청 종류는 사본 상태 하나. 다른 되돌릴 수 있는 기관 안 작업(휴관일 등록 등)은 필요할 때 종류를 더한다
   - 다음 change 순서(탐색 결과, 디스코드 봇 앞에 52와 54~56을 먼저 하기로 바뀜): `add-overdue-message-send`(끝남, 가짜 문자 발송기) → 두 기관 대화 추천 어울림 라벨 → `add-discord-admin-bot` → `add-admin-mcp-server`(2026-12-11 사용자 결정). `add-admin-chat-channels`는 따로 두지 않고 `add-discord-admin-bot`에 합친다: 쓰는 채널 없이 공통 틀을 먼저 만들지 않고, 채널 계정과 관리자 연결·카드 그리기를 디스코드에 필요한 만큼만 만든 뒤 MCP를 붙일 때 겹치는 부분을 뺀다. 시작 전에 담당자가 실제로 쓰는 채널(디스코드·카카오톡)을 확인한다
 - **`add-develop-test-stages`에서 남음**(2026-12-12, `openspec/changes/archive/2026-12-12-add-develop-test-stages/tasks.md`)
-  - 할 일(사용자가 GitHub에서): 이 change의 main PR에서 `test`·`release` 통과와 걸린 시간 보기(4.2), main에서 develop 만들기와 기본 브랜치 바꾸기(5.1), develop 보호 규칙(5.2), main 보호 규칙(5.3), 다음 change의 PR에서 `release` 건너뜀·이전 실행 취소·합친 뒤 안 도는 것 보기(5.4)
+  - 끝남(2026-12-12): main PR의 `test`(약 3분)·`release`(45초) 통과(4.2), develop과 기본 브랜치(5.1), develop·main 보호 규칙(5.2, 5.3)
+  - 5.4 중 둘 끝남(2026-12-12, PR #136): develop PR에서 `release` 건너뜀, 합친 뒤 CI 안 돎
+  - 할 일: PR에 CI가 도는 중 연달아 push했을 때 이전 실행이 Cancelled가 되는지 보기(5.4의 나머지)
   - 미룸: 로컬 병렬 실행(`pytest-xdist`, 작업자마다 테스트 DB 하나. 로컬 전체 pytest가 4분 28초). `tests/conftest.py`의 DB 준비를 고쳐야 하고 검색 속도 테스트는 따로 돌려야 한다
   - 미룸: 배포 전 검사에 임베딩 서버와 Caddy까지 띄우기, VM의 실제 데이터로 보기
+- **`add-langfuse-eval-experiments`에서 남음**(2026-12-12, `openspec/changes/archive/2026-12-12-add-langfuse-eval-experiments/tasks.md`)
+  - 할 일(사용자가 Langfuse 화면에서): 시험 실험 둘(`-trial`) 지우기(3.2), 캡처 셋(실험 목록, v10·v11 비교, 틀린 항목의 tool 호출)을 `docs/images/`에 넣고 `evals/admin_agent/README.md`에서 잇기(4.2). 캡처에 계정 이메일이 없게. archive를 PR 합치기 전에 하려고 미뤘다
+  - 미룸: 명령이 키 모양(`pk-lf-`·`sk-lf-`)을 보내기 전에 보지 않는다. 처음에 공개 키 자리에 프로젝트 ID를 넣은 일이 있었다(Langfuse의 401로는 잡힌다)
+  - 미룸: 화면의 비용은 Langfuse가 토큰으로 계산한 값이라 캐시 할인이 빠져 있다. 정확히 보려면 캐시 토큰을 따로 올려야 하는데, 지금 실행 파일에는 캐시 토큰이 저장되지 않는다
+  - 미룸: 데이터셋 항목은 지금 시나리오 라벨로 덮어쓴다. 없어진 시나리오의 항목은 지우지 않는다
+- **`add-admin-sql-analytics`에서 미룸**(2026-12-12, `openspec/changes/archive/2026-12-12-add-admin-sql-analytics/design.md`)
+  - 회원 id를 집계 안에 넣어 한 명을 꺼내는 SQL(`min(member_id)`)은 막지 않는다. id는 내부 번호이고 이름·연락처로 이어지는 view가 없다. 결과 칸이 회원 id 하나로만 이뤄진 경우를 막을지는 써 보고 정한다
+  - 3초 상한을 벤치 규모(수만 권)에서 재지 않았다
+  - 평가에서 흔들린 두 시나리오(`curation-children`의 "승인 대기" 두 번, `holding-confirm-request`의 `unsupported`)는 다시 돌리면 맞아 프롬프트를 고치지 않았다. 다음 평가에서 또 틀리면 본다

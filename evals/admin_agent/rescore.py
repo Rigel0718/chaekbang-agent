@@ -27,6 +27,8 @@ class Rescored:
     id: str
     then: Score
     now: Score
+    saved: dict[str, Any]  # 결과 파일 그대로
+    old_label: bool  # 파일에 저장된 그때의 기대 호출로 채점했다
 
 
 def _turn(saved: dict[str, Any]) -> TurnRecord:
@@ -60,8 +62,10 @@ def rescore(folder: Path) -> list[Rescored]:
         if scenario is None:
             print(f"지금 없는 시나리오라 뺌: {saved['id']}", file=sys.stderr)
             continue
-        now = score(_labelled(scenario, saved["expected"]), _turn(saved["turn"]))
-        rows.append(Rescored(saved["id"], Score(**saved["score"]), now))
+        label = _labelled(scenario, saved["expected"])
+        now = score(label, _turn(saved["turn"]))
+        then = Score(**saved["score"])
+        rows.append(Rescored(saved["id"], then, now, saved, label is not scenario))
     return rows
 
 

@@ -16,7 +16,7 @@ MVP 대상은 작은도서관이다. 독립서점은 2단계 '모드'(대출 대
 ## 현재 단계
 
 <!-- 이 절은 세 줄까지만. 결정·수치·미룬 일은 docs/roadmap.md에 쓴다. -->
-진행 중: 없음 · 끝난 최근 change: `add-develop-test-stages`(develop 브랜치와 단계별 검사, GitHub 설정은 남음) · 다음: 프롬프트를 `.md`로 옮기기(change 없이) → `add-langfuse-eval-experiments`(propose 전)
+진행 중: 없음 · 끝난 최근 change: `add-admin-sql-analytics`(운영 에이전트의 분석 SQL, 막는 층 셋) · 다음: `add-discord-admin-bot`(propose 전)
 change 순서와 상태, 확정된 기본값(임베딩 텍스트, 주제로 찾기, 비슷한 책, 최근 기록), 미룬 일은 `docs/roadmap.md`에 있다.
 
 ## OpenSpec 작업 규칙
@@ -69,7 +69,8 @@ change 순서와 상태, 확정된 기본값(임베딩 텍스트, 주제로 찾�
 - 패키지 관리: uv / 린트·포맷: ruff / 테스트: pytest, pytest-asyncio, httpx
 - 로컬 실행: Docker Compose
 - LLM: OpenAI Responses API (기본 `gpt-6-luna`, 모델별 가격은 `app/core/config.py`의 `LLM_PRICES`)
-- (이후 단계) Langfuse 트레이싱, sqlglot
+- 평가 비교: Langfuse Cloud(일본 지역, 저장된 운영 평가 실행만. SDK는 의존성 묶음 `langfuse`)
+- 분석 SQL 검사: sqlglot(postgres 방언)
 
 ## 자주 쓰는 명령
 
@@ -78,7 +79,7 @@ docker compose up -d db                      # DB 실행
 uv run alembic upgrade head                  # 마이그레이션 적용
 uv run alembic revision --autogenerate -m "" # 마이그레이션 생성
 uv run python scripts/seed.py                # 시드 데이터
-uv run uvicorn app.main:app --reload         # 서버 (Swagger: /docs)
+uv run uvicorn app.main:app --reload --reload-include "*.md"  # 서버 (Swagger: /docs). 프롬프트는 .md라 함께 지켜본다
 # 로그인 /ui/login/ → 이용자 화면 /ui/librarian/ (키오스크 계정), 관리자 화면 /ui/admin/ (관리자 계정)
 # 운영자 현황판 /ui/operator/ (운영자 계정은 기관에 속하지 않는다, 읽기 전용)
 uv run python scripts/test_changed.py        # 커밋 전: 고친 곳과 관련된 테스트만 (--dry-run, --base main)
@@ -94,6 +95,7 @@ uv run python scripts/create_library.py --name "…" --prefix demo  # 운영자:
 uv run python -m evals.catalog_search        # 서명·저자 찾기 평가 (표본 필요, LLM 없음)
 uv run python -m evals.conversation           # 대화 추천 평가 (LLM 호출, 승인 먼저. 실험 장서·임베딩 서버 필요)
 uv run python -m evals.admin_agent            # 운영 에이전트 분석 질문 평가 (LLM 호출, 승인 먼저. 가상 기관, 임베딩 서버 없음)
+uv run python -m evals.admin_agent.langfuse_upload <실행 폴더> …  # 저장된 운영 평가를 Langfuse에 올리기 전 미리 보기 (LLM 없음. 보내기는 --group langfuse와 --upload, 승인 먼저)
 uv run python -m evals.bench.report           # 벤치 장서 요약: 벤치용 DB(chaekbang_bench)의 겹침과 적재 숫자 (읽기만. 받기·싣기는 정보나루 호출이라 승인 먼저)
 uv run python -m evals.bench_eval search      # 벤치 두 기관 서명·저자 찾기 평가 (LLM 없음, 벤치용 DB 트랜잭션 되돌림)
 uv run python -m evals.bench_eval admin       # 벤치 운영 분석 평가 (LLM 호출, --dry-run으로 턴 수 먼저, 승인 먼저)

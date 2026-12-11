@@ -226,6 +226,8 @@ class _Execution:
             await self.session.rollback()
             await self.step(StepKind.TOOL, started, name=tool.name, is_error=True, detail=detail)
             raise
+        if tool.record_output is not None:
+            detail = {**(detail or {}), **tool.record_output(output)}
         await self.step(StepKind.TOOL, started, name=tool.name, detail=detail)
         if tool.present is not None:
             value = tool.present(data, output)
