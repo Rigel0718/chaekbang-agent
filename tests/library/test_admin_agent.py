@@ -251,6 +251,7 @@ def test_profile_tools() -> None:
         "draft_purchase_request",
         "propose_holding_status",
         "prepare_overdue_messages",
+        "run_analytics_query",
     }
     assert profile.answer_tool is ANSWER_TOOL
 
@@ -266,6 +267,7 @@ def test_profile_has_no_approval_tools() -> None:
         "search_children_books",
         "list_overdue_loans",
         "list_purchase_candidates",
+        "run_analytics_query",  # 읽기 전용 역할로만 돈다(library/sql-analytics)
     }
     writes = names - ANALYSIS_TOOLS - reads
     assert writes <= {
@@ -344,7 +346,7 @@ def test_prompt_asks_for_haeyo_style() -> None:
 
 def test_profile_version() -> None:
     """[agent/admin] 운영 에이전트 답 말투 / 프로필 버전"""
-    assert build_admin_profile().version == "v11"
+    assert build_admin_profile().version == "v12"
 
 
 def test_prompt_overdue_message_rules() -> None:

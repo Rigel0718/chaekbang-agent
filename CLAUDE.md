@@ -16,7 +16,7 @@ MVP 대상은 작은도서관이다. 독립서점은 2단계 '모드'(대출 대
 ## 현재 단계
 
 <!-- 이 절은 세 줄까지만. 결정·수치·미룬 일은 docs/roadmap.md에 쓴다. -->
-진행 중: 없음 · 끝난 최근 change: `add-langfuse-eval-experiments`(저장된 운영 평가를 Langfuse에 올려 비교, 캡처 남음) · 다음: `add-admin-sql-analytics`(propose 전)
+진행 중: 없음 · 끝난 최근 change: `add-admin-sql-analytics`(운영 에이전트의 분석 SQL, 막는 층 셋) · 다음: `add-discord-admin-bot`(propose 전)
 change 순서와 상태, 확정된 기본값(임베딩 텍스트, 주제로 찾기, 비슷한 책, 최근 기록), 미룬 일은 `docs/roadmap.md`에 있다.
 
 ## OpenSpec 작업 규칙
@@ -70,7 +70,7 @@ change 순서와 상태, 확정된 기본값(임베딩 텍스트, 주제로 찾�
 - 로컬 실행: Docker Compose
 - LLM: OpenAI Responses API (기본 `gpt-6-luna`, 모델별 가격은 `app/core/config.py`의 `LLM_PRICES`)
 - 평가 비교: Langfuse Cloud(일본 지역, 저장된 운영 평가 실행만. SDK는 의존성 묶음 `langfuse`)
-- (이후 단계) sqlglot
+- 분석 SQL 검사: sqlglot(postgres 방언)
 
 ## 자주 쓰는 명령
 
