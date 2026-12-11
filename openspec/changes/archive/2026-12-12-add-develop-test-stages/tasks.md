@@ -25,7 +25,7 @@
 ## 4. 묶음 1 마무리
 
 - [x] 4.1 전체 pytest와 린트가 통과하고 시나리오마다 테스트가 있다. **멈춘다.** 커밋 메시지와 PR 텍스트를 준다
-- [ ] 4.2 이 change의 PR(대상 main)에서 `test`와 `release`가 모두 통과한다. 확인: 사용자가 알려 준다. `release`에 걸린 시간을 적는다
+- [x] 4.2 이 change의 PR(대상 main)에서 `test`와 `release`가 모두 통과한다. 확인: 사용자가 알려 준다. `release`에 걸린 시간을 적는다 → 통과, `test` 약 3분·`release` 45초
 
 # 묶음 2: GitHub 설정
 
@@ -33,9 +33,9 @@
 
 ## 5. 브랜치와 보호 규칙
 
-- [ ] 5.1 main에서 develop을 만들어 push하고 기본 브랜치를 develop으로 바꾼다. 확인: 새 PR의 대상이 develop으로 나온다
-- [ ] 5.2 develop 보호 규칙: PR로만 합치기(승인 0명), 필수 검사 `test`, 최신 상태에서만 합치기. 확인: CI가 도는 동안 합치기 버튼이 막힌다
-- [ ] 5.3 main 보호 규칙: PR로만 합치기(승인 0명), 필수 검사 `test`·`release`. 확인: 규칙 화면에 두 이름이 있다
+- [x] 5.1 main에서 develop을 만들어 push하고 기본 브랜치를 develop으로 바꾼다. 확인: 새 PR의 대상이 develop으로 나온다
+- [x] 5.2 develop 보호 규칙: PR로만 합치기(승인 0명), 필수 검사 `test`, 최신 상태에서만 합치기. 확인: CI가 도는 동안 합치기 버튼이 막힌다 → 규칙 값은 GitHub API로 확인, 버튼은 5.4에서 함께 본다
+- [x] 5.3 main 보호 규칙: PR로만 합치기(승인 0명), 필수 검사 `test`·`release`. 확인: 규칙 화면에 두 이름이 있다
 - [ ] 5.4 다음 change의 PR(대상 develop)에서 확인한다: `release`는 건너뛰고, 연달아 push하면 이전 실행이 Cancelled가 되고, 합친 뒤 CI가 다시 돌지 않는다
 
 ## Workflow follow-up

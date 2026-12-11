@@ -44,7 +44,7 @@ uv run python scripts/seed.py
 ```
 
 ```bash
-uv run uvicorn app.main:app --reload
+uv run uvicorn app.main:app --reload --reload-include "*.md"
 ```
 
 서버가 뜨면 Swagger 문서는 http://localhost:8000/docs 에 있다. 개발 PC에서만 열린다(`.env`의 `API_DOCS_ENABLED`, 처음 값 `true`). 배포 서버는 배포 compose가 꺼서 `/docs`, `/redoc`, `/openapi.json`이 404다.

@@ -75,8 +75,8 @@ MVP는 약 8주다. 이전 방향(무인 서점)의 1주차 결과는 저장소 
 | 51 | `add-children-toggle` | 일반 요청에 어린이 책이 섞이던 것을 고침. 이용자 화면에 [어린이 책] 토글, 꺼지면 AI 사서의 주제 검색·"아무거나"·주제로 찾기 API는 일반 책만, 켜지면 어린이 책만(코드가 강제). 문장·어린이 tool로 자동 켜짐, 어른 문장이면 자동으로 켠 것만 꺼짐. 맞는 일반 책이 거의 없으면 [어린이 책에서 찾기]. 공통 층은 `BookScope` 하나만 알고 어린이 기능이 `children`으로 등록. 서버 저장·마이그레이션 없음, 생년월일·회원 정보 안 씀. 프로필 v10, 벤치 대화 평가에 `scope_children` 위반 | pytest 3033 통과·7 스킵, AI 사서 평가 38개 위반·불일치 0, 벤치 대화 40턴 위반 0·꺼진 검색의 어린이 책 0권, 글혜윰 일반 주제 카드 nDCG@5 0.437 → 0.696, 글혜윰 비슷한 책은 내려감(0.796 → 0.528, 어린이 0.876 → 0.643, 원인 미확인). 새 라벨 69건은 사람 표본 검수를 건너뜀 | 끝남(2026-12-11) |
 | 52 | `improve-admin-analytics` | 운영 에이전트 분석의 빈틈 고치기. `get_loan_stats`·`list_unborrowed_books`의 기간 입력을 프리셋·월 숫자에서 객체 하나의 네 모양(`calendar`·`recent`·`month`·`range`)으로 바꿈. LLM은 말한 그대로 옮기고 날짜는 코드(`app/library/analytics/periods.py`)가 계산. 구매 후보는 프리셋 그대로. 프롬프트 v11(분야 낱말과 `topic_count` 구분, 이어지는 분야 질문, 다른 기간으로 바꾸지 않음, ISBN 직접 입력 안내 뺌). 평가: 순위·제안한 기간 표기를 지어낸 숫자로 보지 않음, 기대 기간을 결과 날짜로 판정, 앞 질문이 있는 시나리오, 저장된 실행 다시 채점(`evals/admin_agent/rescore.py`). 마이그레이션·화면 변경 없음 | 운영 평가 v11 45/45 한 번(다시 채점한 v10은 38/41), 새 시나리오 넷과 과학책 질문 둘은 세 번 모두 맞음, pytest 3071 통과·7 스킵 | 끝남(2026-12-11) |
 | 53 | `add-develop-test-stages` | develop 브랜치와 단계별 검사. change 브랜치는 develop에서 만들어 develop으로 PR, develop → main PR은 배포할 때만. CI는 PR에서만 돌고 같은 PR의 이전 실행을 취소. main으로 가는 PR에는 `release` 작업이 더 돈다(`deploy/check_release.sh`: main의 스키마·시드 데이터가 든 DB에 새 앱 이미지를 띄워 로그인 화면과 행 수를 봄). 커밋 전에는 `scripts/test_changed.py`가 고친 곳과 관련된 테스트만 고름(change 없이 함께 넣음). 스펙 `platform/deployment`의 "CI" 수정, "배포 전 검사" 추가. 앱 코드·API·DB 변경 없음 | pytest 3096 통과·7 스킵. 로컬에서 실제로 돌려 정상은 22초에 통과, 데이터가 있으면 실패하는 마이그레이션·대출을 지우는 마이그레이션·표가 있는 DB는 실패로 끝남. GitHub에서의 확인과 설정(tasks 4.2, 5.1~5.4)은 남음(아래 미룬 일) | 저장소 쪽 끝남(2026-12-12), GitHub 설정 남음 |
-| 54 | 프롬프트를 `.md`로 옮기기 | 에이전트 프롬프트를 파이썬 문자열에서 저장소의 `.md` 파일로, 글자 그대로. 리팩터링이라 change 없이 한다 | | 다음 |
-| 55 | `add-langfuse-eval-experiments` | 저장된 운영 평가 실행(가상 기관)을 Langfuse에 올려 프롬프트 버전별로 비교. 실제 대화는 보내지 않음 | | 54 뒤, propose 전 |
+| 54 | 프롬프트를 `.md`로 옮기기 | 에이전트 프롬프트를 파이썬 문자열에서 저장소의 `.md` 파일로, 글자 그대로. 리팩터링이라 change 없이 했다. `app/library/prompts/`와 `app/features/children/prompts/`, 프로필 버전 그대로 | | 끝 |
+| 55 | `add-langfuse-eval-experiments` | 저장된 운영 평가 실행(가상 기관)을 Langfuse에 올려 프롬프트 버전별로 비교. 실제 대화는 보내지 않음 | | 다음, propose 전 |
 | 56 | `add-admin-sql-analytics` | 정해진 분석으로 못 하는 질문(회원 집계 등)을 자연어 SQL로. 넣기 전과 후의 평가를 Langfuse에서 비교 | | 55 뒤, propose 전 |
 | 57 | `add-discord-admin-bot` | 운영 에이전트를 디스코드에서 | | 56 뒤, propose 전 |
 | – | `add-loan-signal-store` (가칭) | 함께 대출·정보나루 인기의 운영자 층 테이블과 갱신 실행, 제품의 대출 신호 공급, 미룬 일 D.1·D.2 | | 정보나루 약관 확인 뒤, 순서 미정 |
@@ -440,6 +440,7 @@ MVP는 약 8주다. 이전 방향(무인 서점)의 1주차 결과는 저장소 
   - 작업 요청 종류는 사본 상태 하나. 다른 되돌릴 수 있는 기관 안 작업(휴관일 등록 등)은 필요할 때 종류를 더한다
   - 다음 change 순서(탐색 결과, 디스코드 봇 앞에 52와 54~56을 먼저 하기로 바뀜): `add-overdue-message-send`(끝남, 가짜 문자 발송기) → 두 기관 대화 추천 어울림 라벨 → `add-discord-admin-bot` → `add-admin-mcp-server`(2026-12-11 사용자 결정). `add-admin-chat-channels`는 따로 두지 않고 `add-discord-admin-bot`에 합친다: 쓰는 채널 없이 공통 틀을 먼저 만들지 않고, 채널 계정과 관리자 연결·카드 그리기를 디스코드에 필요한 만큼만 만든 뒤 MCP를 붙일 때 겹치는 부분을 뺀다. 시작 전에 담당자가 실제로 쓰는 채널(디스코드·카카오톡)을 확인한다
 - **`add-develop-test-stages`에서 남음**(2026-12-12, `openspec/changes/archive/2026-12-12-add-develop-test-stages/tasks.md`)
-  - 할 일(사용자가 GitHub에서): 이 change의 main PR에서 `test`·`release` 통과와 걸린 시간 보기(4.2), main에서 develop 만들기와 기본 브랜치 바꾸기(5.1), develop 보호 규칙(5.2), main 보호 규칙(5.3), 다음 change의 PR에서 `release` 건너뜀·이전 실행 취소·합친 뒤 안 도는 것 보기(5.4)
+  - 끝남(2026-12-12): main PR의 `test`(약 3분)·`release`(45초) 통과(4.2), develop과 기본 브랜치(5.1), develop·main 보호 규칙(5.2, 5.3)
+  - 할 일: 다음 PR(대상 develop)에서 `release` 건너뜀·이전 실행 취소·합친 뒤 안 도는 것 보기(5.4)
   - 미룸: 로컬 병렬 실행(`pytest-xdist`, 작업자마다 테스트 DB 하나. 로컬 전체 pytest가 4분 28초). `tests/conftest.py`의 DB 준비를 고쳐야 하고 검색 속도 테스트는 따로 돌려야 한다
   - 미룸: 배포 전 검사에 임베딩 서버와 Caddy까지 띄우기, VM의 실제 데이터로 보기

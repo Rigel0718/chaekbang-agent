@@ -185,7 +185,9 @@ def test_librarian_profile_without_features() -> None:
 def test_library_names_no_feature() -> None:
     """[platform/package-layers] 기관 개별 기능 없는 AI 사서 / 공통은 기능 이름을 모름,
     책 범위 접점 / 공통 코드의 이름 없음"""
-    for path in (*(APP / "library").rglob("*.py"), *(APP / "agent").rglob("*.py")):
+    prompts = list((APP / "library" / "prompts").glob("*.md"))
+    assert prompts
+    for path in (*(APP / "library").rglob("*.py"), *prompts, *(APP / "agent").rglob("*.py")):
         source = path.read_text(encoding="utf-8")
         for name in ("search_children_books", "children", "audience"):
             assert name not in source, (path, name)
