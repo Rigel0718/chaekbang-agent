@@ -1,7 +1,7 @@
 # platform/operator-dashboard Specification
 
 ## Purpose
-TBD - created by archiving change add-operator-dashboard. Update Purpose after archive.
+운영자가 여러 기관의 이용 현황, 서지 채움 상태, 에이전트의 실패·지연·추정 비용을 한곳에서 보게 한다. 여러 기관을 가로질러 읽는 유일한 API라서 읽기만 하고, 수와 시각만 내보내며 회원 값과 대화 문장은 내보내지 않는다.
 
 ## Requirements
 
