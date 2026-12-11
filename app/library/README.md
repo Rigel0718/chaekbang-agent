@@ -30,7 +30,8 @@
 | `deps.py` | 현재 직원·기관, 역할, 현재 회원(`current_member`, 회원 세션) |
 | `services/auth.py`, `api/auth.py` | 직원 로그인·로그아웃·내 정보. 연속 실패 제한(같은 아이디 15분 안 5번이면 15분 429)은 `app/core/login_limit.py`의 직원 기록을 쓴다 |
 | `services/member_auth.py`, `api/auth.py` | 회원 로그인(휴대폰 번호)·로그아웃 `POST /auth/member-login`·`/auth/member-logout`(키오스크·관리자), 회원 세션(`member_sessions`) |
-| `hooks.py` | 기관 개별 기능의 접점(사건, 관련 책 범위 제공자) |
+| `hooks.py` | 기관 개별 기능의 접점(사건, 관련 책 범위 제공자, 책 범위 `BookScope` 하나) |
+| `book_scope.py` | 한 턴의 책 범위 상태 `ScopeTurn`(토글을 켜고 끄는 규칙), 요청 이름 확인, 대화 밖의 조건 |
 | `enrichment_targets.py` | 운영자 층 접점 구현, 처리 현황 |
 | `recommendation/` | `search`(추천 가능 조건, 키워드 검색), `lookup`(서명·저자 찾기, 자동완성, 문장 속 서명, 고른 책 확인), `checks`(소장 검사), `cards`(요약과 카드), `events`(노출 기록) |
 | `api/catalog.py` | `GET /catalog/search`, `GET /catalog/suggest`, `GET /catalog/topic`(주제로 찾기), `GET /catalog/books/{id}/similar`(비슷한 책) |
@@ -124,6 +125,7 @@
 - `chat_messages`에는 가린 이용자 문장과 최종 답만 둔다. 최종 답에는 코드가 `[추천한 책: #id 서명]`을 덧붙인다. 끝난 세션은 `lifespan`의 작업이 1분마다 지운다.
 - tool 입력은 실행 기록에 남기지 않는다. 키워드에 이용자 문장 일부가 들어 있을 수 있어서다.
 - **관련 책 tool** `find_related_books(library_book_id | None)`: id가 있으면 비슷한 책, 비우면 대화 세션의 책으로 최근 기록(세션에 책이 없으면 우리 도서관 인기)이다. 비슷한 책 API와 같은 service(`services/related.py`)를 쓴다. 결과는 검색 결과와 같은 값에 `basis_text`를 더하고, 비면 `note`가 다음 할 일을 알린다. 입력의 책 id는 실행 기록에 남긴다(개인정보가 아니다).
+- **책 범위**: 대화 요청의 `scope`(범위 이름, null은 꺼짐)·`scope_auto`와 이번 문장으로 `ScopeTurn`을 만들어 실행 값(`SCOPE_TURN`)으로 tool과 최종 검사에 넘긴다. 바뀌면 SSE `scope` 사건(`session` 뒤나 `answer` 앞), 답에는 `suggest_scope`(켜 보라는 안내, 이때 희망도서 안내는 끔). 서버는 범위를 저장하지 않는다. `GET /catalog/topic?scope=`도 같은 조건이고 빼면 범위 밖의 책만이다.
 - **대화 세션의 책**: `chat_messages.library_book_ids`에 이용자 행은 고른 책·찾은 책, 답 행은 카드가 된 추천 책의 id를 코드가 쓴다. 실행 전에 그 세션의 책을 최신 순, 서로 다른 책으로 모아 실행 값(`SESSION_BOOKS`)으로 넘긴다. service가 그 기관에서 추천할 수 있는 책만 남겨 3권까지 쓴다. LLM은 이 목록을 정하지 않는다. 세션이 끝나면 메시지와 함께 지워진다.
 
 ## 같은 저자
@@ -184,7 +186,7 @@
   - 기준 책은 그 기관의 찾을 수 있는 책이어야 한다(`get_findable`). 아니면 NotFoundError(404)다.
 - **판본 합치기**(`dedupe-result-editions`): 제품 경로(`services/related.py`, `services/topic.py`의 순위·키워드 순위로 내려가기·둘러보기)는 결과에 같은 책의 판본이 여럿이면 앞의 한 권만 남긴다(`merge_editions`). 순위 함수에 정한 권수의 두 배를 받아 합친 뒤 자른다(합치기 전 앞 권수의 순서는 같다). 순위 함수(`find_similar`, `find_from_history`, `find_by_topic`)는 실험이 그대로 부르므로 거기서 합치지 않는다. 서명·저자 찾기는 합치지 않는다. 카드에 다른 판본을 보이지 않는다(판본 줄·책갈피를 해 보고 뺐다, roadmap 미룬 일).
 - 결과마다 근거 코드(오른 신호 모두)와 문구(두 개까지)가 있다(`recommendation/basis.py`). 순서는 시리즈 → 지은이 → 분류 → 내용 → 인기다. 분류 문구는 그 책의 표시 KDC 세목(`같은 분류 813.7`)이다. 지은이 이름은 넣지 않는다(카드에 있다).
-- **범위 제공자**: 기관 개별 기능은 `hooks.register_related_scope`로 기준 책(들)에 따라 결과를 좁힐 조건을 등록한다. 공통 코드는 조건의 뜻을 모르고, 부르는 쪽 `within`과 등록된 조건을 모두 건다. 서버를 거치지 않는 진입점(평가)도 같은 등록을 해야 한다.
+- **범위 제공자**: 기관 개별 기능은 `hooks.register_related_scope`로 기준 책(들)에 따라 결과를 좁힐 조건을 등록한다. 공통 코드는 조건의 뜻을 모르고, 부르는 쪽이 `within`을 넘기면 그것만 걸고 넘기지 않았을 때만 비슷한 책에 등록된 조건을 건다(최근 기록에는 걸지 않는다). 서버를 거치지 않는 진입점(평가)도 같은 등록을 해야 한다.
 - 질의, 실행 기록, 노출 기록을 남기지 않는다.
 
 ## 도서관 안내

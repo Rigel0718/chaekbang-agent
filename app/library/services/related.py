@@ -7,8 +7,9 @@ tool(`find_related_books`)이 이 함수만 부른다(설계 원칙 1). LLM을 �
   모델이다.
 - 대출 신호 공급은 없다(정보나루 테이블은 `add-loan-signal-store`). 함께 대출 신호는 비고, 인기
   채우기는 우리 도서관 인기에서 끝난다.
-- 범위는 부르는 쪽 조건(`within`)과 기관 개별 기능이 등록한 조건(`hooks.related_scope_conditions`)을
-  모두 건다. 질의, 실행, 노출 기록을 남기지 않는다.
+- 범위는 부르는 쪽 조건(`within`)이 있으면 그것만 건다. 없으면 비슷한 책에는 기관 개별 기능이 등록한
+  조건(`hooks.related_scope_conditions`, 기준 책에 따름)을 건다. 최근 기록에는 등록된 조건을 걸지
+  않는다. 질의, 실행, 노출 기록을 남기지 않는다.
 - 결과에 같은 책의 판본이 여럿이면 앞의 한 권만 남긴다(`merge_editions`). 순위는 정한 권수의 두
   배를 받아 합친 뒤 자른다. 순위 함수는 실험이 그대로 부르므로 거기서 합치지 않는다.
 """
@@ -48,8 +49,9 @@ class RelatedItem:
 async def _scope(
     session: AsyncSession, library_id: int, base_ids: Sequence[int], within: Select | None
 ) -> Select | None:
-    conditions = [] if within is None else [within]
-    conditions += await related_scope_conditions(session, library_id, base_ids)
+    if within is not None:
+        return within
+    conditions = await related_scope_conditions(session, library_id, base_ids)
     if not conditions:
         return None
     query = select(LibraryBook.id).where(LibraryBook.library_id == library_id)
@@ -135,7 +137,7 @@ async def related_for_session(
         get_settings().embedding_model,
         library_id=library_id,
         library_book_ids=bases,
-        within=await _scope(session, library_id, bases, within),
+        within=within,
         settings=replace(settings, limit=settings.limit * 2),
         loan_signals=None,
     )

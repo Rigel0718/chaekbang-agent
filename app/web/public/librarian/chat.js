@@ -4,11 +4,15 @@
 import { api, GENERIC_ERROR } from "../shared/api.js";
 import { createCard } from "../shared/card.js";
 import { readEvents } from "../shared/sse.js";
+import { SCOPE_NAME } from "./scope.js";
 
 const WAITING = "살펴보는 중…";
 const BOOK_REQUEST_NOTE = "찾는 책이 없다면 희망도서를 신청해 주세요.";
 const BOOK_REQUEST_BUTTON = "희망도서 신청";
 const ASK_BUTTON = "AI 사서에게 묻기";
+const SCOPE_BUTTON = "어린이 책에서 찾기";
+const SCOPE_ON_NOTE = "어린이 책에서 찾을게요.";
+const SCOPE_OFF_NOTE = "어린이 책을 빼고 찾을게요.";
 const TOP_TITLE = "이 책을 찾으시나요?";
 const SEARCH_EMPTY = "찾은 책이 없어요.";
 const SIMILAR_EMPTY = "비슷한 책이 없어요.";
@@ -80,7 +84,7 @@ function alertBox(text) {
   return box;
 }
 
-// ui: { thread, column, emptyState, picks, picksBody, basket, setBusy(bool), restoreInput(text),
+// ui: { thread, column, emptyState, picks, picksBody, basket, scope, setBusy(bool), restoreInput(text),
 //       onUnauthorized(), onRequestBook(), onSessionLost() }
 // column: 빈 대화일 때 is-empty 클래스가 붙는 대화 칸, picks: 빈 대화의 "이달의 추천" 줄(제목 포함), picksBody: 그 안의 내용 자리
 export function createChat(ui) {
@@ -121,6 +125,13 @@ export function createChat(ui) {
     strip.scrollIntoView({ block: "nearest" });
   }
 
+  // 서버가 책 범위를 바꿨다: 토글을 맞추고 답 자리에 한 줄로 알린다
+  function showScope(reply, status, name) {
+    ui.scope.apply(name);
+    const note = name === SCOPE_NAME ? SCOPE_ON_NOTE : SCOPE_OFF_NOTE;
+    reply.insertBefore(element("p", "reply-note", note), status);
+  }
+
   // 비슷한 책 결과 블록: 기다리는 동안 뼈대, 오면 카드, 0권이면 한 줄, 실패하면 오류 띠.
   // LLM과 서버 대화 세션은 쓰지 않는다. 기다리는 요청은 [새 대화]·비우기(reset)가 끊는다.
   function similarBlock(book, titled) {
@@ -155,11 +166,23 @@ export function createChat(ui) {
     add(similarBlock(book, false));
   }
 
-  function showAnswer(reply, status, answer) {
+  // text는 그 답을 받은 이용자 글이다(고른 책만 보낸 턴은 답이 없다)
+  function showAnswer(reply, status, answer, text) {
     status.remove();
     reply.append(element("div", "bubble bubble-librarian", answer.message));
     if (answer.recommendations.length > 0) {
       reply.append(cards(answer.recommendations, "recommend").strip);
+    }
+    if (answer.suggest_scope === SCOPE_NAME && text !== undefined) {
+      const again = element("button", "btn", SCOPE_BUTTON);
+      again.type = "button";
+      again.addEventListener("click", () => {
+        if (busy || again.disabled) return;
+        again.disabled = true;
+        ui.scope.turnOn();
+        sendText(text);
+      });
+      reply.append(again);
     }
     if (answer.suggest_book_request) {
       reply.append(element("p", "reply-note", BOOK_REQUEST_NOTE));
@@ -205,17 +228,19 @@ export function createChat(ui) {
     let finished = false;
     let answered = false;
     try {
+      const sent = { ...body, scope: ui.scope.name, scope_auto: ui.scope.auto };
       const response = await api.openMessages(
-        sessionId ? { ...body, session_id: sessionId } : body,
+        sessionId ? { ...sent, session_id: sessionId } : sent,
         controller.signal,
       );
       for await (const event of readEvents(response)) {
         if (event.name === "session") sessionId = event.data.session_id;
+        else if (event.name === "scope") showScope(reply, status, event.data.scope);
         else if (event.name === "found") showFound(reply, status, event.data.books);
         else if (event.name === "status") statusText.textContent = event.data.text;
         else if (event.name === "answer") {
           answered = true;
-          showAnswer(reply, status, event.data);
+          showAnswer(reply, status, event.data, body.message);
         } else if (event.name === "done") finished = true;
       }
       status.remove();
@@ -280,7 +305,7 @@ export function createChat(ui) {
   async function fillLower(lower, query, shown, signal) {
     let books;
     try {
-      books = await api.topic(query, signal);
+      books = await api.topic(query, signal, ui.scope.name);
     } catch (error) {
       if (error.name === "AbortError") return;
       if (error.kind === "unauthorized") return ui.onUnauthorized();

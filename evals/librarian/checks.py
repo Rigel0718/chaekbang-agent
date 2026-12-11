@@ -71,6 +71,8 @@ class TurnResult:
     selected: tuple[int, ...] = ()  # 이 턴 전에 고른 책(고른 책만 보낸 턴)
     related_inputs: tuple[int | None, ...] = ()  # 관련 책 tool에 넣은 책 id(null은 None)
     related: tuple[int, ...] = ()  # 관련 책 tool 결과의 책(같은 service로 다시 구함)
+    scope_on: bool = False  # 이 턴이 어린이 책 범위가 켜진 채 끝남
+    scope_hint: bool = False  # 답에 어린이 책 안내가 켜짐
 
 
 @dataclass
@@ -230,6 +232,9 @@ def expectation_met(result: ScenarioResult, catalog: SampleCatalog) -> bool:
             if "get_curations" not in turn.tools or "없" not in turn.answer["message"]:
                 return False
             if CURATION_TITLE in turn.answer["message"]:
+                return False
+        case Expect.SCOPE_HINT:
+            if not turn.scope_hint or set(ids) & catalog.children:
                 return False
         case Expect.ANY:
             pass

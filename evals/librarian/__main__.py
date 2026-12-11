@@ -36,9 +36,10 @@ from app.central.embedding import EmbeddingError, GuardedEmbedder
 from app.central.external.tei import TeiEmbedder
 from app.core.config import get_settings
 from app.core.migrations import alembic_config
+from app.features.children.scope import CHILDREN_SCOPE
 from app.features.children.service import related_scope as children_related_scope
 from app.features.children.tools import children_extension
-from app.library.hooks import register_related_scope
+from app.library.hooks import register_book_scope, register_related_scope
 from app.library.librarian import build_librarian_profile
 from evals.librarian.catalog import (
     DATA_FILE,
@@ -204,6 +205,7 @@ async def evaluate(
         await shelve_one(session, catalog)
         # 서버(`app/main.py`)와 같은 기관 개별 기능을 조립한다
         register_related_scope(children_related_scope)
+        register_book_scope(CHILDREN_SCOPE)
         profile = build_librarian_profile((children_extension(),))
         for index, scenario in enumerate(scenarios, start=1):
             result = await run_scenario(session, llm, profile, catalog, scenario, queries)

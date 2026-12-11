@@ -59,7 +59,10 @@
             <input id="input" type="text" maxlength="500" placeholder="책 제목, 저자, 또는 궁금한 것" aria-label="질문 입력" autocomplete="off">
             <button type="submit" id="send" class="send-icon" aria-label="보내기"><svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22 11 13 2 9z"/></svg></button>
           </div>
-          <p class="privacy">이름, 전화번호 같은 개인정보는 적지 마세요.</p>
+          <div class="composer-options">
+            <button type="button" id="scope-toggle" class="btn scope-toggle" aria-pressed="false"><span class="scope-check" aria-hidden="true">✓</span>어린이 책</button>
+            <p class="privacy">이름, 전화번호 같은 개인정보는 적지 마세요.</p>
+          </div>
         </form>
       </section>
 

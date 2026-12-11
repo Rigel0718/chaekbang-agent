@@ -28,9 +28,10 @@ from app.central.embedding import EmbeddingError, GuardedEmbedder
 from app.central.external.tei import TeiEmbedder
 from app.core.config import get_settings
 from app.core.migrations import alembic_config
+from app.features.children.scope import CHILDREN_SCOPE
 from app.features.children.service import related_scope as children_related_scope
 from app.features.children.tools import children_extension
-from app.library.hooks import register_related_scope
+from app.library.hooks import register_book_scope, register_related_scope
 from app.library.librarian import PROFILE_VERSION, build_librarian_profile
 from app.seed.experiment import CollectionMissingError
 from evals.collection.fetch import DATA_FILE as COLLECTION_FILE
@@ -178,6 +179,7 @@ async def evaluate(
                 pause=settings.embedding_query_pause_seconds,
             )
             register_related_scope(children_related_scope)
+            register_book_scope(CHILDREN_SCOPE)
             capture = Capture()
             base = build_librarian_profile((children_extension(),))
             profile = capturing(base, capture)

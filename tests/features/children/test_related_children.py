@@ -8,10 +8,12 @@ from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agent.llm import ToolResult
+from app.features.children.scope import CHILDREN_SCOPE
 from app.features.children.service import related_scope
 from app.features.children.tools import children_extension
 from app.library import hooks
-from app.library.services.related import SESSION_BOOKS, related_for_session, similar_for_book
+from app.library.book_scope import SCOPE_TURN, ScopeTurn
+from app.library.services.related import SESSION_BOOKS, similar_for_book
 from tests.agent.fakes import FakeLlm, answers
 from tests.conftest import Tenant
 from tests.helpers import add_audience
@@ -67,6 +69,17 @@ async def test_children_related_tool_only_children(
 ) -> None:
     """[features/children] 어린이 관련 책 tool / 어린이 도서만 나옴"""
     monkeypatch.setattr(hooks, "_related_scopes", [])
+    ids = await _mixed(session, library_a.id)
+    llm = FakeLlm([related(ids["general_base"], "find_related_children_books"), submit("있어요.")])
+    await run_librarian(session, llm, library_a.id, "비슷한 거", prof=_profile())
+    found = [b["library_book_id"] for b in _result(llm)["books"]]
+    assert found and set(found) <= {ids["kid_base"], ids["kid_near"]}
+
+
+async def test_children_related_tool_general_base_with_scope(
+    session: AsyncSession, library_a: Tenant, children_scope: None
+) -> None:
+    """[features/children] 어린이 관련 책 tool / 일반 기준 책(등록된 범위와 겹치지 않음)"""
     ids = await _mixed(session, library_a.id)
     llm = FakeLlm([related(ids["general_base"], "find_related_children_books"), submit("있어요.")])
     await run_librarian(session, llm, library_a.id, "비슷한 거", prof=_profile())
@@ -146,29 +159,40 @@ async def test_children_base_narrows_api(
     assert [item["library_book_id"] for item in body] == [ids["kid_near"]]
 
 
-async def test_general_base_not_narrowed(
+async def test_general_base_narrows_to_general(
     session: AsyncSession, library_a: Tenant, children_scope: None
 ) -> None:
     """[features/children] 어린이 기준 책의 관련 책 범위 / 일반 기준 책"""
     ids = await _mixed(session, library_a.id)
     found = set(_book_ids(await similar_for_book(session, library_a.id, ids["general_base"])))
-    assert {ids["kid_near"], ids["general_near"]} <= found
-
-
-async def test_mixed_history_not_narrowed(
-    session: AsyncSession, library_a: Tenant, children_scope: None
-) -> None:
-    """[features/children] 어린이 기준 책의 관련 책 범위 / 섞인 기록"""
-    ids = await _mixed(session, library_a.id)
-    assert (
-        await related_scope(session, library_a.id, [ids["kid_base"], ids["general_base"]]) is None
-    )
-    found = set(
-        _book_ids(
-            await related_for_session(session, library_a.id, [ids["kid_base"], ids["general_base"]])
-        )
-    )
     assert ids["general_near"] in found
+    assert not found & {ids["kid_base"], ids["kid_near"]}
+
+
+@pytest.mark.parametrize(("on", "kids"), [(False, False), (True, True)])
+async def test_related_tool_follows_turn(
+    session: AsyncSession, library_a: Tenant, children_scope: None, on: bool, kids: bool
+) -> None:
+    """[features/children] 어린이 기준 책의 관련 책 범위 / 섞인 기록, 켜진 범위의 일반 기준 책"""
+    ids = await _mixed(session, library_a.id)
+    turn = ScopeTurn(CHILDREN_SCOPE, on=on, auto=False)
+    book_id = ids["general_base"] if on else None
+    llm = FakeLlm([related(book_id), submit("있어요.")])
+    await run_librarian(
+        session,
+        llm,
+        library_a.id,
+        "더 없어요?",
+        prof=_profile(),
+        tool_values={
+            SESSION_BOOKS: (ids["kid_base"], ids["general_base"]),
+            SCOPE_TURN: turn,
+        },
+    )
+    found = {b["library_book_id"] for b in _result(llm)["books"]}
+    inside = {ids["kid_base"], ids["kid_near"]}
+    assert found
+    assert found <= inside if kids else not found & inside
 
 
 async def test_other_library_children_not_used(
@@ -179,8 +203,11 @@ async def test_other_library_children_not_used(
     mine = await unlinked(session, library_a.id, "기준 공유책")
     theirs = await unlinked(session, library_b.id, "기준 공유책")
     await add_audience(session, library_b.id, theirs, "children")
-    assert await related_scope(session, library_a.id, [mine]) is None
-    assert await related_scope(session, library_b.id, [theirs]) is not None
+    mine_scope = await related_scope(session, library_a.id, [mine])
+    assert mine in set(await session.scalars(mine_scope))
+    assert theirs not in set(await session.scalars(mine_scope))
+    theirs_scope = await related_scope(session, library_b.id, [theirs])
+    assert set(await session.scalars(theirs_scope)) == {theirs}
 
 
 async def test_no_base_not_narrowed(session: AsyncSession, library_a: Tenant) -> None:

@@ -4,7 +4,12 @@
 LLM은 날짜를 정하거나 세지 않는다.
 
 쓰기 tool(대출, 반납, 희망도서)은 없다. 기관 개별 기능은 `search_tool`, `related_tool`로 범위만
-좁힌 tool을 만든다. tool 입력은 실행 기록에 남기지 않는다. 키워드에 이용자 문장의 일부가 들어 있을
+좁힌 tool을 만든다. 그런 tool을 부르면 그 턴의 책 범위가 켜진다.
+
+책 범위(실행 값 `SCOPE_TURN`, AI 사서 대화만 넘긴다): 검색과 비워 부른 관련 책은 턴의 범위를 따른다.
+책 id로 부른 관련 책은 켜졌으면 범위 안, 꺼졌으면 기준 책에 따른다(비슷한 책 API와 같다).
+
+tool 입력은 실행 기록에 남기지 않는다. 키워드에 이용자 문장의 일부가 들어 있을
 수 있어서다. 관련 책 tool의 기관 도서 id는 개인정보가 아니라서 남긴다.
 
 관련 책 tool(`find_related_books`)은 책 id가 있으면 비슷한 책, 비우면 대화 세션의 책(실행 값
@@ -24,6 +29,7 @@ from sqlalchemy import Select
 
 from app.agent.tools import Tool, ToolContext, ToolInput
 from app.core.kdc import kdc_class_name
+from app.library.book_scope import SCOPE_TURN, ScopeTurn
 from app.library.recommendation.cards import Shelf, shelf_of
 from app.library.recommendation.lookup import find_books
 from app.library.recommendation.search import Candidate, get_candidate
@@ -35,7 +41,7 @@ from app.library.services.related import (
     related_for_session,
     similar_for_book,
 )
-from app.library.services.topic import QUERY_ENCODER, search_by_topic
+from app.library.services.topic import QUERY_ENCODER, scope_hint, search_by_topic
 
 DESCRIPTION_LIMIT = 200
 TOC_LIMIT = 600
@@ -145,17 +151,35 @@ def search_tool(
     """소장 도서 검색 tool. within은 기관 도서 id 조건을 만드는 함수다."""
 
     async def handler(ctx: ToolContext, data: SearchInput) -> dict[str, Any]:
+        turn: ScopeTurn | None = ctx.values.get(SCOPE_TURN)
+        scope = None
+        if within is not None:
+            if turn is not None:
+                turn.switch_on()
+            scope = within(ctx.library_id)
+        elif turn is not None:
+            scope = turn.condition(ctx.library_id)
         found = await search_by_topic(
             ctx.session,
             ctx.library_id,
             data.keywords,
             encoder=ctx.values.get(QUERY_ENCODER),
-            within=within(ctx.library_id) if within is not None else None,
+            within=scope,
         )
         books = await _results(ctx, found.candidates)
         note = (
             NO_SEARCH_RESULT if not books else NO_KEYWORD_MATCH if found.keyword_missing else None
         )
+        if turn is not None and not turn.on:
+            hint = await scope_hint(
+                ctx.session,
+                ctx.library_id,
+                data.keywords,
+                inside=turn.scope.inside(ctx.library_id),
+                outside=turn.scope.outside(ctx.library_id),
+            )
+            if hint:
+                turn.hint, note = True, turn.scope.hint_note
         return {"books": books, "note": note}
 
     return Tool(name, description, SearchInput, handler, status_label)
@@ -176,7 +200,14 @@ def related_tool(
     """관련 책 tool. within은 기관 도서 id 조건을 만드는 함수다."""
 
     async def handler(ctx: ToolContext, data: RelatedInput) -> dict[str, Any]:
-        scope = within(ctx.library_id) if within is not None else None
+        turn: ScopeTurn | None = ctx.values.get(SCOPE_TURN)
+        scope = None
+        if within is not None:
+            if turn is not None:
+                turn.switch_on()
+            scope = within(ctx.library_id)
+        elif turn is not None and (turn.on or data.library_book_id is None):
+            scope = turn.condition(ctx.library_id)
         if data.library_book_id is not None:
             items = await similar_for_book(
                 ctx.session, ctx.library_id, data.library_book_id, within=scope

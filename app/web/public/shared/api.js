@@ -110,8 +110,9 @@ async function request(path, { method = "GET", body, form, signal, extraHeaders 
   return response;
 }
 
-function query(path, q, signal) {
-  return request(`${path}?q=${encodeURIComponent(q)}`, { signal }).then((r) => r.json());
+function query(path, q, signal, scope) {
+  const extra = scope ? `&scope=${encodeURIComponent(scope)}` : "";
+  return request(`${path}?q=${encodeURIComponent(q)}${extra}`, { signal }).then((r) => r.json());
 }
 
 // 장서 가져오기 올리기 본문: 파일과, 고른 열이 있으면 {표준 열: 파일의 머리글} JSON.
@@ -145,7 +146,7 @@ const APPROVAL_BASES = {
 export const api = {
   suggest: (q, signal) => query("/catalog/suggest", q, signal),
   search: (q, signal) => query("/catalog/search", q, signal),
-  topic: (q, signal) => query("/catalog/topic", q, signal),
+  topic: (q, signal, scope) => query("/catalog/topic", q, signal, scope),
   similar: (id, signal) => request(`/catalog/books/${id}/similar`, { signal }).then((r) => r.json()),
   guide: (signal) => request("/library/guide", { signal }).then((r) => r.json()),
   // SSE 응답 그대로 돌려준다. 읽는 쪽은 sse.js다.

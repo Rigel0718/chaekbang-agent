@@ -387,7 +387,7 @@ def test_one_profile() -> None:
     from app.features.children.tools import children_extension
 
     profile = build_librarian_profile((children_extension(),))
-    assert profile.version == "v9"
+    assert profile.version == "v10"
     for gone in ("대출과 반납은 도서관의 대출 데스크", "due_is_estimate", "갱신 시각"):
         assert gone not in profile.system_prompt
 
@@ -452,7 +452,7 @@ def test_prompt_points_to_screen() -> None:
 
 def test_profile_version() -> None:
     """[agent/librarian] AI 사서 프로필 하나 / 프로필 하나 (버전)"""
-    assert build_librarian_profile().version == "v9"
+    assert build_librarian_profile().version == "v10"
 
 
 # --- 답 말투와 권수, 희망도서 안내 (polish-agent-prompts) ---

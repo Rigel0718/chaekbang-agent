@@ -21,6 +21,7 @@ from app.core.errors import (
 from app.features.children.analytics import admin_extension
 from app.features.children.api import router as children_router
 from app.features.children.hook import ChildrenHook
+from app.features.children.scope import CHILDREN_SCOPE
 from app.features.children.service import related_scope as children_related_scope
 from app.features.children.tools import children_extension
 from app.library.admin_agent import build_admin_profile
@@ -48,7 +49,7 @@ from app.library.api import (
 )
 from app.library.api.librarian import close_query_encoder
 from app.library.api.purchase_requests import close_list_prices
-from app.library.hooks import register_hook, register_related_scope
+from app.library.hooks import register_book_scope, register_hook, register_related_scope
 from app.library.librarian import build_librarian_profile
 from app.library.services.chat import purge_forever
 from app.operator.api import router as operator_router
@@ -59,6 +60,7 @@ install_access_log_filter()
 # 기관 개별 기능을 조립한다. 기능을 빼려면 이 줄들과 라우터를 지우면 된다.
 register_hook(ChildrenHook())
 register_related_scope(children_related_scope)
+register_book_scope(CHILDREN_SCOPE)
 LIBRARIAN_EXTENSIONS = (children_extension(),)
 # 운영 에이전트에 끼우는 기관 개별 기능(분석 축, 프롬프트 문구). 빼면 그 축이 tool에서 빠진다.
 ADMIN_EXTENSIONS = (admin_extension(),)

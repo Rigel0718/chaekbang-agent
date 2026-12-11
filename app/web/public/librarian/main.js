@@ -5,6 +5,7 @@ import { createBasket } from "./basket.js";
 import { EXAMPLE_QUESTIONS, createChat } from "./chat.js";
 import { createMember } from "./member.js";
 import { CAP_MS, CAP_WARN_MS, IDLE_MS, IDLE_WARN_MS, createIdleTimer } from "./idle.js";
+import { createScope } from "./scope.js";
 import { MAX_QUERY, createSuggest } from "./suggest.js";
 
 const SESSION_ENDED_NOTICE = "대화가 끝나서 새로 시작해요.";
@@ -214,6 +215,8 @@ const actions = createActions({
   onNotice: showNotice,
 });
 
+const scope = createScope($("scope-toggle"));
+
 const chat = createChat({
   thread: $("thread"),
   column: document.querySelector(".chat-col"),
@@ -221,8 +224,10 @@ const chat = createChat({
   picks: $("picks"),
   picksBody: $("picks-body"),
   basket, // 카드의 [담기]는 로그인한 동안에만 보인다(CSS), 담기는 서버가 성공한 뒤 반영한다
+  scope,
   setBusy(busy) {
     send.disabled = busy;
+    scope.setBusy(busy);
     if (busy) idle.pause();
     else idle.resume();
   },
@@ -293,6 +298,7 @@ start.addEventListener("click", () => {
 //                 (서버에 보관한 담은 책은 지우지 않는다. 다시 로그인하면 나온다)
 function resetAll({ toStart = false } = {}) {
   chat.reset();
+  scope.reset();
   basket.clear();
   actions.reset();
   suggest.close();
@@ -306,6 +312,7 @@ function resetAll({ toStart = false } = {}) {
 
 function resetChat() {
   chat.reset();
+  scope.reset();
   suggest.close();
   input.value = "";
   hideNotice();

@@ -3,8 +3,9 @@
 최종 검사는 훅과 다르다. 훅은 사건을 알리고, 검사는 판정해서 답을 막는다.
 """
 
-from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field
+from types import MappingProxyType
 from typing import Any, Protocol
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -24,6 +25,8 @@ class CheckContext:
     session: AsyncSession
     user_texts: tuple[str, ...]  # 이번 실행까지의 이용자 문장
     tool_names: tuple[str, ...]  # 이번 실행에서 호출한 tool
+    # 실행 값(읽기 전용). 실행기는 뜻을 모른다
+    values: Mapping[str, Any] = field(default_factory=lambda: MappingProxyType({}))
 
 
 class FinalCheck(Protocol):

@@ -22,6 +22,8 @@ class MessageRequest(BaseModel):
     session_id: uuid.UUID | None = None
     message: str | None = Field(default=None, min_length=1, max_length=MAX_MESSAGE_LENGTH)
     selected_library_book_id: int | None = None
+    scope: str | None = Field(default=None, max_length=30)  # 켜진 책 범위의 이름. null은 꺼짐
+    scope_auto: bool = False  # 문장이나 AI의 판단으로 켜진 것
 
     @model_validator(mode="after")
     def _message_or_selected(self) -> Self:
@@ -38,3 +40,4 @@ class AnswerPayload(BaseModel):
     message: str
     recommendations: list[BookCard]
     suggest_book_request: bool
+    suggest_scope: str | None = None  # 이 범위를 켜 보라는 안내(코드가 정한다)

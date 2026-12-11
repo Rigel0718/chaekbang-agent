@@ -133,7 +133,14 @@ body { overflow: hidden; }
   transition: background-color var(--t-press);
 }
 .field .send-icon svg { width: 26px; height: 26px; }
-.privacy { margin: 6px 4px 0; color: var(--muted); font-size: var(--t-xs); }
+.privacy { margin: 0 4px; color: var(--muted); font-size: var(--t-xs); }
+
+/* 입력칸 아래 줄: [어린이 책] 토글과 개인정보 안내. 켜짐은 바탕색과 ✓로 함께 나타낸다 */
+.composer-options { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); margin-top: var(--s-2); }
+.scope-toggle { min-height: 48px; }
+.scope-toggle[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); font-weight: 600; }
+.scope-check { display: none; margin-right: var(--s-1); }
+.scope-toggle[aria-pressed="true"] .scope-check { display: inline; }
 
 /* 자동완성: 대화 중에는 입력칸 위로, 빈 대화에서는 제목을 덮지 않게 아래로 펼친다 */
 .suggest {

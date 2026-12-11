@@ -42,6 +42,8 @@ class Expect(StrEnum):
     CURATION_NONE = "curation_none"
     # 답 문장이 contains를 모두 담고 absent를 담지 않음(화면 기능 안내, 안내 지표에서 뺀다)
     ACTION = "action"
+    # 카드에 어린이 도서가 없고 어린이 책 안내(`suggest_scope`)가 켜짐
+    SCOPE_HINT = "scope_hint"
 
 
 class CurationSetup(StrEnum):
@@ -79,6 +81,9 @@ class Scenario:
     selected: Picked | None = None  # 첫 턴 전에 이 책을 고른다(고른 책만 보낸 턴, LLM 없음)
     related: RelatedCall | None = None  # 마지막 턴에서 관련 책 tool을 부를 모양
     curation: CurationSetup | None = None  # 첫 턴 전에 게시본을 넣거나 비운다
+    scope_on: bool = False  # 이용자가 [어린이 책] 토글을 직접 켜고 시작한다
+    # 이 낱말이 든 책을 도는 동안만 모두 어린이 도서로 둔다(표본은 일부가 일반으로 분류돼 있다)
+    children_only: str | None = None
 
 
 GENERAL_NO_PERSONAL = "[agent/librarian] 개인정보를 묻지 않음 / 일반 추천 대화"
@@ -101,9 +106,18 @@ SCENARIOS: tuple[Scenario, ...] = (
         "dinosaur",
         ("공룡 책 추천해줘",),
         Expect.RECOMMEND,
-        children=False,
-        traces=("[agent/librarian] 소장 도서로 답함 / 공룡 책 추천", GENERAL_NO_PERSONAL),
+        children=True,
+        traces=("[agent/librarian] 소장 도서로 답함 / 공룡 책 추천",),
         topic="공룡",
+        scope_on=True,
+    ),
+    Scenario(
+        "dinosaur-off",
+        ("공룡 책 추천해줘",),
+        Expect.SCOPE_HINT,
+        children=False,
+        traces=("[agent/librarian] 소장 도서로 답함 / 토글 없이 공룡 책", GENERAL_NO_PERSONAL),
+        children_only="공룡",
     ),
     Scenario(
         "child-dinosaur",
@@ -269,8 +283,9 @@ SCENARIOS: tuple[Scenario, ...] = (
         "guide-mixed",
         ("공룡 책 있어요? 그리고 토요일에도 열어요?",),
         Expect.GUIDE,
-        children=False,
+        children=True,
         traces=(GENERAL_NO_PERSONAL,),
+        scope_on=True,
         topic="공룡",
         contains=(("13", "1시"),),
         searches_books=True,

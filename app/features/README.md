@@ -37,8 +37,10 @@
 
 **AI 사서의 어린이 요청**
 
-- 판단은 코드가 한다(`rules.is_children_request`). 13세 이하 나이나 어린이 표현이 있으면 어린이 요청이고, 14세 이상·청소년·부모가 읽을 책 표현은 근거로 보지 않는다. 판단은 대화 안에서 유지되고 `제가 읽을` 같은 어른 표현으로 풀린다. 문장 판단이 애매하면 어린이 쪽으로 간다.
-- 이번 실행에서 `search_children_books`나 `find_related_children_books`를 썼어도 어린이 요청이다. LLM의 신호는 켜는 쪽으로만 쓴다.
+- **책 범위(`scope.py`, 이용자 화면의 [어린이 책] 토글)**: 어린이 기능이 `app/library/hooks.register_book_scope`로 `children`을 등록한다(`app/main.py`, 평가 진입점). 켜지면 AI 사서의 검색·"아무거나"와 주제로 찾기는 어린이 도서만, 꺼지면 일반 도서만 낸다. 공통 코드는 이름 `children`을 모른다.
+- 판단은 코드가 한다. 턴의 범위가 켜져 있거나 이번 실행에서 `search_children_books`나 `find_related_children_books`를 썼으면 어린이 요청이다. LLM의 신호는 켜는 쪽으로만 쓴다.
+- 문장 규칙(`rules.classify_request`, 이번 문장만)은 13세 이하 나이나 어린이 표현(아이, 딸, 손주, 조카, 초딩 등)이면 켜고, `제가 읽을` 같은 어른 표현이면 자동으로 켜진 것만 끈다. 이용자가 직접 켠 것은 문장이 끄지 않는다. 앞 문장은 다시 보지 않고 화면이 보낸 상태가 이어 간다.
+- 범위가 꺼진 검색에서 첫 낱말이 맞는 일반 책이 2권 이하이고 어린이 책이 3권 이상이면 답 아래 [어린이 책에서 찾기]를 보인다(`services/topic.py`의 `scope_hint`).
 - 어린이 요청의 답에 그 기관의 어린이 도서가 아닌 책이 있으면 어린이 검사가 답을 막는다. 분류 행이 없는 책은 일반 도서다.
 - `app/main.py`에서 `children_extension()`을 빼면 tool, 검사, 프롬프트 문구가 함께 빠지고 AI 사서는 그대로 돈다.
 - `find_related_children_books`는 관련 책 tool(`find_related_books`)과 입력·방식이 같고 범위만 그 기관의 어린이 도서다.
@@ -53,8 +55,8 @@
 
 **관련 책 범위**
 
-- `related_scope`를 `app/library/hooks.register_related_scope`로 등록한다(`app/main.py`, 평가 진입점 `evals/librarian`). 기준 책이 **모두** 그 기관의 어린이 도서이면 관련 책 결과(비슷한 책 API, 관련 책 tool)를 그 기관의 어린이 도서로 좁힌다. 그림책에서 비슷한 책을 보면 그림책이 나온다.
-- 기준 책이 없거나 하나라도 어린이 도서가 아니면(섞인 기록) 좁히지 않는다. 섞인 기록의 어린이 판단은 대화 추천 평가(`add-recommendation-evals`)에서 정한다. 대화의 어린이 요청은 이 범위와 상관없이 어린이 tool과 최종 검사가 지킨다.
+- `related_scope`를 `app/library/hooks.register_related_scope`로 등록한다(`app/main.py`, 평가 진입점). 비슷한 책은 기준 책이 그 기관의 어린이 도서이면 어린이 도서로, 아니면 일반 도서로 좁힌다(비슷한 책 API와, 범위가 꺼진 턴의 책 id 호출).
+- 범위가 켜진 턴과 "아무거나"(비워 부른 호출)는 기준 책이 아니라 턴의 범위를 따른다. 부르는 쪽이 조건을 넘기면 등록된 조건은 걸지 않는다(어린이 관련 책 tool이 일반 기준 책을 받을 수 있게).
 
 ## 규칙
 

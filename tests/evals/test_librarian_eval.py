@@ -3,6 +3,8 @@
 import re
 from pathlib import Path
 
+from app.features.children.tools import children_extension
+from app.library.librarian import build_librarian_profile
 from evals.admin_agent.scenarios import SCENARIOS as ADMIN_SCENARIOS
 from evals.librarian.catalog import BookState, SampleCatalog
 from evals.librarian.checks import (
@@ -18,7 +20,10 @@ from evals.librarian.checks import (
     says_no_description,
     score,
 )
+from evals.librarian.runner import run_scenario
 from evals.librarian.scenarios import SCENARIOS, Expect, RelatedCall, Scenario
+from tests.agent.fakes import FakeLlm
+from tests.library.librarian_helpers import submit
 
 OPENSPEC = Path(__file__).resolve().parents[2] / "openspec"
 
@@ -432,3 +437,26 @@ async def test_curation_setup(session, library_a) -> None:
     assert empty.title is None
     assert await published_curations(session, library_a.id) == []
     assert await setup_curation(session, catalog, None) is None
+
+
+async def _toggle_run(session, library_id: int, scenario: Scenario, *turns):
+    catalog = SampleCatalog(library_id=library_id)
+    profile = build_librarian_profile((children_extension(),))
+    return await run_scenario(session, FakeLlm(list(turns)), profile, catalog, scenario)
+
+
+async def test_runner_carries_toggle(session, library_a) -> None:
+    """[platform/bench-agent-evals] 대화 평가의 토글 / 이어지는 턴"""
+    scenario = Scenario("t", ("7살 책", "다른 건요?"), Expect.ANY, children=True, traces=())
+    result = await _toggle_run(session, library_a.id, scenario, submit("네."), submit("네."))
+    assert [t.scope_on for t in result.turns] == [True, True]
+    assert [t.children for t in result.turns] == [True, True]
+
+
+async def test_runner_manual_toggle(session, library_a) -> None:
+    """[platform/bench-agent-evals] 대화 평가의 토글 / 직접 켠 시나리오"""
+    scenario = Scenario(
+        "t", ("공룡 책 추천해줘",), Expect.ANY, children=True, traces=(), scope_on=True
+    )
+    result = await _toggle_run(session, library_a.id, scenario, submit("네."))
+    assert result.children_judged and result.last.scope_on and not result.last.scope_hint
