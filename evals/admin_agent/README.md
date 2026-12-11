@@ -26,6 +26,34 @@ uv run python -m evals.admin_agent.rescore evals/admin_agent/data/runs/20261211-
 
 라벨은 지금 `scenarios.py`의 것을 쓴다. 기대 호출에 기간이 있는 시나리오만 그때 저장한 기대 호출을 쓴다(admin v11에서 기간 입력과 "최근 3개월"의 뜻이 바뀌었다).
 
+## Langfuse에서 버전 비교
+
+저장된 실행을 [Langfuse](https://langfuse.com)에 올려 프롬프트 버전마다 답, tool 호출, 점수를 나란히 본다. 저장된 답을 올리므로 LLM 비용이 없다. 가상 평가 기관의 실행만 받는다. 벤치와 AI 사서 대화 평가에는 실제 서지가 있어 올리지 않는다.
+
+```bash
+# 미리 보기: 보낼 수와 공통 시나리오 비교표만 보여 준다. 키가 없어도 된다
+uv run python -m evals.admin_agent.langfuse_upload evals/admin_agent/data/runs/20261211-054533-gpt-6-luna evals/admin_agent/data/runs/20261211-232416-gpt-6-luna
+
+# 보내기
+uv run --group langfuse python -m evals.admin_agent.langfuse_upload evals/admin_agent/data/runs/20261211-054533-gpt-6-luna evals/admin_agent/data/runs/20261211-232416-gpt-6-luna --upload
+```
+
+준비(한 번만):
+
+1. https://jp.cloud.langfuse.com 에서 가입한다. 지역마다 계정이 따로라 꼭 일본 지역 주소를 쓴다. 무료 요금제(Hobby)이고 카드는 필요 없다.
+2. 조직과 프로젝트를 하나씩 만든다.
+3. 프로젝트의 Settings → API Keys에서 키를 만들어 `.env`의 `LANGFUSE_PUBLIC_KEY`(`pk-lf-…`)와 `LANGFUSE_SECRET_KEY`(`sk-lf-…`)에 넣는다.
+
+보낸 뒤 실험을 다시 읽어 시나리오 수와 점수 수를 맞춰 보고, 다르면 종료 코드 1이다. 이미 보이는 같은 이름의 실험은 건너뛴다. 반쯤 올라간 실행이나 데모용으로 다시 올릴 때는 `--suffix demo`로 새 이름을 쓴다.
+
+화면을 읽을 때:
+
+- **실험의 평균 점수로 버전을 비교하지 않는다.** 시나리오 수가 실행마다 다르다(v6 32개, v11 45개). 버전 비교는 명령의 공통 시나리오 표로 한다.
+- 점수는 지금 채점으로 다시 잰 값이다. 그때 판정은 결과(output)의 `then`에 있다. `old_label`이 참이면 그때의 기대 호출로 채점한 항목이다.
+- 시각과 걸린 시간은 올린 때의 값이다. 에이전트의 응답 시간이 아니다.
+- `llm-total`은 그 시나리오의 LLM 호출 토큰을 모두 더한 기록이다. 화면의 비용은 Langfuse가 이 토큰으로 계산한 어림값이다. 올릴 때 드는 돈이 아니고, 캐시 할인이 빠져 실제보다 크다.
+- 무료 요금제는 최근 30일만 보여 준다. 데모 전에 다시 올린다.
+
 ## 구성
 
 | 파일 | 내용 |
@@ -35,6 +63,7 @@ uv run python -m evals.admin_agent.rescore evals/admin_agent/data/runs/20261211-
 | `runner.py` | 서비스와 같은 대화 경로로 한 시나리오를 돌린다. tool을 결과를 받아 두는 tool로 감싸, 입력을 남기지 않는 검색 결과도 채점에 쓴다. 큐레이션 소개는 결과의 `curation_id`로, 작업 요청 상태는 결과의 `action_id`로, 연체 문자 묶음 상태는 `batch_id`로 턴이 끝난 뒤 저장된 행에서 읽는다 |
 | `score.py` | 채점(LLM 없음) |
 | `rescore.py` | 저장된 실행을 지금 채점으로 다시 판정(LLM·DB 없음) |
+| `langfuse_upload.py` | 저장된 실행을 Langfuse에 올리기(미리 보기, 보내기, 다시 읽어 확인) |
 | `__main__.py` | 실행, 결과 파일, 요약 |
 
 ## 지표

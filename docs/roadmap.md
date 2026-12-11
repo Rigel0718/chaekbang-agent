@@ -76,8 +76,8 @@ MVP는 약 8주다. 이전 방향(무인 서점)의 1주차 결과는 저장소 
 | 52 | `improve-admin-analytics` | 운영 에이전트 분석의 빈틈 고치기. `get_loan_stats`·`list_unborrowed_books`의 기간 입력을 프리셋·월 숫자에서 객체 하나의 네 모양(`calendar`·`recent`·`month`·`range`)으로 바꿈. LLM은 말한 그대로 옮기고 날짜는 코드(`app/library/analytics/periods.py`)가 계산. 구매 후보는 프리셋 그대로. 프롬프트 v11(분야 낱말과 `topic_count` 구분, 이어지는 분야 질문, 다른 기간으로 바꾸지 않음, ISBN 직접 입력 안내 뺌). 평가: 순위·제안한 기간 표기를 지어낸 숫자로 보지 않음, 기대 기간을 결과 날짜로 판정, 앞 질문이 있는 시나리오, 저장된 실행 다시 채점(`evals/admin_agent/rescore.py`). 마이그레이션·화면 변경 없음 | 운영 평가 v11 45/45 한 번(다시 채점한 v10은 38/41), 새 시나리오 넷과 과학책 질문 둘은 세 번 모두 맞음, pytest 3071 통과·7 스킵 | 끝남(2026-12-11) |
 | 53 | `add-develop-test-stages` | develop 브랜치와 단계별 검사. change 브랜치는 develop에서 만들어 develop으로 PR, develop → main PR은 배포할 때만. CI는 PR에서만 돌고 같은 PR의 이전 실행을 취소. main으로 가는 PR에는 `release` 작업이 더 돈다(`deploy/check_release.sh`: main의 스키마·시드 데이터가 든 DB에 새 앱 이미지를 띄워 로그인 화면과 행 수를 봄). 커밋 전에는 `scripts/test_changed.py`가 고친 곳과 관련된 테스트만 고름(change 없이 함께 넣음). 스펙 `platform/deployment`의 "CI" 수정, "배포 전 검사" 추가. 앱 코드·API·DB 변경 없음 | pytest 3096 통과·7 스킵. 로컬에서 실제로 돌려 정상은 22초에 통과, 데이터가 있으면 실패하는 마이그레이션·대출을 지우는 마이그레이션·표가 있는 DB는 실패로 끝남. GitHub에서의 확인과 설정(tasks 4.2, 5.1~5.4)은 남음(아래 미룬 일) | 저장소 쪽 끝남(2026-12-12), GitHub 설정 남음 |
 | 54 | 프롬프트를 `.md`로 옮기기 | 에이전트 프롬프트를 파이썬 문자열에서 저장소의 `.md` 파일로, 글자 그대로. 리팩터링이라 change 없이 했다. `app/library/prompts/`와 `app/features/children/prompts/`, 프로필 버전 그대로 | | 끝 |
-| 55 | `add-langfuse-eval-experiments` | 저장된 운영 평가 실행(가상 기관)을 Langfuse에 올려 프롬프트 버전별로 비교. 실제 대화는 보내지 않음 | | 다음, propose 전 |
-| 56 | `add-admin-sql-analytics` | 정해진 분석으로 못 하는 질문(회원 집계 등)을 자연어 SQL로. 넣기 전과 후의 평가를 Langfuse에서 비교 | | 55 뒤, propose 전 |
+| 55 | `add-langfuse-eval-experiments` | 저장된 운영 평가 실행(가상 기관만)을 Langfuse Cloud 일본 지역에 실험으로 올려 프롬프트 버전별로 비교. 명령 `evals.admin_agent.langfuse_upload`: 기본은 미리 보기(공통 시나리오 비교표), `--upload`로 보내고 다시 읽어 수를 확인, 같은 이름은 건너뜀(`--suffix`). 점수는 지금 채점, 그때 판정은 `then`. 벤치·대화 평가·실제 대화·프롬프트 본문은 보내지 않음. SDK는 `langfuse` 의존성 묶음(앱 이미지·CI 밖), 키는 `.env`. 스펙 `platform/admin-agent-evals`에 넷 추가 | 여섯 실행(admin v6~v11, 219항목) 올림·다시 읽어 값까지 일치, 공통 32개 29·30·30·29·29·32, pytest 3115 통과·7 스킵 | 끝(2026-12-12) |
+| 56 | `add-admin-sql-analytics` | 정해진 분석으로 못 하는 질문(회원 집계 등)을 자연어 SQL로. 넣기 전과 후의 평가를 Langfuse에서 비교 | | 다음, propose 전 |
 | 57 | `add-discord-admin-bot` | 운영 에이전트를 디스코드에서 | | 56 뒤, propose 전 |
 | – | `add-loan-signal-store` (가칭) | 함께 대출·정보나루 인기의 운영자 층 테이블과 갱신 실행, 제품의 대출 신호 공급, 미룬 일 D.1·D.2 | | 정보나루 약관 확인 뒤, 순서 미정 |
 
@@ -134,6 +134,7 @@ MVP는 약 8주다. 이전 방향(무인 서점)의 1주차 결과는 저장소 
 | 운영 에이전트의 기능 tool과 어린이 큐레이션 | 기관 개별 기능의 운영 에이전트 tool은 `AdminExtension.tools`로 넘기고 `search_collection` 뒤에 들어간다. 어린이 기능은 AI 사서와 같은 `search_children_books`를 넘긴다. 어린이 큐레이션의 "그 결과의 책만"은 프롬프트와 평가(`curation-children*`)로 지키고 코드 검사는 없다(승인이 안전망). 운영 에이전트 답은 해요체(프롬프트, admin v5, 평가 지표 "말투"). [AI 도우미] 대출 예시 질문은 끝난 기간(지난달) | `openspec/changes/archive/2026-12-04-add-admin-children-curation/design.md` |
 | 에이전트 답 말투와 화면 말 | 두 에이전트 답은 해요체이고 화면 말을 쓴다. AI 사서(v9)는 답에 "소장 도서"·"장서"·"사본"을 쓰지 않고, 희망도서 안내 표시를 켠 답은 "없어요"까지만(안내 문구와 버튼은 화면), 방법을 묻는 답은 [희망도서 신청]을 말하고 표시를 끈다. 맞는 책이 둘 이상이면 2권 이상. 운영 에이전트(v6)는 [승인 목록]·[오늘의 연체]·연체 안내 양식·권(사본)·종(서명)으로 말하고, 승인 대기 안내는 프롬프트에만 두어 답에 한 번(초안 tool `note`는 사실·금지만), 표가 나오는 답은 질문이 묻는 값만 숫자로, 큐레이션은 같은 시리즈 2권까지·소개 한 문장. 진행 문구도 화면 용어(테스트가 모든 tool의 문구를 본다). 평가: 대화 평가 "말투"(니다·"소장 도서" 없음, 종료 코드 밖)와 카드 1장 수, 운영 평가 초안 충실도에 "승인 대기" 한 번·소개. 판정 함수는 `evals/tone.py` 하나. 프롬프트에 평가 정답 값을 예시로 넣지 않는다 | `openspec/changes/archive/2026-12-04-polish-agent-prompts/design.md` |
 | 이용자 화면 배치 | 창 폭 1440px 이상 가로는 세 칸(왼쪽 메뉴 260px·가운데 대화·오른쪽 회원 칸 300px), 그 밖의 가로는 위 띠, 세로·900px 이하는 한 칸([담은 책] 버튼). HTML·버튼은 한 벌이고 CSS가 자리만 바꾼다. 대화 칸은 800px(`--chat-w`)이고 세 칸 배치에서는 가운데 칸을 채운다(말풍선만 800px). 카드는 한 줄 1~3장(최소 320px). 화면은 창 높이이고 대화 줄·시작 거리·담은 책 목록만 스크롤. 시작 화면 카드 셋, 빈 대화의 시작 거리(예시 질문 `chat.js` 상수 4개, 이달의 추천은 최근 게시본 하나·앞 3권), 칸 제목과 [닫기], 기다림은 점 세 개·카드 뼈대 2장, 오류는 `role="alert"` 띠, 카드의 [비슷한 책 찾기]는 대화 줄에 결과(LLM·세션 없음), 출판사 이름표(`metaLine`). 외부 대출 안내 줄은 `remove-loan-mode`에서 없앰. 키오스크 배율은 100~125% 권장 | `docs/ui-ux.md` 5·7절, `app/web/README.md` 규칙, `openspec/changes/archive/2026-12-04-polish-librarian-layout/design.md` |
+| 평가 결과 비교(Langfuse) | 가상 기관의 운영 평가 실행만 올린다. 실험 이름 `admin-<프로필>-<실행 시각>`, 데이터셋 `admin-agent`(항목 id `admin-agent:<시나리오>`). 버전 비교는 화면 평균이 아니라 명령의 공통 시나리오 표로 한다. 무료 요금제는 최근 30일만 보여 데모 전에 다시 올린다(`--suffix`). 근거: `openspec/changes/archive/2026-12-12-add-langfuse-eval-experiments/design.md` |
 | 운영 방식 없음 | 모든 기관이 이용자 화면에서 빌리고 반납한다(운영 방식 칸 없음). 도서는 한 권 또는 파일로 등록하고 파일은 새 사본만 더한다. 마이그레이션은 대출 행 없는 대출 중 사본만 대출 가능으로 바꾸고, downgrade는 모든 기관을 `internal`로 되돌리되 사본 상태는 그대로 둔다. 구매 후보의 인기는 늘 기간 대출 수(`loan_count`). 에이전트 프로필은 하나씩이고 LLM이 받는 글은 예전 자체 대출 프로필과 같다 | `openspec/changes/archive/2026-12-05-remove-loan-mode/design.md` |
 
 ## 미룬 일
@@ -441,6 +442,12 @@ MVP는 약 8주다. 이전 방향(무인 서점)의 1주차 결과는 저장소 
   - 다음 change 순서(탐색 결과, 디스코드 봇 앞에 52와 54~56을 먼저 하기로 바뀜): `add-overdue-message-send`(끝남, 가짜 문자 발송기) → 두 기관 대화 추천 어울림 라벨 → `add-discord-admin-bot` → `add-admin-mcp-server`(2026-12-11 사용자 결정). `add-admin-chat-channels`는 따로 두지 않고 `add-discord-admin-bot`에 합친다: 쓰는 채널 없이 공통 틀을 먼저 만들지 않고, 채널 계정과 관리자 연결·카드 그리기를 디스코드에 필요한 만큼만 만든 뒤 MCP를 붙일 때 겹치는 부분을 뺀다. 시작 전에 담당자가 실제로 쓰는 채널(디스코드·카카오톡)을 확인한다
 - **`add-develop-test-stages`에서 남음**(2026-12-12, `openspec/changes/archive/2026-12-12-add-develop-test-stages/tasks.md`)
   - 끝남(2026-12-12): main PR의 `test`(약 3분)·`release`(45초) 통과(4.2), develop과 기본 브랜치(5.1), develop·main 보호 규칙(5.2, 5.3)
-  - 할 일: 다음 PR(대상 develop)에서 `release` 건너뜀·이전 실행 취소·합친 뒤 안 도는 것 보기(5.4)
+  - 5.4 중 둘 끝남(2026-12-12, PR #136): develop PR에서 `release` 건너뜀, 합친 뒤 CI 안 돎
+  - 할 일: PR에 CI가 도는 중 연달아 push했을 때 이전 실행이 Cancelled가 되는지 보기(5.4의 나머지)
   - 미룸: 로컬 병렬 실행(`pytest-xdist`, 작업자마다 테스트 DB 하나. 로컬 전체 pytest가 4분 28초). `tests/conftest.py`의 DB 준비를 고쳐야 하고 검색 속도 테스트는 따로 돌려야 한다
   - 미룸: 배포 전 검사에 임베딩 서버와 Caddy까지 띄우기, VM의 실제 데이터로 보기
+- **`add-langfuse-eval-experiments`에서 남음**(2026-12-12, `openspec/changes/archive/2026-12-12-add-langfuse-eval-experiments/tasks.md`)
+  - 할 일(사용자가 Langfuse 화면에서): 시험 실험 둘(`-trial`) 지우기(3.2), 캡처 셋(실험 목록, v10·v11 비교, 틀린 항목의 tool 호출)을 `docs/images/`에 넣고 `evals/admin_agent/README.md`에서 잇기(4.2). 캡처에 계정 이메일이 없게. archive를 PR 합치기 전에 하려고 미뤘다
+  - 미룸: 명령이 키 모양(`pk-lf-`·`sk-lf-`)을 보내기 전에 보지 않는다. 처음에 공개 키 자리에 프로젝트 ID를 넣은 일이 있었다(Langfuse의 401로는 잡힌다)
+  - 미룸: 화면의 비용은 Langfuse가 토큰으로 계산한 값이라 캐시 할인이 빠져 있다. 정확히 보려면 캐시 토큰을 따로 올려야 하는데, 지금 실행 파일에는 캐시 토큰이 저장되지 않는다
+  - 미룸: 데이터셋 항목은 지금 시나리오 라벨로 덮어쓴다. 없어진 시나리오의 항목은 지우지 않는다

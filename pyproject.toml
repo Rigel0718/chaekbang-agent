@@ -27,6 +27,9 @@ dev = [
     "pytest-asyncio>=1.4.1.post1",
     "ruff>=0.17.3",
 ]
+langfuse = [
+    "langfuse>=5.3,<6",
+]
 
 [tool.ruff]
 line-length = 100

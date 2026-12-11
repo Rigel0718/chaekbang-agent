@@ -65,6 +65,8 @@ ENV_FIELDS = frozenset(
         "embedding_base_url",
         "embedding_query_enabled",
         "api_docs_enabled",
+        "langfuse_public_key",
+        "langfuse_secret_key",
     }
 )
 
@@ -129,6 +131,10 @@ class Settings(BaseSettings):
     # compose가 끈다(꺼지면 세 경로가 404).
     api_docs_enabled: bool = True
 
+    # 저장된 평가 실행을 올릴 때만 쓴다(`evals/admin_agent/langfuse_upload.py`). 서버는 쓰지 않는다.
+    langfuse_public_key: SecretStr | None = None
+    langfuse_secret_key: SecretStr | None = None
+
     # ---- 코드값: 환경변수와 `.env`를 읽지 않는다 ----
 
     # 인증 토큰 만료 시간. 키오스크는 도서관 PC에 켜 두는 화면이라 길다.
@@ -153,6 +159,9 @@ class Settings(BaseSettings):
     yes24_base_url: str = "https://apis.yes24.com/v1"
     data4library_base_url: str = "https://data4library.kr/api"
     kakao_base_url: str = "https://dapi.kakao.com"
+
+    # Langfuse Cloud 일본 지역. 지역마다 계정과 키가 따로다.
+    langfuse_base_url: str = "https://jp.cloud.langfuse.com"
 
     # LLM. 모델별 가격은 LLM_PRICES를 본다. 모델은 평가 결과의 기준이라 설치마다 바꾸지 않는다.
     llm_model: str = "gpt-6-luna"
