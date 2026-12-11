@@ -58,6 +58,8 @@
 | `schemas/analytics.py` | 분석 결과 스키마. 필드는 허용 목록 테스트(`tests/library/test_admin_agent.py`)가 고정한다 |
 | `analytics_tools.py` | 운영 에이전트의 분석 tool 넷. 등록된 축으로 입력 모델을 조립 때 만든다. 화면용 변환 `present_*`(묶음·순위·목록 표) |
 | `schemas/admin_results.py` | 운영 에이전트의 결과 사건(SSE `result`) 모양: 표 `TableResult`, 초안 링크 `DraftLink`, 작업 링크 `ActionLink`. 프로필을 import하는 `schemas/admin_agent.py`와 나눠 순환 import를 피한다 |
+| `sql_analytics/` | 분석 SQL: 검사 `check.py`(sqlglot 허용 목록, 거절 이유 `Reason`), 실행 `run.py`(분석 역할·읽기 전용·3초·50행, view 목록 `load_catalog`), 묶음 `query_analytics`. view와 역할은 마이그레이션 `add_analytics_views`에 있다 |
+| `sql_tools.py` | 운영 에이전트의 분석 SQL tool `run_analytics_query`(입력 `sql`·`purpose`, 결과 표 또는 거절·실패 이유) |
 | `admin_agent.py` | 운영 에이전트: 답 구조(`message`, `unsupported`), 프로필 하나(`build_admin_profile`), `AdminExtension` |
 | `services/admin_chat.py`, `api/admin_agent.py` | 관리자 대화 `POST /admin-agent/messages`, `DELETE /admin-agent/sessions/{id}`(키오스크 403) |
 | `action_tools.py` | 운영 에이전트의 작업 제안 tool: `propose_holding_status`(등록번호·바꿀 상태). 제안만 하고 확인·취소 tool은 없다 |
@@ -201,7 +203,7 @@
 
 ## 운영 에이전트
 
-- 정해진 분석 tool로 답한다. LLM은 분석 종류·기간·축만 고르고 숫자는 `services/analytics.py`가 센다. 자연어 SQL은 보류다(`add-admin-agent`).
+- 정해진 분석 tool로 답한다. LLM은 분석 종류·기간·축만 고르고 숫자는 `services/analytics.py`가 센다. 맞는 tool이 없는 집계만 분석 SQL로 센다(아래 절).
 - **분야**는 공식 서지 KDC → 기관 도서 KDC → 사본 청구기호(제적 아닌 사본 중 가장 작은 id) 앞 세 자리 → 분류 없음 순서다. 키워드·벡터 검색으로 세지 않는다. 분야 그룹에는 0인 분야와 분류 없음도 늘 넣어 합이 전체와 같다.
 - **제적 사본**은 장서 수와 그룹에서 빼고 `withdrawn_copies`로 따로 센다. 대출 건수에는 넣는다(기록이 남는다). 권당 대출의 분모는 지금 사본 수다. 책 순위에서 사본이 모두 제적된 책은 `in_collection=false`다. 안 빌린 책은 기간 시작 전에 등록됐고 지금 사본이 있는 서명만이다.
 - **기간**은 네 모양 중 하나다: 이번 달·지난달·올해·작년(`calendar`), 최근 N일·N주·N달(`recent`), 달 하나(`month`, 연도 선택), 시작과 끝(`range`). LLM은 말한 그대로 옮기고 날짜는 `analytics/periods.py`가 `clock.today()`로 계산해 service에 넘긴다. 최근 N달은 N달 앞의 같은 날 다음 날부터다(11-19의 최근 3달은 08-20부터). 끝은 오늘로 자르고, 미래의 시작과 거꾸로 된 순서는 오류다. 구매 후보만 프리셋 7개(기본 최근 90일)를 쓴다. 결과에 계산한 기간(`period.label`)을 넣는다. 대출은 빌린 날이 기간 안이면 센다.
@@ -214,6 +216,16 @@
 - 최종 검사는 없다. 답의 숫자가 tool 결과에 있는지는 평가(`evals/admin_agent`)로 잰다.
 - **결과 사건**(관리자 화면의 표·초안 링크): 분석 tool 넷과 초안 tool 둘(큐레이션·구매 요청서)과 작업 tool 둘(사본 상태 제안·연체 문자 묶음)이 화면용 변환(`Tool.present`)을 고른다. 변환은 그 tool 파일에 두고 입력과 지금 분석 결과 모델만 읽는다(DB를 읽지 않는다). 장서·대출은 묶었을 때만 표이고(그룹 표는 막대 열), 상태별 사본·안 빌린 책은 목록 표, 초안과 작업은 종류와 id뿐이다(화면 카드가 기존 API로 읽는다). 연체 목록·구매 후보·검색 결과는 내지 않는다. 표의 칸은 일반 값이라 tool마다 열 이름 허용 목록과 심은 회원 값 테스트(`tests/library/test_admin_results_privacy.py`)가 지킨다. 열을 더하면 그 목록을 고친다. 결과는 SSE `result`로만 나가고 `chat_messages`·실행 기록·로그에 남지 않는다. 프롬프트는 표가 화면에 함께 나오는 tool만 알고 숫자를 줄마다 되풀이하지 않게 한다(v6. 표의 값은 받지 않는다).
 - 세션은 AI 사서와 같은 테이블이고 종류(`kind`)로 나눈다. 다른 종류의 세션 id는 404다. 만료는 30분, 일일 상한은 200으로 AI 사서와 따로다.
+
+## 분석 SQL
+
+- **세 층**(`add-admin-sql-analytics`): DB 권한(역할 `chaekbang_analytics`, `analytics` view의 SELECT만, 읽기 전용, `set_config` 실행 권한 없음), view의 기관 범위(`current_setting('app.library_id')`로 거르고 기관 칸 없음, 값이 없으면 행 0), 코드 검사(`check.py`). 하나가 뚫려도 나머지가 막는다. 테스트는 검사를 거치지 않고 분석 역할로 직접 돌려 DB 층만으로 막히는지도 본다(`tests/library/test_sql_analytics_views.py`).
+- **실행**(`run.py`): 부르는 쪽 세션의 트랜잭션 안 SAVEPOINT에서 읽기 전용·`statement_timeout`·기관 값·`search_path`를 정하고 역할을 바꾼 뒤 `SELECT * FROM (<SQL>) AS q LIMIT 51`을 준비된 문장으로 한 번 돌리고, 결과와 관계없이 SAVEPOINT로 되돌린다. 기관 값은 역할을 바꾸기 전에 앱 계정이 정한다. SET·RESET 문장은 권한으로 막을 수 없어서 늘 하위 질의로 감싼다.
+- **검사**(`check.py`): 문장 하나 → SELECT만(트리 어디에도 쓰기·DDL·`SELECT INTO`·`FOR UPDATE` 없음) → 표는 `analytics` view만(스키마가 없으면 `analytics.`를 붙인다, CTE는 표가 아님) → 허용 함수만(`now()`는 안 되고 `current_date`) → 맨 바깥 결과에 회원 id(`loans.member_id`, `members.id`)가 집계 밖에서 나오거나 회원 id로 묶으면 거절. 회원 id는 sqlglot의 `qualify`로 `*`와 별칭을 풀어 질의 범위마다 쫓는다. 실행하는 SQL은 검사한 트리에서 다시 만든 것이다. `min(member_id)`처럼 집계 안의 값은 막지 않는다(id는 내부 번호이고 이름·연락처와 이어지는 view가 없다).
+- **view 목록**은 DB의 `analytics` 스키마에서 프로세스마다 한 번 읽는다. 공통 코드는 어린이 구분 view 이름을 모른다(어린이 기능의 마이그레이션과 프롬프트 문구에 있다). 프롬프트(`prompts/admin.md`)의 view·칸 목록은 테스트가 DB와 비교한다. view를 바꾸면 프롬프트와 프로필 버전을 함께 고친다.
+- 분야 칸은 `analytics/fields.py`의 규칙을 마이그레이션 때 SQL로 굳힌 것이다. 규칙을 바꾸면 새 리비전으로 view를 다시 만든다(테스트가 비교한다).
+- **기록**: tool 입력(`sql`, `purpose`)과 결과 요약(`status`, `reason`, `row_count`, `truncated`, `Tool.record_output`)을 단계 기록에 남기고 결과 행은 남기지 않는다. 화면에는 성공한 결과만 표로 낸다(칸 이름은 SQL 별칭 그대로).
+- **역할은 클러스터 단위**다. 마이그레이션은 역할이 없을 때만 만들고 downgrade는 지우지 않는다(테스트 DB와 개발 DB가 같은 클러스터). 마이그레이션 계정이 역할을 만들 수 있어야 한다.
 
 ## 작업 요청 (확인 후 실행)
 
@@ -265,7 +277,7 @@
 - **보관**: 담은 시각부터 3시간(`basket_keep_hours`), 10권(`basket_limit`, 11권째 409), 둘 다 코드값이다. 같은 책을 다시 담아도 시각은 그대로이고(멱등 204) 늘지 않는다. 읽을 때 3시간이 지난 줄을 거르고, `purge_forever`가 1분마다 지운다(`services/chat.py`는 `purge_expired`를 부르기만 한다).
 - **API**: 회원은 회원 세션이 정하고(경로·본문에 회원 값 없음), 기관은 직원 토큰이 정한다. 담기는 `get_findable`로 확인해 없는 책·다른 기관 책·소장에서 빠진 책이 모두 같은 404이고, 빼기는 id를 검사하지 않는다(다른 기관 id는 아무것도 지우지 않고 204).
 - **신선도**: `GET`이 담은 줄의 id로 `get_candidates`·`shelf_of`·`summary_values`로 지금 책 값을 만든다. 대출 중은 그대로 보이고, 추천할 수 없게 된 책은 응답에서만 숨긴다(읽기만 하고 줄은 3시간 뒤 사라진다).
-- **경계**: 추천·AI 사서·분석·노출 기록·대화 기록·로그에 쓰지 않는다. 테이블을 언급하는 앱 파일을 허용 목록으로 검사한다(`tests/platform/test_basket_boundary.py`). 자연어 SQL이 열리면 허용 테이블에 넣지 않는다.
+- **경계**: 추천·AI 사서·분석·노출 기록·대화 기록·로그에 쓰지 않는다. 테이블을 언급하는 앱 파일을 허용 목록으로 검사한다(`tests/platform/test_basket_boundary.py`). 분석 SQL의 view에도 없다.
 - **받아들인 위험**: 번호만 알면 남의 담은 책이 3시간 동안 보인다(문자 인증·실패 횟수 제한과 함께 미룸).
 
 ## 연체 안내

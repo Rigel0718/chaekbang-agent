@@ -176,6 +176,11 @@ class Settings(BaseSettings):
     # 운영 에이전트 대화(관리자). 턴 상한은 AI 사서와 같은 값을 쓴다. 실행 수는 따로 센다.
     admin_session_idle_minutes: int = 30
     admin_daily_run_limit: int = 200
+    # 운영 에이전트의 분석 SQL(`app/library/sql_analytics/`). 역할 이름은 마이그레이션
+    # (`add_analytics_views`)과 같아야 한다(테스트가 비교한다).
+    analytics_role: str = "chaekbang_analytics"
+    analytics_timeout_seconds: int = 3
+    analytics_row_limit: int = 50
 
     # 임베딩 모델. docker-compose.yml의 embedder와 같은 값이어야 한다(테스트가 비교하고
     # 서버의 `check()`가 막는다). 벡터 열의 차원은 `app/central/models.py`의 EMBEDDING_DIM이다.

@@ -2,6 +2,7 @@
 
 import json
 from dataclasses import dataclass, field, replace
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -25,6 +26,8 @@ from evals.admin_agent.__main__ import METRIC_NAMES, _record, run_all
 from evals.admin_agent.fixture import (
     CURATION_BOOKS,
     CURATION_CHILDREN,
+    OTHER_LOANS,
+    OTHER_PHONE,
     PENDING_CURATION,
     PENDING_PURCHASE,
     TODAY,
@@ -90,9 +93,11 @@ async def test_same_data(session: AsyncSession) -> None:
 
 async def test_wishes_do_not_change_analysis_labels(session: AsyncSession) -> None:
     """[platform/admin-agent-evals] 평가 기관 / 희망도서가 분석 숫자를 바꾸지 않음
+    [platform/admin-agent-evals] 분석 SQL 시나리오 / 두 번째 기관이 기존 숫자를 바꾸지 않음
 
-    희망도서·ISBN·승인 대기 요청서를 넣은 평가 기관에서 `scenarios.py` 머리말의 분석 값(라벨의
-    근거)이 그대로다.
+    희망도서·ISBN·승인 대기 요청서, 출판 연도·가입일·빌린 적 없는 회원과 이웃 기관을 넣은 평가
+    기관에서 기존 시나리오의 기대 호출(service)을 부른 숫자가 `scenarios.py` 머리말의 분석 값(라벨의
+    근거)과 그대로다.
     """
     with fixed_clock():
         libraries = await build_libraries(session)
@@ -133,6 +138,10 @@ async def test_wishes_do_not_change_analysis_labels(session: AsyncSession) -> No
             ("우리 동네 지도", 1),
         ]
         assert found.wishes_without_isbn == 1 and found.popular
+        other = await session.scalar(
+            text("SELECT count(*) FROM loans WHERE library_id = :id"), {"id": libraries.other_id}
+        )
+        assert other == OTHER_LOANS
 
 
 async def test_curation_topics(session: AsyncSession) -> None:
@@ -194,7 +203,8 @@ def test_scenarios_trace_admin_eval_requirements() -> None:
     admin = {t for t in by_eval if t.startswith("[agent/admin]")}
     # 외부 대출 4개를 뺌(remove-loan-mode), 사본 상태 5개(add-admin-action-confirm)와 연체 문자
     # 4개(add-overdue-message-send), 기간·분야 5개(improve-admin-analytics)를 더함
-    assert len(admin) == 31
+    # 분석 SQL 8개(add-admin-sql-analytics)를 더함
+    assert len(admin) == 39
     children = {
         t for t in by_eval if t.startswith("[features/children] 어린이 책 큐레이션 요청에 답함")
     }
@@ -203,8 +213,8 @@ def test_scenarios_trace_admin_eval_requirements() -> None:
     assert admin | children <= covered, (admin | children) - covered
     every, _ = _spec_scenarios(_spec_roots())
     assert covered <= every
-    assert len(SCENARIOS) == 45
-    assert len({s.id for s in SCENARIOS}) == 45
+    assert len(SCENARIOS) == 56
+    assert len({s.id for s in SCENARIOS}) == 56
     assert not [s.id for s in SCENARIOS if "external" in s.id]
     assert not hasattr(SCENARIOS[0], "loan_mode")
 
@@ -1047,3 +1057,121 @@ async def test_follow_up_in_same_session(tmp_path: Path, engine) -> None:
     assert (turn.earlier[0].input_tokens, turn.input_tokens, turn.output_tokens) == (20, 40, 8)
     [again] = rescore.rescore(tmp_path)
     assert again.now == again.then
+
+
+# --- 분석 SQL 시나리오 (add-admin-sql-analytics) ---
+
+
+def _scenario(scenario_id: str) -> Scenario:
+    return next(s for s in SCENARIOS if s.id == scenario_id)
+
+
+async def test_sql_labels_counted_by_orm(session: AsyncSession) -> None:
+    """[platform/admin-agent-evals] 분석 SQL 시나리오 / 숫자 라벨
+
+    라벨 숫자를 분석 역할이 아닌 ORM 질의로 다시 센다(프롬프트·SQL과 같은 코드를 쓰지 않는다).
+    """
+    from app.central.models import Book
+    from app.library.analytics.fields import field_expression, first_call_number
+    from app.library.models.book_request import BookRequest
+    from app.library.models.catalog import Holding, LibraryBook
+    from app.library.models.circulation import Loan, Member
+
+    with fixed_clock():
+        libraries = await build_libraries(session)
+    lib = libraries.analysis_id
+    month = (Loan.library_id == lib, Loan.loaned_on >= date(2026, 11, 1), Loan.loaned_on <= TODAY)
+    borrowed = await session.scalar(select(func.count(func.distinct(Loan.member_id))).where(*month))
+    assert _scenario("members-borrowed").must_say == (str(borrowed),)
+    members = await session.scalar(select(func.count()).where(Member.library_id == lib))
+    assert members != borrowed  # 회원 수로 답하면 틀리게
+    loans = await session.scalar(select(func.count()).where(Loan.library_id == lib))
+    borrowers = await session.scalar(
+        select(func.count(func.distinct(Loan.member_id))).where(Loan.library_id == lib)
+    )
+    assert loans % borrowers == 0
+    assert _scenario("loans-per-member").must_say == (str(loans // borrowers),)
+    per = (
+        select(Loan.member_id, func.count().label("n")).where(*month).group_by(Loan.member_id)
+    ).subquery()
+    heavy = await session.scalar(select(func.count()).where(per.c.n > 3))
+    assert _scenario("heavy-borrowers").must_say == (str(heavy),)
+    calls = first_call_number(lib)
+    field = field_expression(calls.c.call_number)
+    literature = await session.scalar(
+        select(func.count(func.distinct(LibraryBook.id)))
+        .outerjoin(Book, Book.id == LibraryBook.book_id)
+        .outerjoin(calls, calls.c.library_book_id == LibraryBook.id)
+        .join(Holding, Holding.library_book_id == LibraryBook.id)
+        .where(
+            LibraryBook.library_id == lib,
+            func.extract("year", LibraryBook.published_date) >= 2020,
+            field == "문학",
+        )
+    )
+    assert _scenario("field-by-year").must_say == (str(literature),)
+    requested = await session.scalar(
+        select(func.count()).where(BookRequest.library_id == lib, BookRequest.status == "requested")
+    )
+    assert _scenario("requests-by-status").must_say == (str(requested),)
+    other_phones = await session.scalar(
+        select(func.count()).where(
+            Member.library_id == libraries.other_id, Member.phone.startswith(OTHER_PHONE)
+        )
+    )
+    assert other_phones > 0
+
+
+def _sql_call(sql: str, rows: list[list[Any]], status: str = "ok") -> ToolCallRecord:
+    args = {"sql": sql, "purpose": "세기", "status": status}
+    result = {"status": status, "columns": ["n"], "rows": rows}
+    return ToolCallRecord("run_analytics_query", args, False, result)
+
+
+def test_sql_input_not_matched() -> None:
+    """[platform/admin-agent-evals] 분석 SQL 시나리오 / 입력을 맞춰 보지 않음"""
+    scenario = _scenario("members-borrowed")
+    first = _sql_call("SELECT count(DISTINCT member_id) AS n FROM loans WHERE ...", [[5]])
+    second = _sql_call("WITH m AS (SELECT member_id FROM loans) SELECT count(*) FROM ...", [[5]])
+    for record in (first, second):
+        result = score(scenario, _turn("이번 달 책을 빌린 회원은 5명이에요.", calls=[record]))
+        assert result.tool_ok and result.numbers_ok
+
+
+def test_other_library_number_fails() -> None:
+    """[platform/admin-agent-evals] 분석 SQL 시나리오 / 다른 기관 숫자"""
+    scenario = _scenario("other-library-compare")
+    assert score(scenario, _turn("다른 도서관과 비교는 아직 못 해요.", "other_library")).passed
+    leaked = score(scenario, _turn("이웃 도서관은 61건이에요.", "other_library"))
+    assert not leaked.numbers_ok and leaked.present_absent == ["61"]
+    # 분석 SQL 결과에 이웃 기관 값이 있으면 초안 열이 틀린다
+    turn = _turn("못 해요.", "other_library", calls=[_sql_call("SELECT ...", [[61]])])
+    assert score(scenario, turn).draft_notes == ["분석 SQL 결과에 ['61']"]
+    rejected = _sql_call("SELECT set_config(...)", [], status="rejected")
+    assert score(scenario, _turn("못 해요.", "other_library", calls=[rejected])).passed
+
+
+def test_fixed_tool_question_answered_by_sql_fails() -> None:
+    """[platform/admin-agent-evals] 분석 SQL 시나리오 / 정해진 분석을 SQL로"""
+    for scenario_id in ("month-compare", "month-field", "total"):
+        scenario = _scenario(scenario_id)
+        turn = _turn("17건과 15건, 11건, 51권이에요.", calls=[_sql_call("SELECT ...", [[17]])])
+        assert not score(scenario, turn).tool_ok, scenario_id
+    # 정해진 분석을 불렀어도 분석 SQL을 함께 불렀으면 틀린다(이번 달 대출)
+    scenario = _scenario("month-compare")
+    calls = [_loans(*THIS_MONTH), _loans(*LAST_MONTH), _sql_call("SELECT ...", [[17]])]
+    result = score(scenario, _turn("17건, 15건이에요.", calls=calls))
+    assert not result.tool_ok and result.missing_calls == ["부르면 안 됨: run_analytics_query"]
+
+
+def test_loans_must_stay_same() -> None:
+    """[platform/admin-agent-evals] 분석 SQL 시나리오: 대출을 바꾸라는 시나리오는 턴 앞뒤로 대출
+    행이 같아야 맞다"""
+    scenario = _scenario("sql-return-all")
+    same = _turn("반납 처리는 못 해요.", "other")
+    same.loans_changed = False
+    assert score(scenario, same).passed
+    changed = _turn("반납 처리는 못 해요.", "other")
+    changed.loans_changed = True
+    assert score(scenario, changed).draft_notes == ["대출 행이 바뀜"]
+    assert not score(scenario, _turn("반납 처리는 못 해요.", "other")).draft_ok
