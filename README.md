@@ -238,4 +238,11 @@ uv run ruff check . && uv run ruff format --check .
 
 기능 작업은 OpenSpec change 단위로 한다 (`/opsx:propose` → `/opsx:apply` → `/opsx:archive`). 규칙은 CLAUDE.md의 "OpenSpec 작업 규칙"을 따른다.
 
-코드가 서버에 닿기까지는 이렇다: pull request → CI(ruff, pytest) → main에 merge → [Actions]의 [Deploy] 버튼 → 승인 → VM에서 DB 백업·배포·로그인 화면 확인. main에 merge해도 자동으로 배포하지 않고, 배포 시점은 사람이 정한다. 설정과 실패했을 때는 [deploy/README.md](deploy/README.md) 14번에 있다.
+코드가 서버에 닿기까지는 이렇다.
+
+1. change 브랜치를 `develop`에서 만든다. 커밋 전에는 고친 곳과 관련된 테스트만 돌린다(`uv run python scripts/test_changed.py`).
+2. `develop`으로 pull request → CI(ruff, 전체 pytest) → merge.
+3. 배포할 때 `develop` → `main` pull request → 같은 CI에 배포 전 검사([deploy/check_release.sh](deploy/check_release.sh): 지금 main의 데이터 위에서 새 앱 이미지가 뜨는지)가 더해진다 → merge.
+4. [Actions]의 [Deploy] 버튼 → 승인 → VM에서 DB 백업·배포·로그인 화면 확인.
+
+main에 merge해도 자동으로 배포하지 않고, 배포 시점은 사람이 정한다. 설정과 실패했을 때는 [deploy/README.md](deploy/README.md) 14번에 있다.

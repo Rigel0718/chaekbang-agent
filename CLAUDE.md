@@ -16,7 +16,7 @@ MVP 대상은 작은도서관이다. 독립서점은 2단계 '모드'(대출 대
 ## 현재 단계
 
 <!-- 이 절은 세 줄까지만. 결정·수치·미룬 일은 docs/roadmap.md에 쓴다. -->
-진행 중: 없음 · 끝난 최근 change: `improve-admin-analytics`(운영 분석의 자유 기간) · 다음: 프롬프트를 `.md`로 옮기기(change 없이) → `add-langfuse-eval-experiments`(propose 전)
+진행 중: `add-develop-test-stages`(develop 브랜치와 단계별 검사) · 끝난 최근 change: `improve-admin-analytics`(운영 분석의 자유 기간) · 다음: 프롬프트를 `.md`로 옮기기(change 없이) → `add-langfuse-eval-experiments`(propose 전)
 change 순서와 상태, 확정된 기본값(임베딩 텍스트, 주제로 찾기, 비슷한 책, 최근 기록), 미룬 일은 `docs/roadmap.md`에 있다.
 
 ## OpenSpec 작업 규칙
@@ -39,8 +39,10 @@ change 순서와 상태, 확정된 기본값(임베딩 텍스트, 주제로 찾�
 1. **제안**: 새 기능은 코드를 쓰기 전에 change를 만든다. proposal(왜, 무엇을), 스펙 delta(요구사항 + 시나리오), tasks를 작성한다. 기술 결정이 있으면 design도 쓴다.
 2. **검토 후 멈춤**: change를 만든 뒤 `openspec validate`로 형식을 확인하고, **사람이 승인할 때까지 구현을 시작하지 않는다.**
 3. **구현**: tasks.md 순서대로 구현하고, 끝난 태스크는 바로 체크한다. 태스크에 없는 작업이 필요하면 먼저 tasks.md에 추가하고 알린다.
-4. **검증**: 모든 시나리오가 테스트로 확인되는지 점검한다. 테스트와 린트가 통과해야 완료다.
+4. **검증**: 모든 시나리오가 테스트로 확인되는지 점검한다. 테스트와 린트가 통과해야 완료다. 작업 중에는 고친 코드의 테스트 파일만, 커밋 전에는 `scripts/test_changed.py`를 돌리고, 전체는 PR의 CI가 돌린다. 그 change만의 확인(표본 테스트 `tests/samples`, LLM 평가, 손 확인)은 tasks.md에 적는다. 표본 테스트는 CI가 건너뛰므로 검색·추천을 고쳤으면 로컬에서 돌린다.
 5. **archive**: 사람이 확인한 뒤 change를 archive해서 `openspec/specs/`에 반영한다.
+
+**브랜치**: change 브랜치는 `develop`에서 만들고 PR도 `develop`으로 보낸다(CI `test`). `develop` → `main` PR은 배포할 때만 새로 만들고(CI `test`·`release`) merge commit으로 합친다. 급한 수정은 `main`에서 브랜치를 만들어 `main`으로 보내고, 합친 뒤 `develop`에서 만든 브랜치에 `main`을 합쳐 `develop`으로 PR을 보낸다.
 
 **change 순서**는 `docs/roadmap.md`에 있다. archive할 때 그 문서의 상태와 확정된 기본값을 고친다.
 
@@ -79,7 +81,8 @@ uv run python scripts/seed.py                # 시드 데이터
 uv run uvicorn app.main:app --reload         # 서버 (Swagger: /docs)
 # 로그인 /ui/login/ → 이용자 화면 /ui/librarian/ (키오스크 계정), 관리자 화면 /ui/admin/ (관리자 계정)
 # 운영자 현황판 /ui/operator/ (운영자 계정은 기관에 속하지 않는다, 읽기 전용)
-uv run pytest                                # 테스트
+uv run python scripts/test_changed.py        # 커밋 전: 고친 곳과 관련된 테스트만 (--dry-run, --base main)
+uv run pytest                                # 테스트 전체 (PR의 CI가 돌린다)
 uv run ruff check . && uv run ruff format .  # 린트·포맷
 uv run python scripts/enrich_books.py        # 운영자: 공식 서지 채움, 정보나루·카카오·YES24 세 키 필요 (--limit, --retry-failed)
 docker compose --profile embedding up -d embedder      # 임베딩 서버 (메모리 약 4GB, 처음에 모델 2.3GB 내려받기). AI 사서 주제 검색의 벡터에도 쓰고, 없으면 키워드로 내려간다

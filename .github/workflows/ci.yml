@@ -1,11 +1,16 @@
-# 테스트와 린트. main으로 가는 push와 pull request마다 돈다.
+# 테스트와 린트. pull request마다 돌고, 합친 뒤의 push에서는 다시 돌지 않는다.
+# main으로 가는 pull request(배포 직전)에는 release 작업이 하나 더 돈다.
+# 작업 이름 test·release는 브랜치 보호 규칙의 필수 검사 이름이다. 바꾸면 규칙도 바꾼다.
 # 외부 API 키와 LLM 키는 쓰지 않는다. 표본(sample)과 임베딩 서버(tei) 테스트는 스스로 건너뛴다.
 name: CI
 
 on:
-  push:
-    branches: [main]
   pull_request:
+
+# 같은 pull request에 새 push가 오면 이전 실행을 취소한다
+concurrency:
+  group: ci-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 
 jobs:
   test:
@@ -39,3 +44,37 @@ jobs:
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run pytest
+
+  # 배포 전 검사: 지금 main의 데이터가 든 DB에 새 앱 이미지를 띄운다(deploy/check_release.sh)
+  release:
+    if: github.base_ref == 'main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      db:
+        image: pgvector/pgvector:0.8.6-pg16-trixie
+        env:
+          POSTGRES_USER: chaekbang
+          POSTGRES_PASSWORD: chaekbang
+          POSTGRES_DB: chaekbang_release
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U chaekbang -d chaekbang_release"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql+asyncpg://chaekbang:chaekbang@localhost:5432/chaekbang_release
+      # 이 실행에서만 쓰고 버리는 DB의 가짜 비밀번호
+      SEED_ADMIN_PASSWORD: ci-only-admin
+      SEED_KIOSK_PASSWORD: ci-only-kiosk
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # main의 코드도 꺼내야 하므로 기록을 모두 받는다
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.9.5"
+      - run: bash deploy/check_release.sh
