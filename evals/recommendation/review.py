@@ -12,7 +12,7 @@ import argparse
 import asyncio
 import json
 import sys
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
@@ -112,7 +112,9 @@ def make_handler(
     labels: Labels,
     items: Sequence[tuple[Any, Sequence[Card]]],
     sample: Sequence[tuple[str, str]] | None = None,
+    max_grade: Callable[[str, str], int] | None = None,
 ) -> type[BaseHTTPRequestHandler]:
+    """max_grade(항목 id, 책 키)가 있으면 그보다 높은 등급을 거절한다."""
     keys = {query.id: {card.key for card in cards} for query, cards in items}
 
     class Handler(BaseHTTPRequestHandler):
@@ -137,6 +139,8 @@ def make_handler(
                 item_id, key, grade = body["item"], body["key"], body["grade"]
                 if self.path != "/label" or key not in keys.get(item_id, ()):
                     raise ReviewError("후보가 아닌 책")
+                if max_grade is not None and grade > max_grade(item_id, key):
+                    raise ReviewError(f"이 책은 최대 {max_grade(item_id, key)}이다")
                 review_label(labels, item_id, key, grade)
             except (ReviewError, KeyError, TypeError, ValueError) as exc:
                 self._send(HTTPStatus.BAD_REQUEST, str(exc))

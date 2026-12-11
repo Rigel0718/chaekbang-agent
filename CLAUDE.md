@@ -95,6 +95,7 @@ uv run python -m evals.bench.report           # 벤치 장서 요약: 벤치용 
 uv run python -m evals.bench_eval search      # 벤치 두 기관 서명·저자 찾기 평가 (LLM 없음, 벤치용 DB 트랜잭션 되돌림)
 uv run python -m evals.bench_eval admin       # 벤치 운영 분석 평가 (LLM 호출, --dry-run으로 턴 수 먼저, 승인 먼저)
 uv run python -m evals.bench_eval chat        # 벤치 대화 추천 규칙 검사 (LLM 호출, 임베딩 서버 필요, 승인 먼저)
+uv run python -m evals.bench_eval.fit score <실행>  # 저장된 벤치 대화 실행을 어울림 라벨로 채점 (LLM·DB 없음, 순서는 README)
 ```
 
 추천 실험과 실험 장서 명령은 `evals/recommendation/README.md`, `evals/collection/README.md`에, 벤치 장서 명령은 `evals/bench/README.md`에, 벤치 평가는 `evals/bench_eval/README.md`에 있다.
