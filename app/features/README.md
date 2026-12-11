@@ -15,6 +15,7 @@
 | `children/models.py` | `library_book_audiences`, `Audience`, `AudienceSource` |
 | `children/rules.py` | 판단 규칙: 별치기호, 자료실, 부가기호(파일과 공식 서지가 같은 규칙), 분류 원문, 어린이 요청 판단 |
 | `children/tools.py` | AI 사서에 끼우는 값: `search_children_books`(소장 도서 검색과 같은 주제로 찾기, 범위는 어린이 도서. 범위는 키워드·벡터 순위를 매기기 전에 건다), `find_related_children_books`, 어린이 검사, 프롬프트 문구(`children_extension`) |
+| `children/prompts/librarian.md`, `children/prompts/admin.md` | 두 에이전트에 더하는 어린이 문구. 내용이 모두 LLM에 간다. 고치면 그 프로필의 `PROFILE_VERSION`을 올린다 |
 | `children/checks.py` | 어린이 최종 검사 |
 | `children/analytics.py` | 운영 에이전트에 끼우는 값: 분석 축 `audience`(어린이 / 어린이로 분류되지 않음, 기본값 `general`), 어린이 도서 검색 tool `search_children_books`(AI 사서와 같은 tool), 프롬프트 문구(`admin_extension`) |
 | `children/service.py` | 조회, 지정, 파일 근거, 외부 분류 근거, 갱신, 관련 책 범위 제공자(`related_scope`) |

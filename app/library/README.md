@@ -49,7 +49,8 @@
 | `services/topic.py` | 제품 경로: 주제로 찾기 `search_by_topic`(기본 설정, 10권, 키워드 순위로 내려가기, 키워드 근거 없음), 질의 글을 낱말로 나눠 부르는 `search_topic_text`(REST용), 실행 값 이름 `QUERY_ENCODER`. 소장 도서 검색 tool이 이 함수만 부른다 |
 | `models/embedding.py` | `BookEmbedding`(공식 서지 없는 기관 도서·모델·텍스트 버전·종류마다 벡터 하나) |
 | `tools.py` | AI 사서의 조회 tool: `search_collection`(주제로 찾기), `find_book`(서명·저자 찾기), `find_related_books`(관련 책), `get_book_detail`, `get_library_guide`(안내), 범위를 좁힌 tool을 만드는 `search_tool`·`related_tool` |
-| `librarian.py` | 답 구조, 프롬프트, 프로필 하나(`build_librarian_profile`), 정리 규칙, `LibrarianExtension` |
+| `prompts/librarian.md`, `prompts/admin.md` | 두 에이전트의 프롬프트. **내용이 모두 LLM에 가므로 설명이나 주석을 넣지 않는다.** 항목 하나가 한 줄이다. 글자를 고치면 `PROFILE_VERSION`을 올리고 까닭을 그 위 주석에 적는다. 서버가 켜질 때 한 번 읽는다. 기능의 문구는 여기 넣지 않는다(어린이는 `app/features/children/prompts/`) |
+| `librarian.py` | 답 구조, 프로필 하나(`build_librarian_profile`), 정리 규칙, `LibrarianExtension` |
 | `privacy.py` | 개인정보 가리기 |
 | `services/chat.py` | 대화 순서: 확인, 고른 책·찾은 책, 가리기, 실행, 카드, 저장(책 id 칸), 노출 기록, 끝난 세션 삭제. 세션의 책 `session_books`. 세션 종류(`SessionKind`)별 만료·일일 상한, 운영 에이전트도 쓰는 세션 열기 `open_session`·`release` |
 | `analytics/` | 분석 빌더: 분야 결정 `fields`(KDC 주류 + 분류 없음), 기간 `periods`(분석의 네 모양 입력, 구매 후보의 프리셋), 분석 축 `axes`(`AnalysisAxis`), 책 범위와 묶기 `scope`(`book_facts`, `BookFilter`) |
@@ -57,7 +58,7 @@
 | `schemas/analytics.py` | 분석 결과 스키마. 필드는 허용 목록 테스트(`tests/library/test_admin_agent.py`)가 고정한다 |
 | `analytics_tools.py` | 운영 에이전트의 분석 tool 넷. 등록된 축으로 입력 모델을 조립 때 만든다. 화면용 변환 `present_*`(묶음·순위·목록 표) |
 | `schemas/admin_results.py` | 운영 에이전트의 결과 사건(SSE `result`) 모양: 표 `TableResult`, 초안 링크 `DraftLink`, 작업 링크 `ActionLink`. 프로필을 import하는 `schemas/admin_agent.py`와 나눠 순환 import를 피한다 |
-| `admin_agent.py` | 운영 에이전트: 답 구조(`message`, `unsupported`), 프롬프트, 프로필 하나(`build_admin_profile`), `AdminExtension` |
+| `admin_agent.py` | 운영 에이전트: 답 구조(`message`, `unsupported`), 프로필 하나(`build_admin_profile`), `AdminExtension` |
 | `services/admin_chat.py`, `api/admin_agent.py` | 관리자 대화 `POST /admin-agent/messages`, `DELETE /admin-agent/sessions/{id}`(키오스크 403) |
 | `action_tools.py` | 운영 에이전트의 작업 제안 tool: `propose_holding_status`(등록번호·바꿀 상태). 제안만 하고 확인·취소 tool은 없다 |
 | `services/admin_actions.py`, `api/admin_actions.py`, `schemas/admin_action.py` | 작업 요청: 제안 `propose_holding_status`(tool만), 읽기 `GET /admin-actions/{id}`, 확인·취소 `POST /admin-actions/{id}/confirm`·`/cancel`(모두 관리자) |
