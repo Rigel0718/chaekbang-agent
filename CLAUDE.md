@@ -16,7 +16,7 @@ MVP 대상은 작은도서관이다. 독립서점은 2단계 '모드'(대출 대
 ## 현재 단계
 
 <!-- 이 절은 세 줄까지만. 결정·수치·미룬 일은 docs/roadmap.md에 쓴다. -->
-진행 중: 없음 · 끝난 최근 change: `add-overdue-message-send`(연체 문자 한 묶음 승인, 연습용 발송기) · 다음 change: `add-admin-chat-channels` 또는 두 기관 대화 추천 어울림 라벨(둘 다 propose 전)
+진행 중: 없음 · 끝난 최근 change: `add-bench-chat-fit-labels`(벤치 두 기관 대화 추천 기준 점수) · 다음 change: `add-discord-admin-bot`(propose 전). 일반 요청의 어린이 책 고치기를 먼저 할지는 미정
 change 순서와 상태, 확정된 기본값(임베딩 텍스트, 주제로 찾기, 비슷한 책, 최근 기록), 미룬 일은 `docs/roadmap.md`에 있다.
 
 ## OpenSpec 작업 규칙
@@ -95,6 +95,7 @@ uv run python -m evals.bench.report           # 벤치 장서 요약: 벤치용 
 uv run python -m evals.bench_eval search      # 벤치 두 기관 서명·저자 찾기 평가 (LLM 없음, 벤치용 DB 트랜잭션 되돌림)
 uv run python -m evals.bench_eval admin       # 벤치 운영 분석 평가 (LLM 호출, --dry-run으로 턴 수 먼저, 승인 먼저)
 uv run python -m evals.bench_eval chat        # 벤치 대화 추천 규칙 검사 (LLM 호출, 임베딩 서버 필요, 승인 먼저)
+uv run python -m evals.bench_eval.fit score <실행>  # 저장된 벤치 대화 실행을 어울림 라벨로 채점 (LLM·DB 없음, 순서는 README)
 ```
 
 추천 실험과 실험 장서 명령은 `evals/recommendation/README.md`, `evals/collection/README.md`에, 벤치 장서 명령은 `evals/bench/README.md`에, 벤치 평가는 `evals/bench_eval/README.md`에 있다.
