@@ -9,7 +9,7 @@ from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import clock
-from app.library.analytics.periods import PeriodPreset, resolve_period
+from app.library.analytics.periods import PeriodPreset, resolve_preset
 from app.library.models.library import Library
 from evals.admin_agent.__main__ import rollback_session
 from evals.bench.load import BENCH_DATABASE, WrongDatabaseError, library_name
@@ -104,7 +104,7 @@ async def test_clock_is_basis_day(session: AsyncSession) -> None:
     with fixed_clock(BASIS):
         assert clock.today() == TODAY
         assert clock.now().date() == TODAY
-        period = resolve_period(PeriodPreset.THIS_MONTH, None, clock.today())
+        period = resolve_preset(PeriodPreset.THIS_MONTH, clock.today())
         answers = await compute(session, library_id, clock.today())
     assert (period.start, period.end) == (date(2026, 12, 1), TODAY)
     assert (answers.on_loan, answers.overdue, answers.this_month) == (2, 1, 1)

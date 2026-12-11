@@ -1,7 +1,7 @@
 # platform/operator-auth Specification
 
 ## Purpose
-TBD - created by archiving change add-operator-dashboard. Update Purpose after archive.
+기관에 속하지 않는 운영자의 계정, 로그인, 토큰을 정한다. 운영자 계정은 스크립트로만 만들고, 운영자 토큰과 직원 토큰은 서로의 API에서 통하지 않게 해 여러 기관을 보는 권한을 기관 직원의 권한과 나눈다.
 
 ## Requirements
 

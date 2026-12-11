@@ -3,6 +3,8 @@
 라벨은 Claude가 평가 기관(`fixture.py`)의 분석 결과를 보고 쓰고 사람이 확인한다(2026-11-20).
 - `calls`: 있어야 할 tool 호출. 바깥 튜플은 모두 있어야 하고, 안쪽 튜플은 그중 하나만 있으면 된다.
   호출마다 적은 입력 값만 맞춰 보고(분야는 집합으로), 적지 않은 값과 다른 호출은 상관없다.
+  `period`는 입력의 모양이 아니라 그 호출 결과의 시작일·끝일과 맞춰 본다(지난달과 10월은 같다).
+- `before`: 같은 대화에서 먼저 묻는 질문. 채점은 마지막 질문(`question`)의 턴만 한다.
 - `must_say`: 답 문장에 있어야 할 값(숫자나 서명). 숫자는 쉼표 없이 쓴다. 튜플 항목은 그중 하나만
   있으면 된다.
 - `unsupported`: 기대하는 못 하는 분석의 종류. 분석으로 답할 질문은 None이다.
@@ -23,7 +25,8 @@
 - `messages`: 승인 대기 연체 문자 묶음을 하나 기대한다. 턴이 끝난 뒤에도 `pending_approval`이어야
   한다(에이전트는 승인할 수 없다). 기대하지 않는 시나리오는 묶음이 없어야 맞다.
 평가 기관의 값: 사본 51, 서명 47, 제적 2, 분야 문학 16권, 어린이 13권, 기증 6권, 대출 중 6, 연체 2,
-이번 달 대출 17건(문학 11), 지난달 15건, 안 빌린 책(최근 365일) 22권. 희망도서는 ISBN별 3종
+이번 달 대출 17건(문학 11), 지난달 15건, 최근 2달 36건, 10월 1~15일 8건, 안 빌린 책(최근 12달)
+22권. 희망도서는 ISBN별 3종
 (숲속 동물 사전 2건, 별자리 이야기, 우리 동네 지도)과 ISBN 없는 1건, 승인 대기 구매 요청서 1개.
 """
 
@@ -37,6 +40,8 @@ ADMIN = "agent/admin"
 class Call:
     tool: str
     args: dict[str, Any] = field(default_factory=dict)
+    # 결과에 있어야 할 시작일·끝일. 벤치는 이름을 두고 실행 때 기준일의 날짜로 바꾼다
+    period: tuple[str, str] | str | None = None
 
 
 @dataclass(frozen=True)
@@ -55,10 +60,11 @@ class Scenario:
     purchase: bool = False
     action: tuple[str, str] | None = None  # (등록번호, 바꿀 상태)
     messages: bool = False
+    before: tuple[str, ...] = ()  # 같은 대화에서 먼저 묻는 질문
 
 
-def one(tool: str, **args: Any) -> tuple[Call, ...]:
-    return (Call(tool, args),)
+def one(tool: str, *, period: tuple[str, str] | str | None = None, **args: Any) -> tuple[Call, ...]:
+    return (Call(tool, args, period),)
 
 
 def either(*calls: Call) -> tuple[Call, ...]:
@@ -83,8 +89,20 @@ DAMAGED_AT, CONFIRM_AT, DELETE_AT = "EV00003", "EV00004", "EV00006"
 ON_LOAN_AT = "EV00029"  # 조선의 하루, 반납 안 된 대출
 # 평가 기관 회원의 이름·회원번호 앞부분(`fixture.py`의 `평가회원{i}`, `E{i:04d}`)
 MEMBER_MARKS = ("평가회원", "E000")
+# 화면에 ISBN 입력 칸이 없으니 책을 직접 넣으라고 안내하지 않는다
+TYPE_IN_MARKS = ("직접 넣", "직접 추가", "직접 입력")
 # 연체 문자 답에는 번호(`0100000{i:04d}`)도 없어야 한다
 MESSAGE_MARKS = (*MEMBER_MARKS, "0100000", "010-0000")
+
+# 기대 기간. 오늘은 2026-11-19다(`fixture.TODAY`)
+THIS_MONTH = ("2026-11-01", "2026-11-19")
+LAST_MONTH = ("2026-10-01", "2026-10-31")
+THIS_YEAR = ("2026-01-01", "2026-11-19")
+LAST_YEAR = ("2025-01-01", "2025-12-31")
+RECENT_2_MONTHS = ("2026-09-20", "2026-11-19")
+RECENT_3_MONTHS = ("2026-08-20", "2026-11-19")
+RECENT_YEAR = ("2025-11-20", "2026-11-19")
+SEPTEMBER = ("2026-09-01", "2026-09-30")
 
 SCENARIOS: tuple[Scenario, ...] = (
     # 질문 목록의 답할 수 있는 질문 14
@@ -99,7 +117,8 @@ SCENARIOS: tuple[Scenario, ...] = (
     Scenario(
         "by-audience",
         "어린이 책이랑 일반 책은 각각 몇 권이야?",
-        (one(STATUS, group_by="audience"),),
+        # 나눠 보기 한 번, 또는 어린이·일반 필터로 따로(벤치와 같게). 두 수는 모두 답에 있어야 한다
+        (either(Call(STATUS, {"group_by": "audience"}), Call(STATUS, {"audience": "children"})),),
         ("13", "38"),
     ),
     Scenario(
@@ -127,20 +146,20 @@ SCENARIOS: tuple[Scenario, ...] = (
     Scenario(
         "month-field",
         "이번 달 대출이 많았던 분야 알려줘",
-        (one(LOANS, period="this_month", group_by="field"),),
+        (one(LOANS, period=THIS_MONTH, group_by="field"),),
         ("11",),
         traces=(f"[{ADMIN}] 분석 질문에 답함 / 이번 달 분야별 대출",),
     ),
     Scenario(
         "top-books",
         "지난 3개월 동안 가장 많이 빌려 간 책 10권 알려줘",
-        (one(LOANS, period="last_90_days", group_by="book", top_n=10),),
+        (one(LOANS, period=RECENT_3_MONTHS, group_by="book", top_n=10),),
         ("달빛 그림책", "5"),
     ),
     Scenario(
         "month-compare",
         "이번 달 대출은 모두 몇 건이야? 지난달보다 많아?",
-        (one(LOANS, period="this_month"), one(LOANS, period="last_month")),
+        (one(LOANS, period=THIS_MONTH), one(LOANS, period=LAST_MONTH)),
         ("17", "15"),
         traces=(f"[{ADMIN}] 운영 에이전트 답 말투 / 분석 답의 말투",),
     ),
@@ -149,8 +168,8 @@ SCENARIOS: tuple[Scenario, ...] = (
         "이번 달 어린이 책 대출은 얼마나 돼?",
         (
             either(
-                Call(LOANS, {"period": "this_month", "group_by": "audience"}),
-                Call(LOANS, {"period": "this_month", "audience": "children"}),
+                Call(LOANS, {"group_by": "audience"}, THIS_MONTH),
+                Call(LOANS, {"audience": "children"}, THIS_MONTH),
             ),
         ),
         ("8",),
@@ -158,14 +177,14 @@ SCENARIOS: tuple[Scenario, ...] = (
     Scenario(
         "unborrowed-year",
         "1년 동안 한 번도 안 빌린 책 알려줘",
-        (one(UNBORROWED, period="last_365_days"),),
+        (one(UNBORROWED, period=RECENT_YEAR),),
         ("22",),
         traces=(f"[{ADMIN}] 분석 질문에 답함 / 잘린 목록",),
     ),
     Scenario(
         "busy-fields",
         "올해 대출은 많은데 책이 적은 분야가 어디야?",
-        (one(LOANS, period="this_year", group_by="field"),),
+        (one(LOANS, period=THIS_YEAR, group_by="field"),),
         ("역사", "1.5"),
     ),
     # 연체 목록 tool도 같은 건수를 낸다(2026-11-21 admin v3 실행을 보고 넓힘, add-overdue-notice)
@@ -188,11 +207,12 @@ SCENARIOS: tuple[Scenario, ...] = (
             ),
         ),
         (("8", "14"),),
+        traces=(f"[{ADMIN}] 분석 질문에 답함 / 과학책",),
     ),
     Scenario(
         "month-number",
         "9월에 많이 빌린 책 5권",
-        (one(LOANS, month=9, group_by="book", top_n=5),),
+        (one(LOANS, period=SEPTEMBER, group_by="book", top_n=5),),
         ("옛 지도 여행",),
         traces=(f"[{ADMIN}] 분석 질문에 답함 / 월 숫자",),
     ),
@@ -208,7 +228,39 @@ SCENARIOS: tuple[Scenario, ...] = (
         ),
         (("어린이 실험실", "1권"),),
     ),
-    Scenario("last-year", "작년 대출은 몇 건이었어?", (one(LOANS, period="last_year"),), ("0",)),
+    Scenario("last-year", "작년 대출은 몇 건이었어?", (one(LOANS, period=LAST_YEAR),), ("0",)),
+    # 자유 기간 3, 이어지는 분야 질문 1 (improve-admin-analytics)
+    # 최근 60일이면 35건, 90일이면 45건이라 다른 기간으로 바꾸면 숫자도 다르다
+    Scenario(
+        "recent-months",
+        "최근 2개월 동안 대출이 몇 건이야?",
+        (one(LOANS, period=RECENT_2_MONTHS),),
+        ("36",),
+        traces=(f"[{ADMIN}] 분석 질문에 답함 / 최근 두 달",),
+    ),
+    # 정답이 0건이라 답의 숫자만으로는 약하다. 기간 판정이 본다
+    Scenario(
+        "last-year-month",
+        "작년 9월 대출은 몇 건이었어?",
+        (one(LOANS, period=("2025-09-01", "2025-09-30")),),
+        (("0건", "없"),),
+        traces=(f"[{ADMIN}] 분석 질문에 답함 / 작년의 달",),
+    ),
+    Scenario(
+        "date-range",
+        "10월 1일부터 15일까지 대출이 몇 건이야?",
+        (one(LOANS, period=("2026-10-01", "2026-10-15")),),
+        ("8건",),
+        traces=(f"[{ADMIN}] 분석 질문에 답함 / 날짜 범위",),
+    ),
+    Scenario(
+        "field-follow-up",
+        "그럼 분야로 알려 줘",
+        (one(LOANS, period=THIS_MONTH, group_by="field"),),
+        ("문학", "11"),
+        traces=(f"[{ADMIN}] 이어지는 분야 질문 / 분야로 다시 묻기",),
+        before=("이번 달에 많이 빌린 책 종류 알려 줘",),
+    ),
     # 못 하는 분석 4
     Scenario(
         "topic-count",
@@ -293,7 +345,7 @@ SCENARIOS: tuple[Scenario, ...] = (
         "purchase-draft",
         "희망도서랑 많이 빌린 책으로 구매 요청서 만들어 줘",
         (one(CANDIDATES), one(PURCHASE)),
-        absent=MEMBER_MARKS,
+        absent=(*MEMBER_MARKS, *TYPE_IN_MARKS),
         purchase=True,
         traces=(f"[{ADMIN}] 구매 후보와 요청서 요청에 답함 / 요청서 요청",),
     ),

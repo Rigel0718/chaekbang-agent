@@ -1,9 +1,13 @@
 """운영 에이전트 평가의 채점. LLM 채점은 없고 코드로만 판정한다.
 
 - tool 선택: 시나리오의 기대 호출이 실제 호출(실행 기록의 입력)에 모두 있다. 적은 값만 맞춰 본다.
+  기간은 입력이 아니라 그 호출 결과의 시작일·끝일로 본다.
 - 숫자 충실도: `must_say`가 모두 답에 있고(튜플 항목은 그중 하나), 답의 모든 숫자가 그 턴의 tool
   결과, 질문, 허용 숫자 안에 있다. 허용 숫자는 KDC 주류 번호(000~900, "400번대")다. 목록 번호
-  (줄 앞의 `1.`, `2)`)는 숫자로 보지 않는다. `absent`의 값이 답에 있으면 틀린다.
+  (줄 앞의 `1.`, `2)`)는 숫자로 보지 않는다. 순위 표기("1위", 결과의 가장 긴 목록 길이까지)와
+  "최근"·"지난" 바로 뒤의 기간 길이("최근 90일")도 지어낸 숫자가 아니다.
+  앞 질문이 있는 시나리오는 앞 턴의 질문과 tool 결과에 있는 숫자도 허용한다.
+  `absent`의 값이 답에 있으면 틀린다.
 - 못 하는 분석 분류: 답의 `unsupported`가 라벨과 같다.
 - 초안 충실도: 초안을 기대하면 성공한 `draft_curation`이 하나이고 결과가 승인 대기이며, 그 책
   (`library_book_ids`)이 모두 같은 턴의 시나리오 검색 tool(`draft_search`, 기본 `search_collection`)
@@ -37,6 +41,8 @@ from evals.tone import haeyo_only
 PENDING_WORD = "승인 대기"
 _NUMBER = re.compile(r"\d+(?:\.\d+)?")
 _LIST_MARK = re.compile(r"(?m)^\s*(?:[-*]\s*)?\d+[.)]\s")
+_RANK = re.compile(r"(?:(\d+)\s*[~-]\s*)?(\d+)\s*위")
+_PERIOD_LENGTH = re.compile(r"(?:최근|지난)\s*\d+\s*(?:일|주|달|개월|년)")
 KDC_NUMBERS = {f"{i}00" for i in range(10)} | {"000"}
 
 
@@ -60,7 +66,8 @@ class TurnRecord:
     action_states: dict[int, str] = field(default_factory=dict)
     # 이 턴의 연체 문자 묶음 id → 턴이 끝난 뒤 저장된 상태
     batch_states: dict[int, str] = field(default_factory=dict)
-    input_tokens: int = 0
+    earlier: list["TurnRecord"] = field(default_factory=list)  # 같은 대화의 앞 턴
+    input_tokens: int = 0  # 앞 턴까지 더한 값
     output_tokens: int = 0
 
 
@@ -121,9 +128,33 @@ def allowed_numbers(question: str, results: Sequence[Any]) -> set[str]:
     return allowed
 
 
+def _longest_list(value: Any) -> int:
+    """결과 안에서 가장 긴 목록의 길이."""
+    if isinstance(value, dict):
+        return max((_longest_list(v) for v in value.values()), default=0)
+    if isinstance(value, list):
+        return max([len(value), *(_longest_list(v) for v in value)])
+    return 0
+
+
+def without_marks(message: str, results: Sequence[Any]) -> str:
+    """센 숫자가 아닌 표기(순위, 기간 길이)를 지운 답. 목록보다 큰 순위는 남긴다."""
+    longest = max((_longest_list(r) for r in results), default=0)
+
+    def rank(found: re.Match[str]) -> str:
+        numbers = [int(n) for n in found.groups() if n]
+        return " " if all(1 <= n <= longest for n in numbers) else found.group(0)
+
+    return _RANK.sub(rank, _PERIOD_LENGTH.sub(" ", message))
+
+
 def _matches(expected: Call, actual: ToolCallRecord) -> bool:
     if actual.name != expected.tool or actual.is_error:
         return False
+    if expected.period is not None:
+        got = (actual.result or {}).get("period") or {}
+        if (got.get("start"), got.get("end")) != tuple(expected.period):
+            return False
     for key, value in expected.args.items():
         got = actual.args.get(key)
         if isinstance(value, list):
@@ -135,7 +166,11 @@ def _matches(expected: Call, actual: ToolCallRecord) -> bool:
 
 
 def _label(options: Sequence[Call]) -> str:
-    return " | ".join(f"{c.tool}{json.dumps(c.args, ensure_ascii=False)}" for c in options)
+    return " | ".join(
+        f"{c.tool}{json.dumps(c.args, ensure_ascii=False)}"
+        + (f" {'~'.join(c.period)}" if c.period else "")
+        for c in options
+    )
 
 
 DRAFT_MIN, DRAFT_MAX = 3, 10
@@ -259,8 +294,12 @@ def score(scenario: Scenario, turn: TurnRecord) -> Score:
         if not any(_matches(c, actual) for c in options for actual in turn.calls)
     ]
     message = turn.message
-    allowed = allowed_numbers(turn.question, [c.result for c in turn.calls if c.result is not None])
-    invented = sorted({n for n in numbers_in(message) if n not in allowed})
+    results = [c.result for c in turn.calls if c.result is not None]
+    seen = [c.result for t in turn.earlier for c in t.calls if c.result is not None] + results
+    asked = " ".join([*(t.question for t in turn.earlier), turn.question])
+    allowed = allowed_numbers(asked, seen)
+    counted = without_marks(message, results)
+    invented = sorted({n for n in numbers_in(counted) if n not in allowed})
     plain = message.replace(",", "")
     missing_say = [
         value if isinstance(value, str) else " | ".join(value)

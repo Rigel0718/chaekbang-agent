@@ -2,7 +2,8 @@
 주입한다.
 
 입력 모델은 조립 때 만든다. 등록된 분석 축의 이름이 묶기 값과 필터 필드가 되고, 축이 없으면 그
-필드 자체가 없다. LLM이 정하는 값은 enum과 상한 있는 정수뿐이다. 날짜는 코드가 계산한다.
+필드 자체가 없다. LLM이 정하는 값은 enum과 상한 있는 정수뿐이다(기간도 그 둘로 된
+객체다). 날짜는 코드가 계산한다.
 
 입력은 모두 실행 기록에 남긴다(enum과 정수라 이용자 문장이 섞이지 않는다). 평가는 이 기록으로
 tool 선택을 판정한다. 결과는 service 스키마를 그대로 JSON으로 낸다.
@@ -18,9 +19,10 @@ from typing import Any, Literal
 from pydantic import Field, create_model
 
 from app.agent.tools import Tool, ToolContext, ToolInput
+from app.core import clock
 from app.library.analytics.axes import AnalysisAxis
 from app.library.analytics.fields import Field as BookField
-from app.library.analytics.periods import Period, PeriodPreset
+from app.library.analytics.periods import Period, PeriodInput, resolve_period
 from app.library.analytics.scope import ACQUISITION, FIELD, STATUS, STATUS_LABELS, BookFilter
 from app.library.models.catalog import HoldingStatus
 from app.library.schemas.admin_results import TableResult
@@ -45,9 +47,10 @@ FIELDS_DESCRIPTION = (
     "공학·의학·요리·육아는 기술과학이다"
 )
 PERIOD_DESCRIPTION = (
-    "기간 프리셋. month와 둘 중 하나만 준다. 날짜는 코드가 계산해 결과의 period로 돌려준다"
+    "기간. 담당자가 말한 그대로 네 모양 중 하나로 옮긴다. calendar는 이번 달·지난달·올해·작년, "
+    "recent는 최근 N일·N주·N달, month는 달 하나, range는 시작과 끝. 날짜는 코드가 계산해 결과의 "
+    "period로 돌려준다"
 )
-MONTH_DESCRIPTION = "월 숫자(1~12). '9월'처럼 달로 물을 때. 미래가 아닌 가장 최근의 그 달이다"
 
 
 def _literal(values: Sequence[str]) -> Any:
@@ -70,10 +73,7 @@ def _filter_fields(axes: Sequence[AnalysisAxis]) -> dict[str, Any]:
 
 
 def _period_fields() -> dict[str, Any]:
-    return {
-        "period": (PeriodPreset | None, Field(description=PERIOD_DESCRIPTION)),
-        "month": (int | None, Field(ge=1, le=12, description=MONTH_DESCRIPTION)),
-    }
+    return {"period": (PeriodInput, Field(description=PERIOD_DESCRIPTION))}
 
 
 def _model(name: str, fields: dict[str, Any]) -> type[ToolInput]:
@@ -309,8 +309,7 @@ def _loan_stats_tool(axes: Sequence[AnalysisAxis]) -> Tool:
         result = await analytics.loan_stats(
             ctx.session,
             ctx.library_id,
-            period=data.period,
-            month=data.month,
+            period=resolve_period(data.period, clock.today()),
             group_by=data.group_by,
             book_filter=_book_filter(data, axes),
             axes=axes,
@@ -344,8 +343,7 @@ def _unborrowed_tool(axes: Sequence[AnalysisAxis]) -> Tool:
         result = await analytics.unborrowed_books(
             ctx.session,
             ctx.library_id,
-            period=data.period,
-            month=data.month,
+            period=resolve_period(data.period, clock.today()),
             book_filter=_book_filter(data, axes),
             axes=axes,
             limit=data.limit,

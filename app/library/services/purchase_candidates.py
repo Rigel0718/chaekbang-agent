@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.central.models import Book
 from app.core import clock
 from app.core.text import korean_order
-from app.library.analytics.periods import PeriodPreset, resolve_period
+from app.library.analytics.periods import Period, PeriodPreset, resolve_preset
 from app.library.analytics.scope import FIELD, BookFilter
 from app.library.models.book_request import BookRequest, BookRequestStatus
 from app.library.models.catalog import Holding, HoldingStatus, LibraryBook
@@ -113,9 +113,8 @@ def _shown():
 
 
 async def _loan_popular(
-    session: AsyncSession, library_id: int, preset: PeriodPreset
+    session: AsyncSession, library_id: int, period: Period
 ) -> list[LoanPopular]:
-    period = resolve_period(preset, None, clock.today())
     counts = _holding_counts(library_id)
     loans = (
         select(Holding.library_book_id.label("book_id"), func.count().label("loans"))
@@ -141,17 +140,14 @@ async def _loan_popular(
     ]
 
 
-async def _fields(
-    session: AsyncSession, library_id: int, preset: PeriodPreset
-) -> list[FieldFigure]:
+async def _fields(session: AsyncSession, library_id: int, period: Period) -> list[FieldFigure]:
     status = await analytics.collection_status(
         session, library_id, group_by=FIELD, book_filter=BookFilter()
     )
     stats = await analytics.loan_stats(
         session,
         library_id,
-        period=preset,
-        month=None,
+        period=period,
         group_by=FIELD,
         book_filter=BookFilter(),
         top_n=FIELD_TOP_N,
@@ -174,12 +170,12 @@ async def purchase_candidates(
 ) -> PurchaseCandidates:
     """희망도서·인기·분야 숫자. `period`의 기본은 최근 90일이다."""
     wishes, without_isbn = await _wishes(session, library_id)
-    preset = period or DEFAULT_PERIOD
+    resolved = resolve_preset(period or DEFAULT_PERIOD, clock.today())
     return PurchaseCandidates(
         basis=PopularBasis.LOAN_COUNT,
-        period=resolve_period(preset, None, clock.today()),
+        period=resolved,
         wishes=wishes,
         wishes_without_isbn=without_isbn,
-        popular=await _loan_popular(session, library_id, preset),
-        fields=await _fields(session, library_id, preset),
+        popular=await _loan_popular(session, library_id, resolved),
+        fields=await _fields(session, library_id, resolved),
     )

@@ -16,7 +16,7 @@ MVP 대상은 작은도서관이다. 독립서점은 2단계 '모드'(대출 대
 ## 현재 단계
 
 <!-- 이 절은 세 줄까지만. 결정·수치·미룬 일은 docs/roadmap.md에 쓴다. -->
-진행 중: 없음 · 끝난 최근 change: `add-children-toggle`(어린이 책 토글) · 다음 change: `add-discord-admin-bot`(propose 전)
+진행 중: 없음 · 끝난 최근 change: `improve-admin-analytics`(운영 분석의 자유 기간) · 다음: 프롬프트를 `.md`로 옮기기(change 없이) → `add-langfuse-eval-experiments`(propose 전)
 change 순서와 상태, 확정된 기본값(임베딩 텍스트, 주제로 찾기, 비슷한 책, 최근 기록), 미룬 일은 `docs/roadmap.md`에 있다.
 
 ## OpenSpec 작업 규칙

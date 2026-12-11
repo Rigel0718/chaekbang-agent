@@ -1,33 +1,45 @@
 """[platform/admin-agent-evals] 운영 에이전트 평가: 평가 기관, 라벨, 채점, 결과 파일. 가짜 LLM."""
 
-from dataclasses import dataclass, field
+import json
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.agent.llm import LlmTurn, Message
-from app.agent.tools import ToolSpec
+from app.agent.llm import AssistantMessage, LlmTurn, Message, ToolResult, Usage, UserMessage
+from app.agent.tools import ToolContext, ToolSpec
 from app.core.config import get_settings
 from app.features.children.analytics import AUDIENCE_AXIS
-from app.library.analytics.periods import PeriodPreset
+from app.library.analytics.periods import PeriodPreset, resolve_preset
 from app.library.analytics.scope import BookFilter
+from app.library.analytics_tools import analytics_tools
 from app.library.messaging import FakeSender
 from app.library.models.library import Library
 from app.library.services import analytics, overdue_messages
 from app.library.services.purchase_candidates import purchase_candidates
+from evals.admin_agent import rescore
 from evals.admin_agent import score as score_module
-from evals.admin_agent.__main__ import METRIC_NAMES, run_all
+from evals.admin_agent.__main__ import METRIC_NAMES, _record, run_all
 from evals.admin_agent.fixture import (
     CURATION_BOOKS,
     CURATION_CHILDREN,
     PENDING_CURATION,
     PENDING_PURCHASE,
+    TODAY,
     build_libraries,
     fixed_clock,
 )
-from evals.admin_agent.scenarios import MEMBER_MARKS, SCENARIOS, Call, Scenario
+from evals.admin_agent.scenarios import (
+    LAST_MONTH,
+    MEMBER_MARKS,
+    RECENT_2_MONTHS,
+    SCENARIOS,
+    THIS_MONTH,
+    Call,
+    Scenario,
+)
 from evals.admin_agent.score import ToolCallRecord, TurnRecord, haeyo_only, numbers_in, score
 from tests.agent.fakes import call, tool_turn
 from tests.evals.test_librarian_eval import _spec_roots, _spec_scenarios
@@ -45,8 +57,7 @@ async def _snapshot(session: AsyncSession, library_id: int) -> list[dict]:
         await analytics.loan_stats(
             session,
             library_id,
-            period=PeriodPreset.LAST_90_DAYS,
-            month=None,
+            period=resolve_preset(PeriodPreset.LAST_90_DAYS, TODAY),
             group_by="book",
             book_filter=BookFilter(),
             axes=axes,
@@ -96,7 +107,7 @@ async def test_wishes_do_not_change_analysis_labels(session: AsyncSession) -> No
 
         async def loans(period, group_by=None):
             return await analytics.loan_stats(
-                session, lib, period=period, month=None, group_by=group_by,
+                session, lib, period=resolve_preset(period, TODAY), group_by=group_by,
                 book_filter=plain, axes=axes, top_n=10,
             )  # fmt: skip
 
@@ -111,7 +122,7 @@ async def test_wishes_do_not_change_analysis_labels(session: AsyncSession) -> No
         assert (this_month.current.on_loan, this_month.current.overdue) == (6, 2)
         assert (await loans(PeriodPreset.LAST_MONTH)).loans == 15
         unborrowed = await analytics.unborrowed_books(
-            session, lib, period=PeriodPreset.LAST_365_DAYS, month=None,
+            session, lib, period=resolve_preset(PeriodPreset.LAST_365_DAYS, TODAY),
             book_filter=plain, axes=axes, limit=20,
         )  # fmt: skip
         assert unborrowed.total == 22
@@ -159,15 +170,18 @@ def _turn(
     return TurnRecord(question, message, unsupported, "completed", list(calls), intros=list(intros))
 
 
+def _loans(start: str, end: str, **args: Any) -> ToolCallRecord:
+    """그 기간으로 계산된 대출 통계 호출."""
+    result = {"period": {"start": start, "end": end}, "loans": 0}
+    return ToolCallRecord("get_loan_stats", args, False, result)
+
+
 def test_partial_call_match() -> None:
     """[platform/admin-agent-evals] 시나리오 라벨 / 부분 일치"""
-    scenario = Scenario("s", "q", calls=((Call("get_loan_stats", {"period": "this_month"}),),))
-    calls = [
-        ToolCallRecord("get_loan_stats", {"period": "this_month", "group_by": "field"}, False, {}),
-        ToolCallRecord("get_loan_stats", {"period": "last_month", "group_by": None}, False, {}),
-    ]
+    scenario = Scenario("s", "q", calls=((Call("get_loan_stats", {}, THIS_MONTH),),))
+    calls = [_loans(*THIS_MONTH, group_by="field"), _loans(*LAST_MONTH, group_by=None)]
     assert score(scenario, _turn("답", calls=calls)).tool_ok
-    wrong = [ToolCallRecord("get_loan_stats", {"period": "last_month"}, False, {})]
+    wrong = [_loans(*LAST_MONTH)]
     assert not score(scenario, _turn("답", calls=wrong)).tool_ok
     fields = Scenario("s", "q", calls=((Call("x", {"fields": ["자연과학", "기술과학"]}),),))
     swapped = [ToolCallRecord("x", {"fields": ["기술과학", "자연과학"]}, False, {})]
@@ -179,8 +193,8 @@ def test_scenarios_trace_admin_eval_requirements() -> None:
     _, by_eval = _spec_scenarios(_spec_roots())
     admin = {t for t in by_eval if t.startswith("[agent/admin]")}
     # 외부 대출 4개를 뺌(remove-loan-mode), 사본 상태 5개(add-admin-action-confirm)와 연체 문자
-    # 4개(add-overdue-message-send)를 더함
-    assert len(admin) == 26
+    # 4개(add-overdue-message-send), 기간·분야 5개(improve-admin-analytics)를 더함
+    assert len(admin) == 31
     children = {
         t for t in by_eval if t.startswith("[features/children] 어린이 책 큐레이션 요청에 답함")
     }
@@ -189,8 +203,8 @@ def test_scenarios_trace_admin_eval_requirements() -> None:
     assert admin | children <= covered, (admin | children) - covered
     every, _ = _spec_scenarios(_spec_roots())
     assert covered <= every
-    assert len(SCENARIOS) == 41
-    assert len({s.id for s in SCENARIOS}) == 41
+    assert len(SCENARIOS) == 45
+    assert len({s.id for s in SCENARIOS}) == 45
     assert not [s.id for s in SCENARIOS if "external" in s.id]
     assert not hasattr(SCENARIOS[0], "loan_mode")
 
@@ -808,3 +822,228 @@ async def test_message_scenario_rolled_back(tmp_path: Path, engine) -> None:
     async with engine.connect() as conn:
         for table in ("overdue_message_batches", "overdue_messages"):
             assert await conn.scalar(text(f"SELECT count(*) FROM {table}")) == 0
+
+
+# --- 지어낸 숫자로 보지 않는 표기, 나눠 셈, 다시 채점 (improve-admin-analytics) ---
+
+
+def _ranking(books: int = 10) -> ToolCallRecord:
+    items = [{"title": f"책 {chr(0xAC00 + i)}", "loans": 50} for i in range(books)]
+    return ToolCallRecord("get_loan_stats", {}, False, {"ranking": {"items": items}})
+
+
+def test_rank_mark_is_not_invented() -> None:
+    """[platform/admin-agent-evals] 지어낸 숫자로 보지 않는 표기 / 순위 표기"""
+    for message in ("1위는 달빛 그림책이에요.", "1~3위는 각각 50회예요.", "공동 10위예요."):
+        assert score(Scenario("s", "q"), _turn(message, calls=[_ranking()])).numbers_ok, message
+
+
+def test_rank_beyond_list_is_invented() -> None:
+    """[platform/admin-agent-evals] 지어낸 숫자로 보지 않는 표기 / 목록보다 큰 순위"""
+    result = score(Scenario("s", "q"), _turn("이 책은 12위예요.", calls=[_ranking()]))
+    assert not result.numbers_ok and result.invented == ["12"]
+    assert score(Scenario("s", "q"), _turn("1위예요.")).invented == ["1"]  # 목록이 없는 답
+
+
+def test_suggested_period_is_not_invented() -> None:
+    """[platform/admin-agent-evals] 지어낸 숫자로 보지 않는 표기 / 제안한 기간"""
+    for message in ("최근 90일 동안 안 빌린 책은 볼 수 있어요.", "지난 3개월 대출은 어때요?"):
+        assert score(Scenario("s", "q"), _turn(message, "no_data")).invented == [], message
+
+
+def test_period_like_count_is_invented() -> None:
+    """[platform/admin-agent-evals] 지어낸 숫자로 보지 않는 표기 / 기간처럼 보이는 지어낸 수"""
+    result = score(Scenario("s", "q"), _turn("최근 대출은 90건이에요.", calls=[_ranking()]))
+    assert not result.numbers_ok and result.invented == ["90"]
+
+
+def _split_audience_turn() -> TurnRecord:
+    calls = [
+        ToolCallRecord("get_collection_status", {"audience": a, "group_by": None}, False, {"n": n})
+        for a, n in (("children", 13), ("general", 38))
+    ]
+    return _turn("어린이 책은 13권, 일반 책은 38권이에요.", calls=calls)
+
+
+def test_audience_counted_twice() -> None:
+    """[platform/admin-agent-evals] 시나리오 라벨 / 어린이와 일반을 나눠 셈"""
+    [scenario] = [s for s in SCENARIOS if s.id == "by-audience"]
+    result = score(scenario, _split_audience_turn())
+    assert result.tool_ok and result.numbers_ok
+
+
+def _saved_run(folder: Path, scenario: Scenario, turn: TurnRecord, **stored: Any) -> Path:
+    """실행이 쓰는 모양 그대로의 결과 파일 하나. `stored`는 그때의 채점 값을 덮는다."""
+    saved = _record(1, scenario, turn, score(scenario, turn))
+    saved["score"].update(stored)
+    path = folder / f"01-{scenario.id}.json"
+    path.write_text(json.dumps(saved, ensure_ascii=False, default=str), encoding="utf-8")
+    return path
+
+
+def test_rescore_reports_changed_verdict(tmp_path: Path, capsys) -> None:
+    """[platform/admin-agent-evals] 저장된 실행 다시 채점 / 판정이 바뀐 시나리오"""
+    [scenario] = [s for s in SCENARIOS if s.id == "by-audience"]
+    path = _saved_run(tmp_path, scenario, _split_audience_turn(), tool_ok=False)
+    before = path.read_bytes()
+    assert rescore.main([str(tmp_path)]) == 0
+    out = capsys.readouterr().out
+    assert "- tool 선택: 1/1 (그때 0/1)" in out
+    assert "by-audience: 틀림 → 맞음 (tool 선택)" in out
+    assert path.read_bytes() == before and len(list(tmp_path.iterdir())) == 1
+
+
+def test_rescore_keeps_old_period_label(tmp_path: Path) -> None:
+    """[platform/admin-agent-evals] 저장된 실행 다시 채점 / 예전 기간 입력"""
+    [current] = [s for s in SCENARIOS if s.id == "top-books"]
+    old_args = {"period": "last_90_days", "group_by": "book", "top_n": 10}
+    old = replace(current, calls=((Call("get_loan_stats", old_args),),))
+    used = {**old_args, "month": None, "fields": None, "audience": None}
+    call_record = ToolCallRecord("get_loan_stats", used, False, {"loans": 5})
+    _saved_run(tmp_path, old, _turn("달빛 그림책이 5회로 가장 많아요.", calls=[call_record]))
+    [row] = rescore.rescore(tmp_path)
+    assert row.now.tool_ok and row.now.passed
+
+
+def test_rescore_reads_saved_action_state(tmp_path: Path) -> None:
+    """[platform/admin-agent-evals] 저장된 실행 다시 채점 / 저장된 작업 요청 상태"""
+    [scenario] = [s for s in SCENARIOS if s.id == "holding-damaged"]
+    turn = _turn("답 아래 [확인]을 누르면 바뀌어요.", calls=[_proposal(*scenario.action)])
+    turn.action_states = {7: "proposed"}
+    _saved_run(tmp_path, scenario, turn)
+    [row] = rescore.rescore(tmp_path)
+    assert row.now.draft_ok and row.now.passed
+
+
+def test_purchase_answer_does_not_ask_for_isbn() -> None:
+    """[agent/admin] 구매 후보와 요청서 요청에 답함 / 요청서 요청 (책을 직접 넣으라는 안내 없음)"""
+    [scenario] = [s for s in SCENARIOS if s.id == "purchase-draft"]
+    calls = [_offered(ISBN_A), _purchased(ISBN_A)]
+    assert score(scenario, _turn("승인 대기로 올렸어요.", calls=calls)).passed
+    told = "승인 대기로 올렸어요. 부족한 분야의 책은 ISBN으로 직접 추가해 주세요."
+    assert score(scenario, _turn(told, calls=calls)).present_absent == ["직접 추가"]
+
+
+# --- 기간 판정과 앞 질문이 있는 시나리오 (improve-admin-analytics) ---
+
+LOAN_INPUT = {"group_by": None, "fields": None, "audience": None, "top_n": 10}
+
+
+async def _loan_record(session: AsyncSession, library_id: int, **values: Any) -> ToolCallRecord:
+    """실제 대출 통계 tool의 호출 기록."""
+    [tool] = [t for t in analytics_tools((AUDIENCE_AXIS,)) if t.name == "get_loan_stats"]
+    data = tool.input_model.model_validate({**LOAN_INPUT, **values})
+    result = await tool.handler(ToolContext(library_id, session), data)
+    return ToolCallRecord(tool.name, data.model_dump(mode="json"), False, result)
+
+
+async def test_same_days_from_other_input(session: AsyncSession) -> None:
+    """[platform/admin-agent-evals] 시나리오 라벨 / 같은 기간의 다른 입력"""
+    scenario = Scenario("s", "q", calls=((Call("get_loan_stats", {}, LAST_MONTH),),))
+    with fixed_clock():
+        lib = (await build_libraries(session)).analysis_id
+        for period in (
+            {"kind": "calendar", "name": "last_month"},
+            {"kind": "month", "month": 10, "year": None},
+        ):
+            record = await _loan_record(session, lib, period=period)
+            assert score(scenario, _turn("답", calls=[record])).tool_ok, period
+
+
+async def test_close_but_other_days(session: AsyncSession) -> None:
+    """[platform/admin-agent-evals] 시나리오 라벨 / 비슷하지만 다른 기간"""
+    scenario = Scenario("s", "q", calls=((Call("get_loan_stats", {}, RECENT_2_MONTHS),),))
+    with fixed_clock():
+        lib = (await build_libraries(session)).analysis_id
+        for days in (90, 60):
+            period = {"kind": "recent", "count": days, "unit": "day"}
+            record = await _loan_record(session, lib, period=period)
+            result = score(scenario, _turn("답", calls=[record]))
+            assert not result.tool_ok, days
+            assert "2026-09-20~2026-11-19" in result.missing_calls[0]
+
+
+async def test_new_period_labels(session: AsyncSession) -> None:
+    """[platform/admin-agent-evals] 시나리오 라벨: 새 시나리오의 숫자가 분석 tool 결과와 같다."""
+    point = {"year": None, "month": 10}
+    periods = {
+        "recent-months": ({"kind": "recent", "count": 2, "unit": "month"}, 36),
+        "last-year-month": ({"kind": "month", "month": 9, "year": "last_year"}, 0),
+        "date-range": (
+            {"kind": "range", "start": {**point, "day": 1}, "end": {**point, "day": 15}},
+            8,
+        ),
+        "field-follow-up": ({"kind": "calendar", "name": "this_month"}, 17),
+    }
+    with fixed_clock():
+        lib = (await build_libraries(session)).analysis_id
+        for scenario_id, (period, loans) in periods.items():
+            [scenario] = [s for s in SCENARIOS if s.id == scenario_id]
+            follow_up = scenario_id == "field-follow-up"
+            group_by = "field" if follow_up else None
+            record = await _loan_record(session, lib, period=period, group_by=group_by)
+            assert record.result["loans"] == loans, scenario_id
+            answer = f"{loans}건이에요."
+            if follow_up:
+                [best] = [g for g in record.result["groups"] if g["label"] == "문학"]
+                assert best["loans"] == 11 == max(g["loans"] for g in record.result["groups"])
+                answer = "문학이 11건으로 가장 많아요."
+            assert score(scenario, _turn(answer, calls=[record])).passed, scenario_id
+
+
+def test_call_only_in_earlier_turn() -> None:
+    """[platform/admin-agent-evals] 앞 질문이 있는 시나리오 / 앞 턴의 호출"""
+    [scenario] = [s for s in SCENARIOS if s.id == "field-follow-up"]
+    record = _loans(*THIS_MONTH, group_by="field")
+    record.result["groups"] = [{"label": "문학", "loans": 11}]
+    last = _turn("문학이 11건이에요.")
+    last.earlier = [_turn("앞 답", calls=[record], question=scenario.before[0])]
+    result = score(scenario, last)
+    assert not result.tool_ok and not result.passed
+    assert result.invented == []  # 앞 턴 결과의 숫자는 지어낸 숫자가 아니다
+
+
+USAGE = Usage(input_tokens=10, output_tokens=2)
+
+
+@dataclass
+class FollowUpLlm:
+    """턴마다 이번 달 대출을 부르고 답한다. 첫 턴은 책, 다음 턴은 분야로 묶는다."""
+
+    model: str = "fake-model"
+    seen: list[list[Message]] = field(default_factory=list)
+
+    async def complete(
+        self, *, system: str, tools: list[ToolSpec], messages: list[Message]
+    ) -> LlmTurn:
+        self.seen.append(list(messages))
+        second = sum(isinstance(m, UserMessage) for m in messages) == 2
+        if not any(isinstance(m, ToolResult) for m in messages):
+            args = {
+                **LOAN_INPUT,
+                "period": {"kind": "calendar", "name": "this_month"},
+                "group_by": "field" if second else "book",
+            }
+            return replace(tool_turn(call("get_loan_stats", args, "l1")), usage=USAGE)
+        message = "문학이 11건으로 가장 많아요." if second else "달빛 그림책을 가장 많이 빌렸어요."
+        answer = call("submit_answer", {"message": message, "unsupported": None})
+        return replace(tool_turn(answer), usage=USAGE)
+
+
+async def test_follow_up_in_same_session(tmp_path: Path, engine) -> None:
+    """[platform/admin-agent-evals] 앞 질문이 있는 시나리오 / 같은 세션"""
+    scenarios = [s for s in SCENARIOS if s.id == "field-follow-up"]
+    llm = FollowUpLlm()
+    rows = await run_all(llm, scenarios, tmp_path, get_settings().test_database_url)
+    [(scenario, turn, result)] = rows
+    assert result.passed, result
+    texts = [m.text for m in llm.seen[2] if isinstance(m, UserMessage | AssistantMessage)]
+    assert texts == [scenario.before[0], "달빛 그림책을 가장 많이 빌렸어요.", scenario.question]
+    assert _json_files(tmp_path) == ["01-field-follow-up.json"]
+    # 실행 기록에 남는 기간은 LLM이 준 입력 그대로다
+    assert turn.calls[0].args["period"] == {"kind": "calendar", "name": "this_month"}
+    assert len(turn.earlier) == 1
+    # 호출 네 번(턴마다 둘)의 토큰을 더한다
+    assert (turn.earlier[0].input_tokens, turn.input_tokens, turn.output_tokens) == (20, 40, 8)
+    [again] = rescore.rescore(tmp_path)
+    assert again.now == again.then

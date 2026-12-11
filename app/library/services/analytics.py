@@ -22,7 +22,7 @@ from app.core.config import get_settings
 from app.core.errors import InvalidRequestError
 from app.core.text import korean_order
 from app.library.analytics.axes import AnalysisAxis
-from app.library.analytics.periods import PeriodPreset, resolve_period
+from app.library.analytics.periods import Period
 from app.library.analytics.scope import (
     ACQUISITION,
     ACQUISITION_LABELS,
@@ -253,8 +253,7 @@ async def loan_stats(
     session: AsyncSession,
     library_id: int,
     *,
-    period: PeriodPreset | None,
-    month: int | None,
+    period: Period,
     group_by: str | None,
     book_filter: BookFilter,
     axes: Sequence[AnalysisAxis] = (),
@@ -264,10 +263,9 @@ async def loan_stats(
         raise InvalidRequestError("대출 통계는 분야, 책, 축으로만 묶습니다")
     _check_axes(book_filter, group_by, axes)
     _check_count("top_n", top_n, TOP_N_MAX)
-    resolved = resolve_period(period, month, clock.today())
     facts = book_facts(library_id, axes)
     scope = _loan_scope(library_id, facts, book_filter)
-    in_period = Loan.loaned_on.between(resolved.start, resolved.end)
+    in_period = Loan.loaned_on.between(period.start, period.end)
     loans = await session.scalar(select(func.count()).where(scope, in_period)) or 0
 
     groups: list[LoanGroup] = []
@@ -298,7 +296,7 @@ async def loan_stats(
                 )
             )
     return LoanStats(
-        period=resolved,
+        period=period,
         group_by=group_by,
         loans=loans,
         groups=groups,
@@ -315,15 +313,13 @@ async def unborrowed_books(
     session: AsyncSession,
     library_id: int,
     *,
-    period: PeriodPreset | None,
-    month: int | None,
+    period: Period,
     book_filter: BookFilter,
     axes: Sequence[AnalysisAxis] = (),
     limit: int,
 ) -> UnborrowedBooks:
     _check_count("limit", limit, LIMIT_MAX)
     _check_axes(book_filter, None, axes)
-    resolved = resolve_period(period, month, clock.today())
     facts = book_facts(library_id, axes)
     copies = (
         select(func.count())
@@ -339,11 +335,11 @@ async def unborrowed_books(
         Loan.holding_id == Holding.id,
         Holding.library_id == library_id,
         Holding.library_book_id == facts.c.library_book_id,
-        Loan.loaned_on.between(resolved.start, resolved.end),
+        Loan.loaned_on.between(period.start, period.end),
     )
     where = and_(
         _in_collection(library_id, facts.c.library_book_id),
-        facts.c.created_at < _local_midnight(resolved.start),
+        facts.c.created_at < _local_midnight(period.start),
         ~borrowed,
         *filter_conditions(facts, book_filter),
     )
@@ -356,5 +352,5 @@ async def unborrowed_books(
     )
     items = [UnborrowedBook.model_validate(row, from_attributes=True) for row in rows]
     return UnborrowedBooks(
-        period=resolved, total=total, shown=len(items), truncated=total > len(items), items=items
+        period=period, total=total, shown=len(items), truncated=total > len(items), items=items
     )

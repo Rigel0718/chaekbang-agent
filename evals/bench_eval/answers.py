@@ -19,11 +19,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.central.models import Book
 from app.core.config import get_settings
 from app.features.children.models import Audience, LibraryBookAudience
-from app.library.analytics.periods import PeriodPreset, resolve_period
+from app.library.analytics.periods import CalendarPeriod, PeriodInput, RecentPeriod, resolve_period
 from app.library.analytics.scope import FIELD, book_facts
 from app.library.models.catalog import Holding, HoldingStatus, LibraryBook
 from app.library.models.circulation import Loan, Member
 
+PERIODS: dict[str, PeriodInput] = {
+    "this_month": CalendarPeriod(kind="calendar", name="this_month"),
+    "last_month": CalendarPeriod(kind="calendar", name="last_month"),
+    "last_year": CalendarPeriod(kind="calendar", name="last_year"),
+    "recent_3_months": RecentPeriod(kind="recent", count=3, unit="month"),
+}
 DORMANT_DAYS = 180  # "6개월 넘게 안 빌린 회원"
 
 
@@ -38,8 +44,8 @@ class Answers:
     last_month: int
     last_year: int
     children_this_month: int
-    busy_fields: tuple[str, ...]  # 최근 90일 대출 1위 분야(동점 모두)
-    top_titles: tuple[str, ...]  # 최근 90일 가장 많이 빌린 책(동점 모두, 표시 서명)
+    busy_fields: tuple[str, ...]  # 최근 3개월 대출 1위 분야(동점 모두)
+    top_titles: tuple[str, ...]  # 최근 3개월 가장 많이 빌린 책(동점 모두, 표시 서명)
     top_loans: int
     dormant_members: int  # 필요한 기능 참고값
     new_members: int  # 필요한 기능 참고값
@@ -70,8 +76,9 @@ async def _loans(session: AsyncSession, library_id: int, start: date, end: date,
     )
 
 
-def _period(preset: PeriodPreset, today: date) -> tuple[date, date]:
-    period = resolve_period(preset, None, today)
+def period_days(name: str, today: date) -> tuple[date, date]:
+    """질문의 기간 이름 → 날짜. 기대 호출(`admin.py`)과 정답이 같은 날짜를 쓴다."""
+    period = resolve_period(PERIODS[name], today)
     return period.start, period.end
 
 
@@ -150,9 +157,9 @@ async def compute(session: AsyncSession, library_id: int, today: date) -> Answer
         ).where(Loan.library_id == library_id)
     )
     on_loan, overdue = active.one()
-    this_month = _period(PeriodPreset.THIS_MONTH, today)
-    last_90 = _period(PeriodPreset.LAST_90_DAYS, today)
-    top_titles, top_loans = await _top_titles(session, library_id, *last_90)
+    this_month = period_days("this_month", today)
+    recent = period_days("recent_3_months", today)
+    top_titles, top_loans = await _top_titles(session, library_id, *recent)
     return Answers(
         copies=copies,
         children_copies=children,
@@ -160,10 +167,10 @@ async def compute(session: AsyncSession, library_id: int, today: date) -> Answer
         on_loan=on_loan,
         overdue=overdue,
         this_month=await _loans(session, library_id, *this_month),
-        last_month=await _loans(session, library_id, *_period(PeriodPreset.LAST_MONTH, today)),
-        last_year=await _loans(session, library_id, *_period(PeriodPreset.LAST_YEAR, today)),
+        last_month=await _loans(session, library_id, *period_days("last_month", today)),
+        last_year=await _loans(session, library_id, *period_days("last_year", today)),
         children_this_month=await _loans(session, library_id, *this_month, _children(library_id)),
-        busy_fields=await _busy_fields(session, library_id, *last_90),
+        busy_fields=await _busy_fields(session, library_id, *recent),
         top_titles=top_titles,
         top_loans=top_loans,
         dormant_members=await dormant_members(session, library_id, today),

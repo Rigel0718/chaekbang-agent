@@ -68,6 +68,7 @@ def _record(index: int, scenario: Scenario, turn: TurnRecord, result: Score) -> 
         "index": index,
         "id": scenario.id,
         "traces": list(scenario.traces),
+        "before": list(scenario.before),
         "question": scenario.question,
         "expected": {
             "calls": [[asdict(c) for c in options] for options in scenario.calls],
