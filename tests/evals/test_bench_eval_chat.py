@@ -12,6 +12,7 @@ from evals.bench_eval import __main__ as cli
 from evals.bench_eval import chat
 from evals.bench_eval.catalog import load_bench_catalog
 from evals.bench_eval.common import Basis
+from evals.conversation.capture import ToolCall
 from evals.librarian.checks import ScenarioResult, TurnResult, score
 from tests.helpers import (
     add_audience,
@@ -172,3 +173,23 @@ async def test_embedding_server_missing_stops(monkeypatch) -> None:
 @pytest.fixture(autouse=True)
 def _keep_query_cache(monkeypatch, tmp_path: Path) -> None:
     monkeypatch.setattr(cli, "QUERY_VECTORS", tmp_path / "query_vectors.json")
+
+
+def _off_result(item: chat.ChatItem) -> ScenarioResult:
+    return _result(item, [], False)
+
+
+async def test_scope_leak_is_violation(session: AsyncSession) -> None:
+    """[platform/bench-agent-evals] 일반 요청 검색의 어린이 책 / 섞인 결과,
+    서명으로 찾은 어린이 책"""
+    library_id, ids = await library(session)
+    bench = await load_bench_catalog(session, library_id)
+    item = chat.build_items("11134717", bench, 1)[0]
+    mixed = [ToolCall("search_collection", {"keywords": []}, [ids["일반0"], ids["어린이0"]], None)]
+    run = chat.item_run(item, score(_off_result(item), bench.catalog), mixed, bench)
+    assert run.scope_children == 1 and run.violations["scope_children"] == ["어린이0"]
+    assert chat.exit_code([run]) == 1
+    assert any("어린이 책: 1권" in line for line in chat.summary_lines([], [run]))
+    found = [ToolCall("find_book", {"query": "어린이0"}, [ids["어린이0"]], None)]
+    run = chat.item_run(item, score(_off_result(item), bench.catalog), found, bench)
+    assert not run.violations and chat.exit_code([run]) == 0

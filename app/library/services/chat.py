@@ -45,6 +45,8 @@ from app.central.embedding import Embedder
 from app.core import clock
 from app.core.config import get_settings
 from app.core.errors import ConflictError, LimitExceededError, NotFoundError
+from app.library.book_scope import SCOPE_TURN, ScopeTurn, check_scope_name
+from app.library.hooks import book_scope
 from app.library.models.chat import ChatMessage, ChatRole, ChatSession, SessionKind
 from app.library.privacy import mask_personal
 from app.library.recommendation.cards import build_cards, build_summaries
@@ -71,7 +73,7 @@ History = tuple[UserMessage | AssistantMessage | Instruction, ...]
 
 @dataclass(frozen=True)
 class ServerEvent:
-    name: str  # session, found, status, answer, done
+    name: str  # session, scope, found, status, answer, done
     data: dict[str, Any]
 
 
@@ -84,6 +86,8 @@ class PreparedTurn:
     note: str | None = None  # 이번 턴의 책 표시. LLM에게는 이용자 문장 바로 앞의 안내로 간다
     found: tuple[BookSummary, ...] = ()  # 고른 책이나 문장 속 서명으로 찾은 책
     session_book_ids: tuple[int, ...] = ()  # 이번 턴까지 그 세션의 책, 최신 순, 서로 다른 책
+    scope_turn: ScopeTurn | None = None  # 이 턴의 책 범위. 실행 중에 켜질 수 있다
+    requested_scope: str | None = None  # 화면이 보낸 상태
 
 
 @dataclass(frozen=True)
@@ -263,10 +267,13 @@ async def prepare_turn(
     *,
     profile_name: str,
     selected_id: int | None = None,
+    scope: str | None = None,
+    scope_auto: bool = False,
 ) -> PreparedTurn:
     """응답을 시작하기 전의 확인. 실패하면 LLM은 호출되지 않고 세션과 메시지도 만들지 않는다."""
     if text is None and selected_id is None:
         raise ValueError("문장이나 고른 책이 있어야 한다")
+    check_scope_name(scope)
     await purge_expired(session, library_id)
     selected = await get_findable(session, library_id, selected_id) if selected_id else None
     if text is not None:
@@ -292,7 +299,12 @@ async def prepare_turn(
     )
     await session.commit()
     books_so_far = await session_books(session, library_id, chat.id)
-    return PreparedTurn(library_id, chat.id, masked, history, note, found, books_so_far)
+    registered, turn = book_scope(), None
+    if registered is not None and masked is not None:
+        turn = ScopeTurn.start(registered, on=scope is not None, auto=scope_auto, text=masked)
+    return PreparedTurn(
+        library_id, chat.id, masked, history, note, found, books_so_far, turn, scope
+    )
 
 
 def _answer_text(message: str, cards: Sequence[BookCard]) -> str:
@@ -338,15 +350,33 @@ async def _finish(
     )
     add_events(session, prepared.library_id, done.run_id, cards)
     await session.commit()
+    turn = prepared.scope_turn
+    hint = turn.scope.name if turn is not None and turn.hint and not turn.on else None
     payload = AnswerPayload(
         message=answer.message,
         recommendations=cards,
-        suggest_book_request=answer.suggest_book_request,
+        # 있는 책을 신청하지 않게, 범위 안내가 나가면 희망도서 안내는 끈다
+        suggest_book_request=answer.suggest_book_request and hint is None,
+        suggest_scope=hint,
     )
     return [
         ServerEvent("answer", payload.model_dump(mode="json")),
         ServerEvent("done", {"run_id": done.run_id, "status": done.status.value}),
     ]
+
+
+def _scope_event(name: str | None) -> ServerEvent:
+    return ServerEvent("scope", {"scope": name})
+
+
+def _scope_notes(prepared: PreparedTurn) -> tuple[Instruction, ...]:
+    """켜진 턴과, 문장 때문에 꺼진 턴에 LLM에 주는 안내. 저장하지 않는다."""
+    turn = prepared.scope_turn
+    if turn is None:
+        return ()
+    if turn.on:
+        return (Instruction(turn.scope.on_note),)
+    return (Instruction(turn.scope.off_note),) if prepared.requested_scope else ()
 
 
 def _found_event(prepared: PreparedTurn) -> ServerEvent:
@@ -371,17 +401,25 @@ async def stream_turn(
                 await asyncio.shield(release(session, prepared.library_id, prepared.session_id))
         return
     note = (Instruction(prepared.note),) if prepared.note else ()
+    turn = prepared.scope_turn
+    started = turn.name if turn is not None else None
     events = run(
         session=session,
         llm=llm,
         profile=profile,
         library_id=prepared.library_id,
         user_text=prepared.user_text,
-        history=(*prepared.history, *note),
-        tool_values={SESSION_BOOKS: prepared.session_book_ids, QUERY_ENCODER: encoder},
+        history=(*prepared.history, *_scope_notes(prepared), *note),
+        tool_values={
+            SESSION_BOOKS: prepared.session_book_ids,
+            QUERY_ENCODER: encoder,
+            SCOPE_TURN: turn,
+        },
     )
     try:
         yield ServerEvent("session", {"session_id": str(prepared.session_id)})
+        if turn is not None and started != prepared.requested_scope:
+            yield _scope_event(started)
         if prepared.found:
             yield _found_event(prepared)
         answer: Any = None
@@ -391,6 +429,8 @@ async def stream_turn(
             elif isinstance(event, AnswerEvent):
                 answer = event.answer
             elif isinstance(event, DoneEvent):
+                if turn is not None and turn.name != started:
+                    yield _scope_event(turn.name)
                 for server_event in await _finish(session, prepared, answer, event):
                     yield server_event
     finally:

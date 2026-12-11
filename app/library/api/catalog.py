@@ -8,6 +8,7 @@ from typing import Annotated
 from fastapi import APIRouter, Query
 
 from app.library.api.librarian import QueryEncoder
+from app.library.book_scope import condition_for
 from app.library.deps import CurrentStaff, Session
 from app.library.recommendation.cards import build_summaries
 from app.library.recommendation.lookup import find_books, suggest_books
@@ -30,14 +31,21 @@ async def search(q: QueryText, staff: CurrentStaff, session: Session) -> list[Bo
 
 @router.get("/topic")
 async def topic(
-    q: QueryText, staff: CurrentStaff, session: Session, encoder: QueryEncoder
+    q: QueryText,
+    staff: CurrentStaff,
+    session: Session,
+    encoder: QueryEncoder,
+    scope: Annotated[str | None, Query(max_length=30)] = None,
 ) -> list[BookSummary]:
     """질의를 낱말로 나눠 주제로 찾는다(AI 사서의 소장 도서 검색과 같은 제품 경로). 최대 10권이다.
 
     키워드와 벡터 순위를 합친다. 임베딩 서버가 없거나 실패하면 키워드 순위로 내려가고 결과
     모양은 같다. 낱말이 없으면 빈 목록이다. LLM을 부르지 않고 질의와 기록을 남기지 않는다.
+    책 범위(`scope`)를 보내면 범위 안의 책만, 보내지 않으면 범위 밖의 책만 낸다.
+    모르는 이름은 422다.
     """
-    found = await search_topic_text(session, staff.library_id, q, encoder=encoder)
+    within = condition_for(staff.library_id, scope)
+    found = await search_topic_text(session, staff.library_id, q, encoder=encoder, within=within)
     return await build_summaries(session, staff.library_id, found.candidates)
 
 

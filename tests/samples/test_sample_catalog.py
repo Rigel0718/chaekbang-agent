@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.agent.tools import ToolContext
 from app.core.text import compact
 from app.features.children.rules import is_children_category
+from app.features.children.service import children_book_ids
 from app.features.children.tools import SEARCH_CHILDREN_BOOKS, children_extension
 from app.library.librarian import LibrarianAnswer, Recommendation, build_librarian_profile
 from app.library.models.catalog import LibraryBook
@@ -179,13 +180,27 @@ async def test_cards_from_db(session: AsyncSession, catalog: SampleCatalog) -> N
 
 async def test_dinosaur_conversation(session: AsyncSession, catalog: SampleCatalog) -> None:
     """대화: 공룡 시나리오를 가짜 LLM으로 돌리면 규칙 위반이 없고 기대가 맞는다."""
-    found = await search_collection(session, catalog.library_id, ["공룡"])
+    within = children_book_ids(catalog.library_id)
+    found = await search_collection(session, catalog.library_id, ["공룡"], within=within)
     ids = [c.library_book.id for c in found][:3]
     llm = FakeLlm([search("공룡"), submit("공룡 책이에요", *ids)])
     result = await run_scenario(session, llm, _profile(catalog), catalog, _scenario("dinosaur"))
     assert result.violations == {}
     assert result.expectation_met
     assert result.last.tools == ("search_collection",)
+
+
+async def test_dinosaur_off_shows_hint(session: AsyncSession, catalog: SampleCatalog) -> None:
+    """대화: 토글 없이 "공룡 책"은 공룡 책이 어린이 도서뿐일 때 어린이 책 안내가 켜지고,
+    끝나면 표본의 구분을 되돌린다."""
+    before = set(catalog.children)
+    llm = FakeLlm([search("공룡"), submit("맞는 책이 없어요.", suggest=True)])
+    scenario = _scenario("dinosaur-off")
+    result = await run_scenario(session, llm, _profile(catalog), catalog, scenario)
+    assert result.violations == {}
+    assert result.expectation_met and result.last.scope_hint
+    stored = await session.scalars(children_book_ids(catalog.library_id))
+    assert catalog.children == before == set(stored)
 
 
 async def test_children_conversation_blocks_general(

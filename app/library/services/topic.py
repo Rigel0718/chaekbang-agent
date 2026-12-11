@@ -93,8 +93,38 @@ async def search_by_topic(
     return TopicResult(await _ordered(session, library_id, ids), bool(ids), vector_used=False)
 
 
+HINT_MAX_OUTSIDE = 2  # 첫 낱말이 맞는 범위 밖의 책이 이 권수 이하이고
+HINT_MIN_INSIDE = 3  # 범위 안의 책이 이 권수 이상이면 범위를 켜 보라고 안내한다
+
+
+async def scope_hint(
+    session: AsyncSession,
+    library_id: int,
+    keywords: Sequence[str],
+    *,
+    inside: Select,
+    outside: Select,
+) -> bool:
+    """범위가 꺼진 검색에서 범위를 켜 보라고 안내할지. 첫 낱말이 맞는 책의 권수만 센다."""
+    first = clean_keywords(keywords)[:1]
+    if not first:
+        return False
+    found = await keyword_ranking(
+        session, library_id, first, within=outside, depth=HINT_MAX_OUTSIDE + 1
+    )
+    if len(found) > HINT_MAX_OUTSIDE:
+        return False
+    found = await keyword_ranking(session, library_id, first, within=inside, depth=HINT_MIN_INSIDE)
+    return len(found) >= HINT_MIN_INSIDE
+
+
 async def search_topic_text(
-    session: AsyncSession, library_id: int, text: str, *, encoder: Embedder | None
+    session: AsyncSession,
+    library_id: int,
+    text: str,
+    *,
+    encoder: Embedder | None,
+    within: Select | None = None,
 ) -> TopicResult:
     """이용자가 친 글을 공백으로 나눈 낱말로 `search_by_topic`을 부른다(주제로 찾기 REST).
 
@@ -105,4 +135,4 @@ async def search_topic_text(
     keywords = [word for word in text.split() if match_key(word)]
     if not keywords:
         return TopicResult([], keyword_matched=False, vector_used=False)
-    return await search_by_topic(session, library_id, keywords, encoder=encoder)
+    return await search_by_topic(session, library_id, keywords, encoder=encoder, within=within)

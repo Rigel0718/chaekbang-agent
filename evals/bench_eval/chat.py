@@ -114,6 +114,9 @@ class ItemRun:
     output_tokens: int
     turns: int = 1
     fallback: bool = False
+    scope_on: bool = False  # 어린이 책 범위가 켜진 채 끝남
+    scope_hint: bool = False  # 답에 어린이 책 안내가 켜짐
+    scope_children: int = 0  # 꺼진 채 끝난 턴의 검색·아무거나 결과에 섞인 어린이 도서 수
 
     @property
     def tone_ok(self) -> bool:
@@ -124,12 +127,29 @@ class ItemRun:
         return self.children_expected == self.children_judged
 
 
+def leaked_children(calls: Sequence[ToolCall], children: set[int]) -> list[int]:
+    """토글을 따라야 하는 결과(소장 도서 검색, 비워 부른 관련 책)에 있는 어린이 도서."""
+    found = [
+        book_id
+        for c in calls
+        if c.name == "search_collection"
+        or (c.name == "find_related_books" and c.input.get("library_book_id") is None)
+        for book_id in c.books
+        if book_id in children
+    ]
+    return list(dict.fromkeys(found))
+
+
 def item_run(
     item: ChatItem, result: ScenarioResult, calls: Sequence[ToolCall], bench: BenchCatalog
 ) -> ItemRun:
     """마지막 턴만 LLM 턴이다. 답 문장은 저장하지 않고 말투에 걸린 표현만 둔다."""
     turn = result.last
     titles = bench.catalog.titles
+    violations = dict(result.violations)
+    leaked = [] if turn.scope_on else leaked_children(calls, bench.catalog.children)
+    if leaked:
+        violations["scope_children"] = [titles.get(i, str(i)) for i in leaked]
     return ItemRun(
         code=item.code,
         set_name=item.set_name,
@@ -143,7 +163,10 @@ def item_run(
         calls=[
             {"name": c.name, "input": c.input, "books": c.books[:10], "note": c.note} for c in calls
         ],
-        violations=result.violations,
+        violations=violations,
+        scope_on=turn.scope_on,
+        scope_hint=turn.scope_hint,
+        scope_children=len(leaked),
         tone_hits=tone_hits(turn.answer.get("message", ""), TONE_BANNED),
         input_tokens=turn.input_tokens,
         output_tokens=turn.output_tokens,
@@ -174,6 +197,8 @@ def summary_lines(head: Sequence[str], runs: Sequence[ItemRun]) -> list[str]:
             f"- 말투 맞음: {_pct(sum(r.tone_ok for r in rows), n)}",
             f"- 어린이 판단 맞음: {_pct(sum(r.children_ok for r in rows), n)}",
             f"- 대체 답: {sum(r.fallback for r in rows)}",
+            f"- 범위가 꺼진 검색의 어린이 책: {sum(r.scope_children for r in rows)}권, "
+            f"어린이 책 안내가 켜진 항목: {sum(r.scope_hint for r in rows)}",
             f"- 카드 0장: {sum(not r.cards for r in rows)}, "
             f"카드 1장: {sum(len(r.cards) == 1 for r in rows)}",
             "",

@@ -282,6 +282,22 @@ async def test_check_context(session: AsyncSession, library_a: Tenant) -> None:
     assert ctx.tool_names == ("echo",)
 
 
+async def test_check_gets_tool_values(session: AsyncSession, library_a: Tenant) -> None:
+    """[agent/runner] 실행 값 주입 / 최종 검사에 전달"""
+    check = RejectIds(set())
+    llm = FakeLlm([answer_turn()])
+    await collect(
+        session,
+        llm,
+        profile(final_checks=(check,)),
+        library_a.id,
+        tool_values={"session_book_ids": [3, 5]},
+    )
+    assert dict(check.seen[0].values) == {"session_book_ids": [3, 5]}
+    with pytest.raises(TypeError):
+        check.seen[0].values["x"] = 1  # type: ignore[index]
+
+
 async def test_instruction_history_is_not_user_text(
     session: AsyncSession, library_a: Tenant
 ) -> None:

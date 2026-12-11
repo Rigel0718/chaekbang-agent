@@ -26,6 +26,7 @@ from app.library.recommendation.related import (
     find_from_history,
     find_similar,
 )
+from app.library.services import related as related_service
 from app.library.services.related import related_for_session, similar_for_book
 from tests.conftest import Tenant
 from tests.embedding_helpers import FakeEmbedder, toward, unit
@@ -302,8 +303,26 @@ async def test_session_history_uses_mean(
     assert all(text.startswith("최근 본 책과") for item in found for text in item.basis_text)
 
 
+async def test_caller_condition_wins(
+    session: AsyncSession, library_a: Tenant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """[catalog/related-recommendation] 관련 책의 기관 개별 범위 / 부르는 쪽이 조건을 넘김"""
+    ids = await _product_books(session, library_a.id)
+
+    async def only_far(session, library_id, base_ids):
+        return select(LibraryBook.id).where(LibraryBook.id == ids["far"])
+
+    monkeypatch.setattr(hooks, "_related_scopes", [only_far])
+    near = select(LibraryBook.id).where(LibraryBook.id == ids["near"])
+    found = await similar_for_book(session, library_a.id, ids["base"], within=near)
+    assert _book_ids(found) == [ids["near"]]
+
+
 async def test_session_history_skips_unusable_books(
-    session: AsyncSession, library_a: Tenant, library_b: Tenant, no_scopes: list
+    session: AsyncSession,
+    library_a: Tenant,
+    library_b: Tenant,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """[agent/librarian] 대화 세션의 책 / 추천할 수 없는 책과 다른 기관의 책은 건너뜀, 3권까지"""
     ids = await _product_books(session, library_a.id)
@@ -311,11 +330,13 @@ async def test_session_history_skips_unusable_books(
     other = await unlinked(session, library_b.id, "남의 책")
     seen: list = []
 
-    async def record(session, library_id, base_ids):
-        seen.append(list(base_ids))
-        return None
+    original = related_service.find_from_history
 
-    no_scopes.append(record)
+    async def record(session, model, **kwargs):
+        seen.append(list(kwargs["library_book_ids"]))
+        return await original(session, model, **kwargs)
+
+    monkeypatch.setattr(related_service, "find_from_history", record)
     history = [gone, other, ids["near"], ids["far"], ids["writer"], ids["series"]]
     await related_for_session(session, library_a.id, history)
     assert seen == [[ids["near"], ids["far"], ids["writer"]]]

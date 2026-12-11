@@ -8,8 +8,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agent import runner
-from app.library import hooks
 from app.library.models.chat import ChatMessage, ChatRole
+from app.library.services import related as related_service
 from app.library.services.chat import session_books
 from tests.conftest import Tenant
 from tests.library.chat_helpers import LlmSlot, event, talk
@@ -131,7 +131,9 @@ async def test_this_turn_found_book_is_passed(
         fake_llm.script(submit("있어요.", suggest=False))
         await talk(kiosk_client, "데미안 있어요?")
     # 인코더는 테스트에서 끈다(`chat_helpers.fake_llm`). 실행 값 이름은 모두 `app/library`의 상수다
-    assert seen == [{"session_book_ids": (demian["id"],), "query_encoder": None}]
+    [values] = seen
+    assert set(values) == {"session_book_ids", "query_encoder", "book_scope_turn"}
+    assert (values["session_book_ids"], values["query_encoder"]) == ((demian["id"],), None)
 
 
 async def test_latest_three_books(
@@ -148,11 +150,13 @@ async def test_latest_three_books(
         await picked(kiosk_client, book["id"], session_id=session_id)
     seen: list[list[int]] = []
 
-    async def record(session, library_id, base_ids):  # noqa: ANN001, ANN202
-        seen.append(list(base_ids))
-        return None
+    original = related_service.find_from_history
 
-    monkeypatch.setattr(hooks, "_related_scopes", [record])
+    async def record(session, model, **kwargs):  # noqa: ANN001, ANN202
+        seen.append(list(kwargs["library_book_ids"]))
+        return await original(session, model, **kwargs)
+
+    monkeypatch.setattr(related_service, "find_from_history", record)
     fake_llm.script(related(None), submit("찾아봤어요.", suggest=True))
     await talk(kiosk_client, "아무거나 더 있어요?", session_id)
     assert seen == [[books[3]["id"], books[2]["id"], books[1]["id"]]]

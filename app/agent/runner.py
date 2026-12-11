@@ -256,7 +256,13 @@ class _Execution:
         self.messages.extend(results)
 
     async def check(self, answer: Any) -> list[Violation]:
-        ctx = CheckContext(self.library_id, self.session, self.user_texts, tuple(self.tool_names))
+        ctx = CheckContext(
+            self.library_id,
+            self.session,
+            self.user_texts,
+            tuple(self.tool_names),
+            self.tool_values,
+        )
         violations: list[Violation] = []
         for final_check in self.profile.final_checks:
             started = time.monotonic()

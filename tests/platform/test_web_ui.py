@@ -453,12 +453,15 @@ def test_member_status_shows_phone_tail_only():
 
 
 def test_chat_request_body_keys():
-    """[web-ui] 대화 요청의 본문: 키는 session_id, message, selected_library_book_id뿐이다."""
+    """[web-ui] 대화 요청의 본문: 키는 session_id, message, selected_library_book_id, scope,
+    scope_auto뿐이다."""
     text = (PUBLIC / "librarian" / "chat.js").read_text(encoding="utf-8")
     keys = set(re.findall(r"runTurn\(\{\s*(\w+):", text)) | set(
-        re.findall(r"\.\.\.body,\s*(\w+):", text)
+        re.findall(r"\.\.\.sent,\s*(\w+):", text)
     )
-    assert keys == {"message", "selected_library_book_id", "session_id"}
+    [extra] = re.findall(r"const sent = \{ \.\.\.body, ([^}]*) \};", text)
+    keys |= set(re.findall(r"(\w+):", extra))
+    assert keys == {"message", "selected_library_book_id", "session_id", "scope", "scope_auto"}
     assert "openMessages" in _api_entries()
 
 
@@ -3586,3 +3589,66 @@ def test_kiosk_dialogs_use_dialog_helper():
     main = _code(LIBRARIAN_MAIN)
     for element_id in ("loan-dialog", "loan-close", "request-dialog", "request-close"):
         assert f'$("{element_id}")' in main, element_id
+
+
+# 어린이 책 토글
+
+SCOPE_JS = PUBLIC / "librarian" / "scope.js"
+SCOPE_CHAT_JS = PUBLIC / "librarian" / "chat.js"
+
+
+def _scope_fn(code: str, name: str) -> str:
+    return code[code.index(f"function {name}(") :].split("\n}\n")[0]
+
+
+def test_scope_toggle_starts_off_and_resets():
+    """[web-ui] 어린이 책 토글 / 처음 상태, 새 대화: HTML은 꺼짐이고 비우는 길이 끈다."""
+    html = (PUBLIC / "librarian" / "index.html").read_text(encoding="utf-8")
+    assert re.search(r'id="scope-toggle"[^>]*aria-pressed="false"', html)
+    code = _code(LIBRARIAN_MAIN)
+    for name in ("resetAll", "resetChat"):
+        assert "scope.reset();" in _scope_fn(code, name), name
+    # 회원 로그아웃과 403은 위 두 함수를 거친다
+    assert "resetAll(" in _scope_fn(code, "memberLogout")
+    assert "resetChat();" in _scope_fn(code, "memberLost")
+    assert "scope.setBusy(busy);" in code
+
+
+def test_scope_toggle_is_memory_only_and_accessible():
+    """[web-ui] 어린이 책 토글 / 저장하지 않음, 보조 기술, 켜고 보내기"""
+    code = _code(SCOPE_JS)
+    assert not re.search(r"localStorage|sessionStorage|indexedDB|document\.cookie", code)
+    assert 'setAttribute("aria-pressed"' in code
+    css = (PUBLIC / "librarian" / "librarian.css").read_text(encoding="utf-8")
+    assert re.search(r'\.scope-toggle\[aria-pressed="true"\] \.scope-check', css)
+    assert 'export const SCOPE_NAME = "children";' in code
+    assert "turnOn: () => set(true, false)" in code
+    assert "apply: (name) => set(name === SCOPE_NAME, true)" in code
+    assert "scope: ui.scope.name, scope_auto: ui.scope.auto" in _code(SCOPE_CHAT_JS)
+
+
+def test_scope_event_updates_toggle_with_notice():
+    """[web-ui] 자동으로 바뀐 토글 알림 / 자동으로 켜짐, 자동으로 꺼짐"""
+    code = SCOPE_CHAT_JS.read_text(encoding="utf-8")
+    assert '"어린이 책에서 찾을게요."' in code and '"어린이 책을 빼고 찾을게요."' in code
+    assert 'event.name === "scope"' in code
+    assert "ui.scope.apply(name);" in code
+
+
+def test_scope_suggest_button_sends_once():
+    """[web-ui] 어린이 책에서 찾기 / 버튼 누르기, 안내가 없는 답"""
+    code = _code(SCOPE_CHAT_JS)
+    answer = code[code.index("function showAnswer(") :]
+    block = answer[answer.index("answer.suggest_scope === SCOPE_NAME") :].split(
+        "answer.suggest_book_request"
+    )[0]
+    assert "if (busy || again.disabled) return;" in block
+    assert block.index("again.disabled = true;") < block.index("ui.scope.turnOn();")
+    assert block.index("ui.scope.turnOn();") < block.index("sendText(text);")
+
+
+def test_two_step_topic_follows_scope():
+    """[web-ui] 두 단계 결과 / 토글과 아래 단"""
+    assert "api.topic(query, signal, ui.scope.name)" in _code(SCOPE_CHAT_JS)
+    api = (PUBLIC / "shared" / "api.js").read_text(encoding="utf-8")
+    assert 'scope ? `&scope=${encodeURIComponent(scope)}` : ""' in api

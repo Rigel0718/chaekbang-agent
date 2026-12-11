@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.central.embedding import EmbeddingError, EmbeddingFailure
 from app.central.official_embeddings import run_official_embedding
+from app.library import hooks
 from app.library.api.librarian import get_query_encoder
 from app.library.recommendation.embeddings import run_library_embedding
 from app.library.recommendation.search import search_collection
@@ -20,7 +21,7 @@ from app.library.services.topic import TopicResult, search_by_topic, search_topi
 from app.main import app
 from tests.conftest import Tenant
 from tests.embedding_helpers import FakeEmbedder, toward, unit
-from tests.helpers import add_held_book
+from tests.helpers import add_audience, add_held_book
 
 
 class FailingEmbedder(FakeEmbedder):
@@ -180,3 +181,47 @@ async def test_search_topic_text_splits_on_whitespace(
     seen.clear()
     await search_topic_text(session, library_a.id, " · ", encoder=None)
     assert seen == []  # 낱말이 없으면 제품 경로를 부르지 않는다
+
+
+async def _kids_and_general(session: AsyncSession, library_id: int) -> tuple[int, int]:
+    kid = await add_held_book(session, library_id, title="채식 그림책")
+    await add_audience(session, library_id, kid["id"])
+    general = await add_held_book(session, library_id, title="채식 개론")
+    return kid["id"], general["id"]
+
+
+async def test_topic_api_default_excludes_scope(
+    kiosk_client: AsyncClient, session: AsyncSession, library_a: Tenant
+) -> None:
+    """[catalog/topic-recommendation] 주제로 찾기 API / 범위 없이 호출"""
+    _, general = await _kids_and_general(session, library_a.id)
+    response = await kiosk_client.get("/catalog/topic", params={"q": "채식"})
+    assert _ids(response.json()) == [general]
+
+
+async def test_topic_api_scope(
+    kiosk_client: AsyncClient, session: AsyncSession, library_a: Tenant
+) -> None:
+    """[catalog/topic-recommendation] 주제로 찾기 API / 어린이 범위"""
+    kid, _ = await _kids_and_general(session, library_a.id)
+    response = await kiosk_client.get("/catalog/topic", params={"q": "채식", "scope": "children"})
+    assert _ids(response.json()) == [kid]
+
+
+async def test_topic_api_unknown_scope(kiosk_client: AsyncClient) -> None:
+    """[catalog/topic-recommendation] 주제로 찾기 API / 모르는 범위"""
+    response = await kiosk_client.get("/catalog/topic", params={"q": "채식", "scope": "x"})
+    assert response.status_code == 422
+
+
+async def test_topic_api_without_registered_scope(
+    kiosk_client: AsyncClient,
+    session: AsyncSession,
+    library_a: Tenant,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """[catalog/topic-recommendation] 주제로 찾기 API / 등록된 범위 없음"""
+    kid, general = await _kids_and_general(session, library_a.id)
+    monkeypatch.setattr(hooks, "_book_scope", None)
+    response = await kiosk_client.get("/catalog/topic", params={"q": "채식"})
+    assert set(_ids(response.json())) == {kid, general}

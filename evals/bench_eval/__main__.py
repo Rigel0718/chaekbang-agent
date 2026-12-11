@@ -131,9 +131,10 @@ async def run_chat(
     from app.agent.openai_client import OpenAiClient
     from app.central.embedding import EmbeddingError, GuardedEmbedder
     from app.central.external.tei import TeiEmbedder
+    from app.features.children.scope import CHILDREN_SCOPE
     from app.features.children.service import related_scope as children_related_scope
     from app.features.children.tools import children_extension
-    from app.library.hooks import register_related_scope
+    from app.library.hooks import register_book_scope, register_related_scope
     from app.library.librarian import PROFILE_VERSION, build_librarian_profile
     from evals.bench.search import vector_count
     from evals.bench_eval.catalog import load_bench_catalog
@@ -166,6 +167,7 @@ async def run_chat(
         llm = OpenAiClient(settings.model_copy(update={"llm_model": model}) if model else settings)
         out = run_dir("chat", llm.model)
         register_related_scope(children_related_scope)  # 서버를 거치지 않는 진입점의 기능 등록
+        register_book_scope(CHILDREN_SCOPE)
         capture = Capture()
         profile = capturing(build_librarian_profile((children_extension(),)), capture)
         runs: list[chat.ItemRun] = []

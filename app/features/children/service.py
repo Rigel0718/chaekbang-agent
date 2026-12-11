@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.features.children.models import Audience, AudienceSource, LibraryBookAudience
 from app.features.children.rules import has_children_label, has_external_evidence
 from app.features.children.schemas import AudienceRead
+from app.library.hooks import books_outside
 from app.library.models.catalog import LibraryBook
 from app.library.services.library_books import get_library_book
 
@@ -118,10 +119,8 @@ def children_book_ids(library_id: int) -> Select:
 async def related_scope(
     session: AsyncSession, library_id: int, base_ids: Sequence[int]
 ) -> Select | None:
-    """관련 책 범위 제공자: 기준 책이 모두 그 기관의 어린이 도서이면 어린이 도서로 좁힌다.
-
-    기준 책이 없거나 하나라도 어린이 도서가 아니면 좁히지 않는다(섞인 기록의 어린이 판단은
-    대화 추천 평가에서 정한다).
+    """관련 책 범위 제공자(비슷한 책): 기준 책이 모두 그 기관의 어린이 도서이면 어린이 도서로,
+    아니면 일반 도서로 좁힌다. 기준 책이 없으면 좁히지 않는다.
     """
     wanted = set(base_ids)
     if not wanted:
@@ -131,7 +130,8 @@ async def related_scope(
             children_book_ids(library_id).where(LibraryBookAudience.library_book_id.in_(wanted))
         )
     )
-    return children_book_ids(library_id) if children == wanted else None
+    inside = children_book_ids(library_id)
+    return inside if children == wanted else books_outside(library_id, inside)
 
 
 async def refresh(session: AsyncSession, library_id: int) -> int:

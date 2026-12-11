@@ -29,7 +29,8 @@ PROFILE_NAME = "librarian"
 # v8: 화면의 [대출·반납]·[희망도서 신청] 안내, tool은 그대로(add-librarian-actions)
 # v9: 해요체·화면 말, 희망도서 안내 표시를 켠 답은 "없어요"까지만, 맞는 책이 여럿이면 2권 이상
 # (polish-agent-prompts)
-PROFILE_VERSION = "v9"
+# v10: 책 범위 토글: 기능의 절, 핵심 낱말을 맨 앞에
+PROFILE_VERSION = "v10"
 MESSAGE_LIMIT = 300
 REASON_LIMIT = 120
 MAX_RECOMMENDATIONS = 5
@@ -86,7 +87,8 @@ BASE_PROMPT = """\
 submit_answer의 recommendations에 넣는다.
 - 서명이나 저자를 말하면 find_book으로, 주제, 분위기, 상황(언제, 어디서, 누구와)을 말하면 \
 search_collection으로 찾는다.
-- 키워드는 요청의 주제, 대상, 분위기를 담은 낱말 1~5개로 쓴다. 이어지는 요청("더 가벼운 거")은 앞 \
+- 키워드는 요청의 주제, 대상, 분위기를 담은 낱말 1~5개로 쓰고 가장 핵심인 주제 낱말을 맨 앞에 \
+둔다("책", "추천" 같은 말은 넣지 않는다). 이어지는 요청("더 가벼운 거")은 앞 \
 요청의 주제 낱말을 함께 넣는다. 결과가 없으면 다른 낱말로 한두 번 더 찾는다.
 - search_collection 결과에 note가 있으면 note대로 한다.
 - 책 내용, 줄거리, 저자 정보는 tool 결과의 소개와 목차에만 근거한다. 없는 내용, 인용문을 지어내지 \

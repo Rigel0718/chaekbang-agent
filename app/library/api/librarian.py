@@ -91,6 +91,8 @@ async def post_message(
 ) -> StreamingResponse:
     """SSE로 `session`, `found`(있으면), `status`, `answer`, `done` 사건을 보낸다.
 
+    책 범위가 바뀌면 `scope` 사건(`session` 뒤나 `answer` 앞)을 더 보낸다.
+
     세션 id가 없으면 새 대화다. 고른 책만 보내면 `session`, `found`, `done`만 나가고
     LLM을 부르지 않는다.
     """
@@ -101,6 +103,8 @@ async def post_message(
         data.message,
         profile_name=PROFILE_NAME,
         selected_id=data.selected_library_book_id,
+        scope=data.scope,
+        scope_auto=data.scope_auto,
     )
     profile = request.app.state.librarian_profile
     return StreamingResponse(
