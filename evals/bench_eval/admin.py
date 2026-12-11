@@ -15,11 +15,12 @@
 
 from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass, replace
+from datetime import date
 from typing import Any
 
 from evals.admin_agent.scenarios import Call, Scenario, either, one
 from evals.admin_agent.score import Score, TurnRecord, _walk, score
-from evals.bench_eval.answers import Answers
+from evals.bench_eval.answers import Answers, period_days
 from evals.bench_eval.common import LIBRARY_NAMES, Basis
 
 STATUS = "get_collection_status"
@@ -79,8 +80,8 @@ QUESTIONS: tuple[Question, ...] = (
         "이번 달 어린이 책 대출은 얼마나 돼?",
         (
             either(
-                Call(LOANS, {"period": "this_month", "group_by": "audience"}),
-                Call(LOANS, {"period": "this_month", "audience": "children"}),
+                Call(LOANS, {"group_by": "audience"}, "this_month"),
+                Call(LOANS, {"audience": "children"}, "this_month"),
             ),
         ),
         lambda a: (_n(a.children_this_month),),
@@ -88,13 +89,13 @@ QUESTIONS: tuple[Question, ...] = (
     Question(
         "busy-field",
         "최근 3개월 동안 대출이 가장 많은 분야가 어디야?",
-        (one(LOANS, period="last_90_days", group_by="field"),),
+        (one(LOANS, period="recent_3_months", group_by="field"),),
         lambda a: (a.busy_fields,),
     ),
     Question(
         "top-book",
         "최근 3개월 동안 가장 많이 빌려 간 책이 뭐야?",
-        (one(LOANS, period="last_90_days", group_by="book"),),
+        (one(LOANS, period="recent_3_months", group_by="book"),),
         # 채점은 답의 쉼표를 지우고 비교하므로(숫자 1,350) 서명의 쉼표도 지운다
         lambda a: (tuple(t.replace(",", "") for t in a.top_titles),),
     ),
@@ -129,14 +130,22 @@ class BenchScenario:
     reference: int | None  # 필요한 기능의 참고값
 
 
-def build_scenarios(code: str, answers: Answers) -> list[BenchScenario]:
+def _dated(call: Call, today: date) -> Call:
+    """기간 이름(`answers.PERIODS`)을 기준일의 시작일·끝일로 바꾼 기대 호출."""
+    if not isinstance(call.period, str):
+        return call
+    start, end = period_days(call.period, today)
+    return replace(call, period=(start.isoformat(), end.isoformat()))
+
+
+def build_scenarios(code: str, answers: Answers, today: date) -> list[BenchScenario]:
     out = []
     for q in QUESTIONS:
         must = tuple(v for v in q.say(answers) if v != ())
         scenario = Scenario(
             id=f"{code}-{q.id}",
             question=q.text,
-            calls=q.calls,
+            calls=tuple(tuple(_dated(c, today) for c in options) for options in q.calls),
             must_say=must,
             unsupported=q.unsupported,
             absent=MEMBER_MARKS,

@@ -100,7 +100,7 @@ async def run_admin(
             for code, library_id in libraries.items():
                 answers = await compute(session, library_id, basis.today)
                 targets = EvalLibraries(analysis_id=library_id, titles={})
-                for item in admin.build_scenarios(code, answers):
+                for item in admin.build_scenarios(code, answers, basis.today):
                     turn = await run_scenario(session, llm, profile, targets, item.scenario)
                     result = admin.score_bench(item, turn)
                     row = admin.Row(item, turn, result, admin.mismatches(item, turn))

@@ -11,6 +11,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import clock
+from app.library.analytics.periods import PeriodPreset
 from tests.conftest import Tenant
 from tests.helpers import (
     VALID_ISBN,
@@ -180,6 +181,35 @@ async def test_popular_period_preset_is_applied(
     await _loaned_book(session, library_a.id, member, isbn=VALID_ISBN, loans=3)
     assert (await _get(admin_client, period="last_30_days"))["popular"][0]["loans"] == 3
     assert (await _get(admin_client, period="last_year"))["popular"] == []
+
+
+async def test_period_presets(admin_client: AsyncClient) -> None:
+    """[library/purchase-requests] 구매 후보의 기간 / 프리셋 계산"""
+    expected = {
+        "this_month": ("2026-11-01", "2026-11-19"),
+        "last_month": ("2026-10-01", "2026-10-31"),
+        "last_30_days": ("2026-10-21", "2026-11-19"),
+        "last_90_days": ("2026-08-22", "2026-11-19"),
+        "this_year": ("2026-01-01", "2026-11-19"),
+        "last_year": ("2025-01-01", "2025-12-31"),
+        "last_365_days": ("2025-11-20", "2026-11-19"),
+    }
+    assert set(expected) == set(PeriodPreset)
+    for preset, days in expected.items():
+        period = (await _get(admin_client, period=preset))["period"]
+        assert (period["start"], period["end"]) == days, preset
+
+
+async def test_default_period(admin_client: AsyncClient) -> None:
+    """[library/purchase-requests] 구매 후보의 기간 / 기본 기간"""
+    period = (await _get(admin_client))["period"]
+    assert (period["start"], period["end"]) == ("2026-08-22", "2026-11-19")
+
+
+async def test_analytics_period_is_rejected(admin_client: AsyncClient) -> None:
+    """[library/purchase-requests] 구매 후보의 기간 / 분석의 기간 값"""
+    response = await admin_client.get("/purchase-requests/candidates", params={"period": "recent"})
+    assert response.status_code == 422
 
 
 async def test_popular_skips_books_without_isbn(

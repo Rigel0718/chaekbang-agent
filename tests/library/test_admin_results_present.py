@@ -65,8 +65,7 @@ async def test_totals_only_have_no_table(session: AsyncSession, library_a) -> No
         session,
         library_a.id,
         GET_LOAN_STATS,
-        period="this_month",
-        month=None,
+        period={"kind": "calendar", "name": "this_month"},
         group_by=None,
         top_n=10,
     )
@@ -83,8 +82,7 @@ async def test_loans_by_field(session: AsyncSession, library_a) -> None:
         session,
         library_a.id,
         GET_LOAN_STATS,
-        period="this_month",
-        month=None,
+        period={"kind": "calendar", "name": "this_month"},
         group_by="field",
         top_n=10,
     )
@@ -102,8 +100,7 @@ async def test_loans_by_axis_have_no_copy_columns(session: AsyncSession, library
         session,
         library_a.id,
         GET_LOAN_STATS,
-        period="last_month",
-        month=None,
+        period={"kind": "calendar", "name": "last_month"},
         group_by="audience",
         top_n=10,
     )
@@ -124,8 +121,7 @@ async def test_top_books(session: AsyncSession, library_a) -> None:
         session,
         library_a.id,
         GET_LOAN_STATS,
-        period="this_month",
-        month=None,
+        period={"kind": "calendar", "name": "this_month"},
         group_by="book",
         top_n=2,
     )
@@ -172,8 +168,7 @@ async def test_truncated_unborrowed(session: AsyncSession, library_a) -> None:
         session,
         library_a.id,
         LIST_UNBORROWED_BOOKS,
-        period="this_year",
-        month=None,
+        period={"kind": "calendar", "name": "this_year"},
         limit=2,
     )
     assert table.title == "안 빌린 책"

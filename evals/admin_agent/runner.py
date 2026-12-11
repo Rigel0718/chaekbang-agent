@@ -1,5 +1,6 @@
 """시나리오를 운영 에이전트 대화 service로 돌린다. 서비스와 같은 경로(`prepare_admin_turn` →
-`stream_admin_turn`)를 거쳐 가리기, 프로필, 기록이 실제와 같게 돈다. 시나리오마다 새 세션이다.
+`stream_admin_turn`)를 거쳐 가리기, 프로필, 기록이 실제와 같게 돈다. 시나리오마다 새 세션이고,
+앞 질문(`before`)이 있으면 같은 세션에서 차례로 돌려 마지막 턴에 앞 턴을 붙인다.
 
 tool 결과는 실행 기록에 없다. 그래서 프로필의 tool을 결과를 받아 두는 tool로 감싸 돌리고, 단계
 기록(입력은 tool이 고른 값만)과 순서대로 짝짓는다. 소장 도서 검색처럼 입력을 남기지 않는 tool도
@@ -7,6 +8,7 @@ tool 결과는 실행 기록에 없다. 그래서 프로필의 tool을 결과를
 입력을 남기지 않으므로 결과의 `curation_id`로 저장된 행에서 읽는다.
 """
 
+import uuid
 from dataclasses import replace
 from typing import Any
 
@@ -131,18 +133,18 @@ def library_of(libraries: EvalLibraries, scenario: Scenario) -> int:
     return libraries.curation_id if scenario.curation else libraries.analysis_id
 
 
-async def run_scenario(
+async def _run_turn(
     session: AsyncSession,
     llm: LlmClient,
     profile: Profile,
-    libraries: EvalLibraries,
-    scenario: Scenario,
-) -> TurnRecord:
-    library_id = library_of(libraries, scenario)
+    library_id: int,
+    chat_id: uuid.UUID | None,
+    question: str,
+) -> tuple[uuid.UUID, TurnRecord]:
     results: list[Any] = []
     profile = capturing(profile, results)
     prepared = await admin_chat.prepare_admin_turn(
-        session, library_id, None, scenario.question, profile_name=PROFILE_NAME
+        session, library_id, chat_id, question, profile_name=PROFILE_NAME
     )
     events = {
         e.name: e.data async for e in admin_chat.stream_admin_turn(session, llm, profile, prepared)
@@ -152,8 +154,8 @@ async def run_scenario(
     intros = await _intros(session, library_id, calls)
     action_states = await _action_states(session, library_id, calls)
     batch_states = await _batch_states(session, library_id, calls)
-    return TurnRecord(
-        question=scenario.question,
+    turn = TurnRecord(
+        question=question,
         message=answer["message"],
         unsupported=answer["unsupported"],
         status=done["status"],
@@ -163,4 +165,27 @@ async def run_scenario(
         batch_states=batch_states,
         input_tokens=input_tokens,
         output_tokens=output_tokens,
+    )
+    return prepared.session_id, turn
+
+
+async def run_scenario(
+    session: AsyncSession,
+    llm: LlmClient,
+    profile: Profile,
+    libraries: EvalLibraries,
+    scenario: Scenario,
+) -> TurnRecord:
+    library_id = library_of(libraries, scenario)
+    chat_id: uuid.UUID | None = None
+    turns: list[TurnRecord] = []
+    for question in (*scenario.before, scenario.question):
+        chat_id, turn = await _run_turn(session, llm, profile, library_id, chat_id, question)
+        turns.append(turn)
+    *earlier, last = turns
+    return replace(
+        last,
+        earlier=earlier,
+        input_tokens=sum(t.input_tokens for t in turns),
+        output_tokens=sum(t.output_tokens for t in turns),
     )

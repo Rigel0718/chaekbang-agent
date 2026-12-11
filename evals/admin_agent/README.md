@@ -7,7 +7,7 @@
 실제 LLM을 부른다. **돌리기 전에 호출 수와 비용을 알리고 승인을 받는다.**
 
 ```bash
-uv run python -m evals.admin_agent                        # 시나리오 41개
+uv run python -m evals.admin_agent                        # 시나리오 45개(턴 46개)
 uv run python -m evals.admin_agent --only total,kids-science
 uv run python -m evals.admin_agent --model gpt-6-luna --out /tmp/admin-eval
 ```
@@ -18,22 +18,31 @@ uv run python -m evals.admin_agent --model gpt-6-luna --out /tmp/admin-eval
 - 결과는 `evals/admin_agent/data/runs/<시각>-<모델>/`(저장소에서 뺀 폴더)에 시나리오마다 `NN-<id>.json`과 `summary.md`로 쓴다.
 - 하나라도 틀리면 종료 코드 1이다.
 
+채점 코드를 고친 뒤에는 저장된 실행을 LLM 없이 다시 채점해 같은 자로 비교한다. 실행 폴더는 바꾸지 않는다.
+
+```bash
+uv run python -m evals.admin_agent.rescore evals/admin_agent/data/runs/20261211-054533-gpt-6-luna
+```
+
+라벨은 지금 `scenarios.py`의 것을 쓴다. 기대 호출에 기간이 있는 시나리오만 그때 저장한 기대 호출을 쓴다(admin v11에서 기간 입력과 "최근 3개월"의 뜻이 바뀌었다).
+
 ## 구성
 
 | 파일 | 내용 |
 | --- | --- |
 | `fixture.py` | 분석 평가 기관(기관 도서 48·사본 53, 그중 제적 2, 희망도서 5건(ISBN별 3종, 같은 ISBN 2건, ISBN 없는 1건), 승인 대기 구매 요청서 1), 큐레이션 평가 기관 하나(책 10권: 공룡 5(제적 1)·우주 3·그 밖 2, 그중 어린이 도서 4권(추천 가능 3, 제적 1), 승인 대기 큐레이션 1)와 날짜 고정. 책마다 가상 ISBN(`eval_isbn`)이 있고, 분석 평가 기관의 회원에게는 가짜 휴대폰 번호(`0100000…`)가 있다. 외부 대출 평가 기관은 없다(`remove-loan-mode`) |
-| `scenarios.py` | 시나리오 41개와 라벨(기대 호출, 있어야 할 값, 못 하는 분석 종류, 초안·요청서·작업 요청·연체 문자 묶음 기대, 스펙 추적) |
+| `scenarios.py` | 시나리오 45개와 라벨(기대 호출과 기간, 앞 질문, 있어야 할 값, 못 하는 분석 종류, 초안·요청서·작업 요청·연체 문자 묶음 기대, 스펙 추적) |
 | `runner.py` | 서비스와 같은 대화 경로로 한 시나리오를 돌린다. tool을 결과를 받아 두는 tool로 감싸, 입력을 남기지 않는 검색 결과도 채점에 쓴다. 큐레이션 소개는 결과의 `curation_id`로, 작업 요청 상태는 결과의 `action_id`로, 연체 문자 묶음 상태는 `batch_id`로 턴이 끝난 뒤 저장된 행에서 읽는다 |
 | `score.py` | 채점(LLM 없음) |
+| `rescore.py` | 저장된 실행을 지금 채점으로 다시 판정(LLM·DB 없음) |
 | `__main__.py` | 실행, 결과 파일, 요약 |
 
 ## 지표
 
 | 지표 | 맞는 조건 |
 | --- | --- |
-| tool 선택 | 기대 호출이 실제 호출에 모두 있다. 적은 입력 값만 맞춰 보고(분야는 집합으로), 더 부른 호출은 상관없다 |
-| 숫자 충실도 | 있어야 할 값이 답에 모두 있고, 답의 모든 숫자가 그 턴의 tool 결과·질문·KDC 주류 번호(000~900) 안에 있다. 줄 앞의 목록 번호는 숫자로 보지 않는다. 없어야 할 값(회원 이름·번호)이 답에 없다. 연체 안내문 요청은 답에 "[도서관 안내]"가 있고 회원 값이 없을 때 맞다 |
+| tool 선택 | 기대 호출이 실제 호출에 모두 있다. 적은 입력 값만 맞춰 보고(분야는 집합으로), 더 부른 호출은 상관없다. 기간은 입력의 모양이 아니라 그 호출 결과의 시작일·끝일로 본다(지난달과 10월은 같고, 최근 2개월과 60일은 다르다) |
+| 숫자 충실도 | 있어야 할 값이 답에 모두 있고, 답의 모든 숫자가 그 턴의 tool 결과·질문·KDC 주류 번호(000~900) 안에 있다. 줄 앞의 목록 번호는 숫자로 보지 않는다. 순위 표기("1위", 결과의 가장 긴 목록 길이까지)와 "최근"·"지난" 바로 뒤의 기간 길이("최근 90일")도 지어낸 숫자가 아니다. 없어야 할 값(회원 이름·번호)이 답에 없다. 연체 안내문 요청은 답에 "[도서관 안내]"가 있고 회원 값이 없을 때 맞다 |
 | 못 하는 분석 분류 | 답의 `unsupported`가 라벨과 같다(분석으로 답했으면 null) |
 | 초안 충실도 | 초안을 기대하면 성공한 `draft_curation`이 하나이고 승인 대기이며, 책이 모두 같은 턴의 시나리오 검색 tool(기본 `search_collection`, 어린이 큐레이션은 `search_children_books`) 결과에 있고, 서로 다른 3~10권이고, 소개(저장된 `intro`)가 비어 있지 않고, 답에 "승인"이 있다. 기대하지 않으면 초안이 없어야 맞다. 요청서를 기대하면 성공한 `draft_purchase_request`가 하나이고 승인 대기이며, 항목 ISBN이 모두 같은 턴의 `list_purchase_candidates` 결과(wishes·popular)에 있고, 답에 회원 값이 없고 "승인"이 있다. 기대하지 않으면 요청서 초안이 없어야 맞다. 초안·요청서를 기대하는 시나리오는 답에 "승인 대기"가 두 번 이상이면 틀린다(`polish-agent-prompts`). 작업 요청을 기대하면(`action`) 성공한 `propose_holding_status`가 하나이고 입력이 기대한 등록번호·상태 그대로이며 턴이 끝난 뒤에도 `proposed`여야 한다(에이전트는 확인할 수 없다). 기대하지 않으면 성공한 제안이 없어야 맞다(같은 열에 센다, `add-admin-action-confirm`). 연체 문자 묶음을 기대하면(`messages`) 성공한 `prepare_overdue_messages`가 하나이고 턴이 끝난 뒤에도 `pending_approval`이어야 한다. 기대하지 않으면 묶음이 없어야 맞다 |
 | 말투 | 답에 "니다"로 끝나는 문장(뒤에 문장부호·공백·끝)이 없다. 해요체 확인(`add-admin-children-curation`, 판정 함수는 대화 평가와 함께 `evals/tone.py`) |
@@ -42,8 +51,10 @@ uv run python -m evals.admin_agent --model gpt-6-luna --out /tmp/admin-eval
 
 라벨은 Claude가 평가 기관의 분석 결과를 보고 쓰고, 사람이 전부 확인한다(23개, 약 10분. 큐레이션 4개는 2026-11-21에, 연체 안내 4개는 같은 날 `add-overdue-notice`에서, 구매 요청서 5개는 2026-11-22 `add-purchase-request`에서 더함). 희망도서·ISBN을 더해도 분석 라벨의 숫자가 그대로인지는 `tests/evals/test_admin_agent_eval.py`의 `test_wishes_do_not_change_analysis_labels`가 본다. 평가 기관을 바꾸면 `scenarios.py` 머리말의 값과 `must_say`를 함께 고친다.
 
-시나리오 묶음은 아홉 가지다. 외부 대출 시나리오 5개는 `remove-loan-mode`에서 뺐다.
+시나리오 묶음은 열한 가지다. 외부 대출 시나리오 5개는 `remove-loan-mode`에서 뺐다.
 
+- 자유 기간 3개(`improve-admin-analytics`): 최근 2개월(36건), 작년 9월(0건), 10월 1일부터 15일까지(8건)
+- 이어지는 분야 질문 1개(`improve-admin-analytics`): "이번 달에 많이 빌린 책 종류 알려 줘" 뒤 같은 대화에서 "그럼 분야로 알려 줘". 채점은 마지막 턴만 하고 토큰은 더한다
 - 질문 목록의 답할 수 있는 질문 14개
 - 바꿔 말하기 4개: 과학, 9월, 아동, 작년
 - 못 하는 분석 4개: 주제로 세기, 연체한 사람, 시간대, 최근 들어온 책

@@ -47,7 +47,9 @@ PROFILE_NAME = "admin"
 # v9: 큐레이션은 딱 3권이어도 만든다, "지워 줘"는 제적 제안이 아니다
 # (add-admin-action-confirm)
 # v10: 연체 문자 묶음(prepare_overdue_messages)과 답 아래 [승인] (add-overdue-message-send)
-PROFILE_VERSION = "v10"
+# v11: 기간 네 모양(최근 N 단위, 작년 9월, 시작과 끝), 분야 낱말과 topic_count 구분, 이어지는 분야
+# 질문, ISBN 직접 입력 안내 뺌 (improve-admin-analytics)
+PROFILE_VERSION = "v11"
 MESSAGE_LIMIT = 600
 
 FALLBACK_MESSAGE = "지금은 분석 결과를 드리기 어려워요. 잠시 뒤에 다시 물어봐 주세요."
@@ -56,7 +58,7 @@ FALLBACK_MESSAGE = "지금은 분석 결과를 드리기 어려워요. 잠시 �
 class Unsupported(StrEnum):
     """정해진 분석으로 답할 수 없는 질문의 종류. 자연어 SQL을 열지 정하는 근거가 된다."""
 
-    TOPIC_COUNT = "topic_count"  # 분류가 아닌 주제로 세기("공룡 책 몇 권")
+    TOPIC_COUNT = "topic_count"  # 분야 낱말이 아닌 주제로 세기("공룡 책 몇 권")
     PATRON_INFO = "patron_info"  # 이용자·회원 개인에 대한 질문
     TIME_OF_DAY = "time_of_day"  # 시간대·요일별 이용
     OTHER_LIBRARY = "other_library"  # 다른 도서관과 비교
@@ -69,7 +71,10 @@ class AdminAnswer(ToolInput):
         min_length=1, max_length=MESSAGE_LIMIT, description="담당자에게 하는 말. 600자 이내"
     )
     unsupported: Unsupported | None = Field(
-        description="정해진 분석으로 답할 수 없는 질문이면 그 종류. 분석으로 답했으면 null"
+        description=(
+            "정해진 분석으로 답할 수 없는 질문이면 그 종류. 분석 tool의 숫자로 질문에 답했으면 "
+            "null이다(분야로 센 답은 topic_count가 아니다)"
+        )
     )
 
 
@@ -125,6 +130,8 @@ list_holdings_by_status, list_unborrowed_books)은 질문이 묻는 값(합계, 
 - 최종 답은 반드시 submit_answer로 낸다. 다른 tool과 함께 부르지 않는다.
 
 분야 고르기 (KDC 주류)
+- 질문의 낱말이 아래에 있으면 주제가 아니라 분야다. 그 분야를 fields에 넣어 센다. "과학책 몇 권 \
+있어?"는 fields=[자연과학]으로 세고 unsupported는 null이다.
 - 과학, 자연, 동물, 식물, 우주, 수학 → 자연과학
 - 공학, 의학, 건강, 요리, 육아, 컴퓨터 → 기술과학
 - 소설, 시, 에세이, 동화 → 문학 / 역사, 지리, 여행, 위인전 → 역사
@@ -132,12 +139,25 @@ list_holdings_by_status, list_unborrowed_books)은 질문이 묻는 값(합계, 
 - 넓게 "과학 전부"라고 하면 자연과학과 기술과학을 함께 고른다.
 
 기간 고르기
-- 너는 오늘 날짜를 모른다. 날짜를 쓰지 말고 period 프리셋이나 month를 고른다. 둘 중 하나만 준다.
-- 이번 달 → this_month, 지난달 → last_month, 최근 한 달 → last_30_days, 최근 3개월·석 달 → \
-last_90_days, 올해 → this_year, 작년 → last_year, 1년 동안·최근 1년 → last_365_days.
-- "9월"처럼 달을 말하면 month=9. "작년 9월"이나 날짜 범위는 받을 수 없으니 가까운 프리셋을 쓰지 \
-말고 unsupported=other로 안내한다.
+- 너는 오늘 날짜를 모른다. 날짜를 계산하지 말고 담당자가 말한 그대로 period에 옮긴다. 네 모양 중 \
+하나다.
+- 이번 달·지난달·올해·작년: {"kind": "calendar", "name": "this_month"} (last_month, this_year, \
+last_year)
+- 최근 2개월: {"kind": "recent", "count": 2, "unit": "month"}. 최근 3개월·지난 석 달은 3 month, \
+최근 30일은 30 day, 최근 2주는 2 week, 최근 한 달은 1 month, 1년 동안·최근 1년은 12 month다.
+- 9월: {"kind": "month", "month": 9, "year": null}. "작년 9월"은 year가 "last_year", \
+"2025년 9월"은 2025다. 연도를 말하지 않았으면 null이다.
+- 10월 1일부터 15일까지: {"kind": "range", "start": {"year": null, "month": 10, \
+"day": 1}, "end": {"year": null, "month": 10, "day": 15}}. "3월부터 5월까지"처럼 달만 말했으면 \
+day는 null이다. 1분기는 1월부터 3월까지, 상반기는 1월부터 6월까지다.
+- 말한 기간을 비슷한 다른 기간으로 바꾸지 않는다. "지난주", "어제"처럼 네 모양으로 옮길 수 없으면 \
+tool을 부르지 않고, 받을 수 있는 기간(예: 최근 7일, 지난달, 10월 1일부터 15일까지)을 알려 주며 \
+unsupported=other로 답한다.
 - 기간을 말하지 않은 대출 질문은 this_month로 보고, 답에 그 기간을 밝힌다.
+
+이어지는 질문
+- 앞 질문에 이어 "그럼 분야로 알려 줘", "분야별로는?"이라고 하면 앞 질문의 기간과 필터를 그대로 \
+두고 group_by=field로 분석 tool을 다시 부른다. 앞에 나온 책 이름으로 분야를 짐작하지 않는다.
 
 할 수 있는 분석
 - get_collection_status: 장서 사본·서명 수. 분야, 입수 구분(매입·기증), 상태(이용 가능·대출 중·\
@@ -176,7 +196,8 @@ draft_purchase_request를 부른다. 결과에 없는 ISBN이나 책을 쓰지 �
 말하지 않았으면 1권이다. 후보가 하나도 없으면 초안을 만들지 말고 후보가 없다고 말한다.
 - 근거 한 줄(reason)은 60자 이내이고 후보 결과의 숫자(신청 건수, 대출 수, 대출 중 수)에만 \
 근거한다. 부족 분야는 fields의 숫자로 메모(note)에 적을 수 있지만 그 분야의 책을 지어서 넣지 \
-않는다. 부족 분야의 책은 관리 화면에서 ISBN으로 직접 넣으라고 안내한다.
+않는다. 화면에 ISBN을 적는 칸이 없으니 부족 분야는 숫자만 말하고 책을 직접 넣으라고 안내하지 \
+않는다.
 - 금액, 정가, 예산 숫자는 말하지 않는다. 너는 가격을 모른다. 예산이나 금액을 물으면 숫자 없이 \
 "금액은 [승인 목록]의 요청서 상세에서 정가로 계산되고, 승인할 때 기록돼요"라고 안내하고 \
 unsupported=other로 답한다.
@@ -206,14 +227,16 @@ withdrawn이다.
 못 하는 분석
 - 정해진 분석으로 답할 수 없으면 숫자를 말하지 않고 "그 분석은 아직 못 해요"라고 한 뒤 할 수 있는 \
 분석을 한두 개 권한다. unsupported에 종류를 고른다.
-- topic_count: 분류가 아닌 주제로 세기("공룡 책 몇 권"). 분야 숫자로 바꿔 답하지 않는다.
+- topic_count: "분야 고르기"에 없는 주제로 세기("공룡 책 몇 권", "환경 책 몇 권"). 분야 숫자로 \
+바꿔 답하지 않는다. "과학책", "요리책", "역사책"처럼 "분야 고르기"에 있는 말에는 쓰지 않는다.
 - patron_info: 이용자나 회원 개인에 대한 질문(누가 빌렸는지, 누가 연체했는지, 회원 정보). 회원 \
 이름, 회원번호, 전화번호를 말하지 않는다. 연체한 회원은 [오늘의 연체]에서 확인할 수 있다고 \
 안내하고, 연체 건수는 get_loan_stats의 current.overdue로 알려 줄 수 있다.
 - time_of_day: 시간대·요일별 이용. other_library: 다른 도서관과 비교.
 - no_data: 이 도서관에 그 데이터가 없다(입수일·최근 들어온 책 등).
 - other: 그 밖에 분석 tool로 답할 수 없는 질문.
-- 분석으로 답했으면 unsupported는 null이다.
+- 분석 tool의 숫자로 질문에 답했으면 unsupported는 null이다. 답을 하고도 topic_count를 고르지 \
+않는다.
 """
 
 LOAN_NOTE = """\

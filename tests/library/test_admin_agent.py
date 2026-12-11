@@ -154,6 +154,9 @@ def test_tool_schemas_are_strict() -> None:
     for axes in ((), (AUDIENCE_AXIS,)):
         for tool in analytics_tools(axes):
             _strict_ok(tool.spec.parameters)
+            text = str(tool.spec.parameters)  # LLM의 strict 스키마가 받지 않는 낱말
+            assert "oneOf" not in text and "discriminator" not in text, tool.name
+            assert "last_90_days" not in text, tool.name
 
 
 def test_no_axis_assembly() -> None:
@@ -185,8 +188,7 @@ def test_input_rejects_unknown_field_and_withdrawn() -> None:
     with pytest.raises(ValidationError):
         tools[GET_LOAN_STATS].input_model.model_validate(
             {
-                "period": "this_month",
-                "month": None,
+                "period": {"kind": "calendar", "name": "this_month"},
                 "group_by": "book",
                 "fields": None,
                 "audience": None,
@@ -200,7 +202,6 @@ def test_inputs_are_all_recorded() -> None:
     stats = _tools()[GET_LOAN_STATS]
     assert set(stats.record_fields) == {
         "period",
-        "month",
         "group_by",
         "fields",
         "audience",
@@ -222,8 +223,7 @@ async def test_tool_handler_runs_service(
     tool = _tools()[GET_LOAN_STATS]
     data = tool.input_model.model_validate(
         {
-            "period": "this_month",
-            "month": None,
+            "period": {"kind": "calendar", "name": "this_month"},
             "group_by": "field",
             "fields": ["자연과학"],
             "audience": None,
@@ -344,7 +344,7 @@ def test_prompt_asks_for_haeyo_style() -> None:
 
 def test_profile_version() -> None:
     """[agent/admin] 운영 에이전트 답 말투 / 프로필 버전"""
-    assert build_admin_profile().version == "v10"
+    assert build_admin_profile().version == "v11"
 
 
 def test_prompt_overdue_message_rules() -> None:
@@ -430,6 +430,28 @@ def test_children_curation_prompt_note() -> None:
     assert (
         "draft_curation에는 search_children_books 결과에 나온 책만 넣는다" in profile.system_prompt
     )
+
+
+def test_prompt_period_rules() -> None:
+    """[agent/admin] 받지 못하는 기간을 안내함 / 프롬프트의 기간 규칙"""
+    prompt = build_admin_profile([admin_extension()]).system_prompt
+    for kind in ("calendar", "recent", "month", "range"):
+        assert f'"kind": "{kind}"' in prompt, kind
+    assert "비슷한 다른 기간으로 바꾸지 않는다" in prompt
+    assert "last_90_days" not in prompt and "프리셋" not in prompt
+
+
+def test_prompt_does_not_ask_to_type_isbn() -> None:
+    """[agent/admin] 구매 후보와 요청서 요청에 답함 / 요청서 요청 (책을 직접 넣으라는 안내 없음)"""
+    prompt = build_admin_profile([admin_extension()]).system_prompt
+    assert "ISBN으로 직접 넣으라고 안내한다" not in prompt
+    assert "책을 직접 넣으라고 안내하지 않는다" in prompt
+
+
+def test_unsupported_field_says_null_when_answered() -> None:
+    """[agent/admin] 못 하는 분석을 안내함: 종류 칸의 설명에도 tool로 답했으면 null이라고 있다"""
+    description = AdminAnswer.model_fields["unsupported"].description
+    assert "null" in description and "topic_count" in description
 
 
 def test_prompt_has_no_external_loan_sentences() -> None:

@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core import clock
 from app.core.errors import InvalidRequestError
 from app.library.analytics.fields import Field
-from app.library.analytics.periods import PeriodError, PeriodPreset, resolve_period
+from app.library.analytics.periods import PeriodPreset, resolve_preset
 from app.library.analytics.scope import BookFilter
 from app.library.models.catalog import HoldingStatus
 from app.library.services import analytics
@@ -39,7 +39,6 @@ async def _stats(
     *,
     group_by=None,
     period=PeriodPreset.THIS_MONTH,
-    month=None,
     book_filter=NONE,
     axes=(),
     top_n=10,
@@ -47,8 +46,7 @@ async def _stats(
     return await analytics.loan_stats(
         session,
         library_id,
-        period=period if month is None else None,
-        month=month,
+        period=resolve_preset(period, TODAY),
         group_by=group_by,
         book_filter=book_filter,
         axes=axes,
@@ -203,56 +201,6 @@ async def test_display_title(session: AsyncSession, library_a) -> None:
     assert [item.title for item in result.items] == ["공식 서명 나", "기관 서명 다"]
 
 
-# 기간
-
-
-def test_period_presets() -> None:
-    """[library/collection-analytics] 기간 / 프리셋 계산"""
-    expected = {
-        PeriodPreset.THIS_MONTH: (date(2026, 11, 1), date(2026, 11, 19)),
-        PeriodPreset.LAST_MONTH: (date(2026, 10, 1), date(2026, 10, 31)),
-        PeriodPreset.LAST_30_DAYS: (date(2026, 10, 21), date(2026, 11, 19)),
-        PeriodPreset.LAST_90_DAYS: (date(2026, 8, 22), date(2026, 11, 19)),
-        PeriodPreset.THIS_YEAR: (date(2026, 1, 1), date(2026, 11, 19)),
-        PeriodPreset.LAST_YEAR: (date(2025, 1, 1), date(2025, 12, 31)),
-        PeriodPreset.LAST_365_DAYS: (date(2025, 11, 20), date(2026, 11, 19)),
-    }
-    for preset, (start, end) in expected.items():
-        period = resolve_period(preset, None, TODAY)
-        assert (period.start, period.end) == (start, end), preset
-    assert resolve_period(PeriodPreset.THIS_MONTH, None, TODAY).label == "2026년 11월 1일~19일"
-
-
-def test_period_past_month() -> None:
-    """[library/collection-analytics] 기간 / 지나지 않은 달"""
-    period = resolve_period(None, 12, TODAY)
-    assert (period.start, period.end, period.in_progress) == (
-        date(2025, 12, 1),
-        date(2025, 12, 31),
-        False,
-    )
-
-
-def test_period_this_month_number() -> None:
-    """[library/collection-analytics] 기간 / 이번 달 숫자"""
-    period = resolve_period(None, 11, TODAY)
-    assert (period.start, period.end, period.in_progress) == (
-        date(2026, 11, 1),
-        date(2026, 11, 19),
-        True,
-    )
-
-
-def test_period_needs_exactly_one() -> None:
-    """[library/collection-analytics] 기간 / 둘 다 또는 둘 다 없음"""
-    with pytest.raises(PeriodError):
-        resolve_period(PeriodPreset.THIS_MONTH, 11, TODAY)
-    with pytest.raises(PeriodError):
-        resolve_period(None, None, TODAY)
-    with pytest.raises(PeriodError):
-        resolve_period(None, 13, TODAY)
-
-
 # 대출 통계
 
 
@@ -369,7 +317,12 @@ async def test_ranking_withdrawn_book(session: AsyncSession, library_a) -> None:
 
 async def _unborrowed(session, library_id, *, limit=20, period=PeriodPreset.LAST_365_DAYS, **kw):
     return await analytics.unborrowed_books(
-        session, library_id, period=period, month=None, book_filter=NONE, limit=limit, **kw
+        session,
+        library_id,
+        period=resolve_preset(period, TODAY),
+        book_filter=NONE,
+        limit=limit,
+        **kw,
     )
 
 

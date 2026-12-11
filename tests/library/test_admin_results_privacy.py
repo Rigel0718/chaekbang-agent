@@ -67,13 +67,13 @@ def _inputs(name: str) -> list[dict[str, Any]]:
         rest = [{"group_by": g} for g in (None, "field", "status", "acquisition_type", "audience")]
     elif name == GET_LOAN_STATS:
         rest = [
-            {"period": "last_365_days", "month": None, "group_by": g, "top_n": 20}
+            {"period": {"kind": "recent", "count": 12, "unit": "month"}, "group_by": g, "top_n": 20}
             for g in (None, "field", "book", "audience")
         ]
     elif name == LIST_HOLDINGS_BY_STATUS:
         rest = [{"status": s, "limit": 50} for s in ("lost", "damaged", "on_loan")]
     else:
-        rest = [{"period": "this_year", "month": None, "limit": 50}]
+        rest = [{"period": {"kind": "calendar", "name": "this_year"}, "limit": 50}]
     return [{**f, **r} for f, r in itertools.product(filters, rest)]
 
 

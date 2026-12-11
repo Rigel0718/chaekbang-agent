@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import clock
 from app.features.children.analytics import AUDIENCE_AXIS
-from app.library.analytics.periods import PeriodPreset
+from app.library.analytics.periods import PeriodPreset, resolve_preset
 from app.library.analytics.scope import BookFilter
 from app.library.services import analytics
 from tests.helpers import add_audience
@@ -71,8 +71,7 @@ async def test_children_loans(session: AsyncSession, library_a) -> None:
     result = await analytics.loan_stats(
         session,
         library_a.id,
-        period=PeriodPreset.THIS_MONTH,
-        month=None,
+        period=resolve_preset(PeriodPreset.THIS_MONTH, TODAY),
         group_by="audience",
         book_filter=BookFilter(),
         axes=AXES,

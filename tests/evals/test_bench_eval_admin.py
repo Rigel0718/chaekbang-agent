@@ -7,16 +7,17 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.features.children.analytics import AUDIENCE_AXIS
-from app.library.analytics.periods import PeriodPreset
+from app.library.analytics.periods import resolve_period
 from app.library.analytics.scope import BookFilter
 from app.library.services import analytics
 from evals.admin_agent.fixture import TODAY, build_libraries, fixed_clock
 from evals.admin_agent.score import ToolCallRecord, TurnRecord, score
 from evals.bench_eval import admin
-from evals.bench_eval.answers import Answers, _top, compute, dormant_members
+from evals.bench_eval.answers import PERIODS, Answers, _top, compute, dormant_members
 from evals.bench_eval.common import Basis
-from tests.helpers import add_holding, add_library, add_library_book, add_member
+from tests.helpers import add_holding, add_library, add_library_book, add_loan, add_member
 
+BASIS_DAY = date(2026, 12, 11)
 ANSWERS = Answers(
     copies=3131,
     children_copies=1350,
@@ -37,7 +38,9 @@ ANSWERS = Answers(
 
 def item(question_id: str, answers: Answers = ANSWERS) -> admin.BenchScenario:
     [found] = [
-        s for s in admin.build_scenarios("11134717", answers) if s.scenario.id.endswith(question_id)
+        s
+        for s in admin.build_scenarios("11134717", answers, BASIS_DAY)
+        if s.scenario.id.endswith(question_id)
     ]
     return found
 
@@ -52,8 +55,7 @@ async def _loans(session, library_id, period, **filters):
     return await analytics.loan_stats(
         session,
         library_id,
-        period=period,
-        month=None,
+        period=resolve_period(PERIODS[period], TODAY),
         group_by=filters.pop("group_by", None),
         book_filter=filters.pop("book_filter", BookFilter()),
         axes=(AUDIENCE_AXIS,),
@@ -71,17 +73,17 @@ async def test_answers_match_analytics_service(session: AsyncSession) -> None:
             session, lib, group_by="audience", book_filter=BookFilter(), axes=(AUDIENCE_AXIS,)
         )
         by_audience = {g.key: g.copies for g in status.groups}
-        this_month = await _loans(session, lib, PeriodPreset.THIS_MONTH)
+        this_month = await _loans(session, lib, "this_month")
         children = await _loans(
             session,
             lib,
-            PeriodPreset.THIS_MONTH,
+            "this_month",
             book_filter=BookFilter(axes={"audience": "children"}),
         )
-        last_month = await _loans(session, lib, PeriodPreset.LAST_MONTH)
-        last_year = await _loans(session, lib, PeriodPreset.LAST_YEAR)
-        fields = await _loans(session, lib, PeriodPreset.LAST_90_DAYS, group_by="field")
-        books = await _loans(session, lib, PeriodPreset.LAST_90_DAYS, group_by="book")
+        last_month = await _loans(session, lib, "last_month")
+        last_year = await _loans(session, lib, "last_year")
+        fields = await _loans(session, lib, "recent_3_months", group_by="field")
+        books = await _loans(session, lib, "recent_3_months", group_by="book")
     assert answers.copies == status.copies == 51
     assert (answers.children_copies, answers.general_copies) == (
         by_audience["children"],
@@ -158,7 +160,7 @@ def test_needed_section_in_summary() -> None:
         admin.Row(
             s, turn("안 돼요.", "no_data"), score(s.scenario, turn("안 돼요.", "no_data")), []
         )
-        for s in admin.build_scenarios("11134717", ANSWERS)
+        for s in admin.build_scenarios("11134717", ANSWERS, BASIS_DAY)
     ]
     lines = admin.summary_lines([], rows)
     section = lines[lines.index("### 필요한 기능") :]
@@ -166,7 +168,7 @@ def test_needed_section_in_summary() -> None:
     assert "11134717-dormant-members" in joined and "| 25 |" in joined
     assert "11134717-new-members" in joined and "| 13 |" in joined
     assert "who-overdue" not in joined
-    assert [s.scenario.id for s in admin.build_scenarios("1", ANSWERS) if s.needed] == [
+    assert [s.scenario.id for s in admin.build_scenarios("1", ANSWERS, BASIS_DAY) if s.needed] == [
         "1-dormant-members",
         "1-new-members",
     ]
@@ -238,3 +240,21 @@ def test_by_audience_filter_path() -> None:
         item("by-audience"), turn("어린이 1350권, 일반 1781권이에요.", calls=calls)
     )
     assert result.tool_ok and result.numbers_ok
+
+
+async def test_recent_three_months_days(session: AsyncSession) -> None:
+    """[platform/bench-agent-evals] 운영 분석 정답 계산 / 최근 3개월의 날짜"""
+    for question in ("busy-field", "top-book"):
+        [[expected]] = item(question).scenario.calls
+        assert expected.period == ("2026-09-12", "2026-12-11")
+    library_id = (await add_library(session))["id"]
+    who = await add_member(session, library_id, "M1")
+    for n, (title, days) in enumerate(
+        (("경계 안", [date(2026, 9, 12)]), ("경계 밖", [date(2026, 9, 10), date(2026, 9, 11)]))
+    ):
+        book = await add_library_book(session, library_id, None, title=title)
+        holding = await add_holding(session, library_id, book["id"], f"H{n}")
+        for day in days:
+            await add_loan(session, holding, who, loaned_on=day, returned_on=day)
+    answers = await compute(session, library_id, BASIS_DAY)
+    assert (answers.top_titles, answers.top_loans) == (("경계 안",), 1)

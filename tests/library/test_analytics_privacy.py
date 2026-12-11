@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import clock
 from app.library.analytics.fields import Field
-from app.library.analytics.periods import PeriodPreset
+from app.library.analytics.periods import PeriodPreset, resolve_preset
 from app.library.analytics.scope import BookFilter
 from app.library.services import analytics
 from tests.library.analytics_helpers import TODAY, book, kind_axis, loan, member
@@ -41,8 +41,7 @@ async def _all_results(session, library_id, axes):
                 await analytics.loan_stats(
                     session,
                     library_id,
-                    period=PeriodPreset.LAST_365_DAYS,
-                    month=None,
+                    period=resolve_preset(PeriodPreset.LAST_365_DAYS, TODAY),
                     group_by=key,
                     book_filter=book_filter,
                     axes=axes,
@@ -64,8 +63,7 @@ async def _all_results(session, library_id, axes):
             await analytics.unborrowed_books(
                 session,
                 library_id,
-                period=PeriodPreset.THIS_MONTH,
-                month=None,
+                period=resolve_preset(PeriodPreset.THIS_MONTH, TODAY),
                 book_filter=book_filter,
                 axes=axes,
                 limit=50,
