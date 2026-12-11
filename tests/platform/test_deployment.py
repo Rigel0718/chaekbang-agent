@@ -268,20 +268,42 @@ def _ci_steps() -> list[str]:
 def test_ci_runs_lint_and_tests() -> None:
     """[platform/deployment] CI / CI 작업 내용"""
     workflow = _yaml(CI)
-    # PyYAML은 `on:`을 True로 읽는다
-    triggers = workflow.get("on", workflow.get(True))
-    assert triggers["push"]["branches"] == ["main"]
-    assert "pull_request" in triggers
     runs = _ci_steps()
     assert "uv run ruff check ." in runs
     assert "uv run ruff format --check ." in runs
     assert "uv run pytest" in runs
-    db = workflow["jobs"]["test"]["services"]["db"]
-    assert db["image"] == _yaml(DEV_COMPOSE)["services"]["db"]["image"]
-    for step in workflow["jobs"]["test"]["steps"]:
-        uses = step.get("uses")
-        if uses:
-            assert "@" in uses and not uses.endswith(("@main", "@master")), uses
+    for name, job in workflow["jobs"].items():
+        db = job["services"]["db"]
+        assert db["image"] == _yaml(DEV_COMPOSE)["services"]["db"]["image"], name
+        for step in job["steps"]:
+            uses = step.get("uses")
+            if uses:
+                assert "@" in uses and not uses.endswith(("@main", "@master")), uses
+
+
+def test_ci_runs_only_on_pull_requests() -> None:
+    """[platform/deployment] CI / pull request에서만 돈다"""
+    workflow = _yaml(CI)
+    # PyYAML은 `on:`을 True로 읽는다
+    triggers = workflow.get("on", workflow.get(True))
+    assert list(triggers) == ["pull_request"]
+    assert not triggers["pull_request"], "대상 브랜치를 거르지 않는다"
+
+
+def test_ci_cancels_older_run_of_same_pull_request() -> None:
+    """[platform/deployment] CI / 같은 pull request의 이전 실행 취소"""
+    concurrency = _yaml(CI)["concurrency"]
+    assert "github.event.pull_request.number" in concurrency["group"]
+    assert concurrency["cancel-in-progress"] is True
+
+
+def test_release_check_runs_only_for_main() -> None:
+    """[platform/deployment] 배포 전 검사 / main으로 갈 때만"""
+    jobs = _yaml(CI)["jobs"]
+    assert set(jobs) == {"test", "release"}, "보호 규칙의 필수 검사 이름이다"
+    assert "if" not in jobs["test"]
+    assert jobs["release"]["if"] == "github.base_ref == 'main'"
+    assert "bash deploy/check_release.sh" in [s.get("run") for s in jobs["release"]["steps"]]
 
 
 def test_ci_uses_no_secrets() -> None:
@@ -385,7 +407,8 @@ def test_ci_has_no_deploy_access() -> None:
     text = CI.read_text(encoding="utf-8")
     assert "google-github-actions" not in text
     assert "id-token" not in text
-    assert "environment" not in _yaml(CI)["jobs"]["test"]
+    for name, job in _yaml(CI)["jobs"].items():
+        assert "environment" not in job, name
     for name in DEPLOY_SECRETS:
         assert name not in text, name
 
@@ -641,3 +664,131 @@ def test_deploy_readme_names_the_same_secrets() -> None:
     section = readme.split("## 14. 버튼으로 배포", 1)[1]
     rows = set(re.findall(r"^\| `([A-Z0-9_]+)` \|", section, flags=re.MULTILINE))
     assert rows == DEPLOY_SECRETS
+
+
+# --- 배포 전 검사 스크립트: 가짜 git·uv·docker·curl로 돌려 본다 ---
+
+RELEASE_SCRIPT = DEPLOY / "check_release.sh"
+
+FAKE_RELEASE_GIT = """#!/usr/bin/env bash
+echo "git $*" >> "$FAKE_LOG"
+if [ "$1 $2" = "worktree add" ]; then mkdir -p "$4"; fi
+"""
+
+# `python -c <코드> tables|rows`의 마지막 인자로 무엇을 묻는지 안다
+FAKE_RELEASE_UV = """#!/usr/bin/env bash
+case "${@: -1}" in
+  tables) echo "uv tables" >> "$FAKE_LOG"; echo "${FAKE_TABLES:-0}" ;;
+  rows)
+    echo "uv rows" >> "$FAKE_LOG"
+    if [ -e "$FAKE_STATE/started" ]; then loans="${FAKE_LOANS_AFTER:-7}"; else loans=7; fi
+    printf 'libraries=2\nloans=%s\n' "$loans" ;;
+  *) echo "uv $*" >> "$FAKE_LOG" ;;
+esac
+"""
+
+FAKE_RELEASE_DOCKER = """#!/usr/bin/env bash
+echo "docker $*" >> "$FAKE_LOG"
+case "$1" in
+  build) exit "${FAKE_BUILD_RC:-0}" ;;
+  run) touch "$FAKE_STATE/started" ;;
+  inspect) echo "${FAKE_RUNNING:-true}" ;;
+  logs) echo "app log line" ;;
+esac
+"""
+
+
+def _run_release(tmp_path: Path, **fake: str) -> _DeployRun:
+    """가짜 명령만 보이는 환경에서 배포 전 검사를 돌린다. 진짜 DB와 Docker는 건드리지 않는다."""
+    home = tmp_path / "home"
+    state = tmp_path / "state"
+    bin_dir = tmp_path / "bin"
+    for folder in (home, state, bin_dir):
+        folder.mkdir(parents=True)
+    commands = {
+        "git": FAKE_RELEASE_GIT,
+        "uv": FAKE_RELEASE_UV,
+        "docker": FAKE_RELEASE_DOCKER,
+        "curl": FAKE_CURL,
+    }
+    for name, body in commands.items():
+        path = bin_dir / name
+        path.write_text(body, encoding="utf-8")
+        path.chmod(0o755)
+    result = subprocess.run(
+        ["bash", str(RELEASE_SCRIPT)],
+        stdin=subprocess.DEVNULL,
+        env={
+            "HOME": str(home),
+            "TMPDIR": str(tmp_path),
+            "PATH": f"{bin_dir}:/usr/bin:/bin",
+            "FAKE_LOG": str(home / "calls.log"),
+            "FAKE_STATE": str(state),
+            "DATABASE_URL": "postgresql+asyncpg://u:p@localhost:5432/check",
+            "RELEASE_CHECK_TRIES": "3",
+            "RELEASE_CHECK_INTERVAL": "0",
+            **fake,
+        },
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    return _DeployRun(result, home)
+
+
+def test_release_check_starts_new_image_on_old_data(tmp_path: Path) -> None:
+    """[platform/deployment] 배포 전 검사 / 새 이미지가 이전 데이터 위에서 뜸"""
+    run = _run_release(tmp_path)
+    assert run.code == 0, run.output
+    order = [
+        run.index("uv tables"),
+        run.index("git worktree add"),
+        run.index("alembic upgrade head"),
+        run.index("scripts/seed.py"),
+        run.index("uv rows"),
+        run.index("docker build"),
+        run.index("docker run"),
+        run.index("curl "),
+    ]
+    assert order == sorted(order)
+    assert run.calls.count("uv rows") == 2
+    assert "origin/main" in run.calls[run.index("git worktree add")]
+    assert "/ui/login/" in run.calls[run.index("curl ")]
+    # 만든 컨테이너와 worktree를 치운다
+    assert run.called("docker rm -f") and run.called("git worktree remove")
+
+
+def test_release_check_stops_when_build_fails(tmp_path: Path) -> None:
+    """[platform/deployment] 배포 전 검사 / 이미지를 만들지 못함"""
+    run = _run_release(tmp_path, FAKE_BUILD_RC="1")
+    assert run.code != 0
+    assert run.called("docker build")
+    assert not run.called("docker run")
+
+
+@pytest.mark.parametrize(
+    "fake", [{"FAKE_HTTP": "000"}, {"FAKE_HTTP": "000", "FAKE_RUNNING": "false"}]
+)
+def test_release_check_fails_when_app_does_not_start(tmp_path: Path, fake: dict[str, str]) -> None:
+    """[platform/deployment] 배포 전 검사 / 마이그레이션이 실패함"""
+    run = _run_release(tmp_path, **fake)
+    assert run.code != 0
+    assert sum("curl " in call for call in run.calls) <= 3
+    assert "app log line" in run.output
+    assert run.called("docker rm -f")
+
+
+def test_release_check_fails_when_rows_change(tmp_path: Path) -> None:
+    """[platform/deployment] 배포 전 검사 / 데이터가 사라짐"""
+    run = _run_release(tmp_path, FAKE_LOANS_AFTER="3")
+    assert run.code != 0
+    assert "loans=7" in run.output and "loans=3" in run.output
+    assert "libraries=" not in run.output.split("실패:", 1)[1]
+
+
+def test_release_check_refuses_database_with_tables(tmp_path: Path) -> None:
+    """[platform/deployment] 배포 전 검사 / 빈 DB가 아님"""
+    run = _run_release(tmp_path, FAKE_TABLES="5")
+    assert run.code != 0
+    assert run.calls == ["uv tables"]
