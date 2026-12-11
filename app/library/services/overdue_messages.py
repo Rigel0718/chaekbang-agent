@@ -21,8 +21,8 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import clock
-from app.core.errors import ConflictError
-from app.core.tenancy import get_owned
+from app.core.errors import ConflictError, NotFoundError
+from app.core.tenancy import not_found_message
 from app.library.approval import CONFIRMING, Action, ApprovalStatus, mark_executed, transition
 from app.library.messaging import MessageSender, SenderUnavailable, SendResult, is_practice
 from app.library.models.library import Library
@@ -103,9 +103,17 @@ async def _reads(
 
 
 async def _batch(session: AsyncSession, library_id: int, batch_id: int) -> OverdueMessageBatch:
-    """Core UPDATE로 바뀐 값까지 다시 읽는다. 없거나 다른 기관이면 404."""
-    batch = await get_owned(session, OverdueMessageBatch, library_id, batch_id, label=LABEL)
-    await session.refresh(batch)
+    """Core UPDATE로 바뀐 값까지 다시 읽는다. 없거나 다른 기관이면 404.
+
+    한 번에 읽는다. 찾은 뒤 따로 refresh하면 그 사이 새 묶음이 대신했을 때 404가 아니라 오류가 된다.
+    """
+    batch = await session.scalar(
+        select(OverdueMessageBatch)
+        .where(OverdueMessageBatch.id == batch_id, OverdueMessageBatch.library_id == library_id)
+        .execution_options(populate_existing=True)
+    )
+    if batch is None:
+        raise NotFoundError(not_found_message(LABEL))
     return batch
 
 
@@ -142,8 +150,10 @@ async def create_batch(
     except ConflictError:
         await session.rollback()  # 기관 행 잠금을 풀고 지난 묶음을 닫은 것도 되돌린다
         raise
+    # 커밋하면 잠금이 풀려 다른 만들기가 이 묶음을 바로 대신할 수 있다. 응답은 그 전에 읽는다
+    created = await read_batch(session, library_id, batch_id)
     await session.commit()
-    return await read_batch(session, library_id, batch_id)
+    return created
 
 
 async def _create(session: AsyncSession, library_id: int, sender_name: str) -> int:

@@ -618,6 +618,57 @@ async def test_concurrent_create(engine) -> None:
         await _drop(engine, tenant.id)
 
 
+async def test_create_replaced_right_after_commit(engine) -> None:
+    """[library/overdue-messages] 진행 중인 묶음은 하나 / 동시에 만들기
+
+    커밋하자마자 다른 요청이 새 묶음으로 바꿔도 먼저 만든 쪽이 오류로 끝나지 않는다.
+    """
+    tenant = await _committed(engine, "race-replace", 2)
+    sender = ScriptedSender()
+    replaced: list[int] = []
+
+    class ReplacedAfterCommit(AsyncSession):
+        async def commit(self) -> None:
+            await super().commit()
+            async with AsyncSession(engine, expire_on_commit=False) as other:
+                replaced.append((await svc.create_batch(other, tenant.id, sender)).id)
+
+    try:
+        async with ReplacedAfterCommit(engine, expire_on_commit=False) as s:
+            first = await svc.create_batch(s, tenant.id, sender)
+        assert (first.status, first.recipient_count) == (ApprovalStatus.PENDING_APPROVAL, 2)
+        assert len(replaced) == 1 and replaced[0] != first.id
+    finally:
+        await _drop(engine, tenant.id)
+
+
+async def test_approve_batch_replaced_while_reading(engine) -> None:
+    """[library/overdue-messages] 진행 중인 묶음은 하나 / 새 묶음이 대신함 (승인이 읽는 사이)"""
+    tenant = await _committed(engine, "race-read", 2)
+    sender = ScriptedSender()
+
+    class ReplacedAfterRead(AsyncSession):
+        replaced = False
+
+        async def scalar(self, *args, **kwargs):
+            found = await super().scalar(*args, **kwargs)
+            if not self.replaced:
+                self.replaced = True
+                async with AsyncSession(engine, expire_on_commit=False) as other:
+                    await svc.create_batch(other, tenant.id, sender)
+            return found
+
+    try:
+        async with AsyncSession(engine, expire_on_commit=False) as s:
+            batch = await svc.create_batch(s, tenant.id, sender)
+        async with ReplacedAfterRead(engine, expire_on_commit=False) as s:
+            with pytest.raises(NotFoundError):
+                await svc.approve_batch(s, tenant.id, batch.id, tenant.admin["id"], sender)
+        assert sender.phones == []
+    finally:
+        await _drop(engine, tenant.id)
+
+
 async def test_concurrent_approve(engine) -> None:
     """[library/overdue-messages] 한 건은 한 번만 / 겹친 승인"""
     tenant = await _committed(engine, "race-approve", 3)
