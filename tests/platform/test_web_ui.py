@@ -3290,6 +3290,22 @@ def test_chat_row_inset():
         assert "position: absolute" in icon, (path.name, icon)
 
 
+def test_empty_blocks_keep_side_inset():
+    """[web-ui] 가운데 대화 칸 / 스크롤 막대 자리: 시작 거리와 대화 줄의 글은 안쪽 여백으로 모은다.
+
+    뒤에 오는 규칙이 `padding` 한 줄로 양옆까지 다시 정하면 여백(--chat-inset)이 사라진다.
+    """
+    for block in (".empty-title", ".empty-more", ".thread"):
+        bodies = [
+            body
+            for selectors, body in _css_rules(LIBRARIAN_CSS)
+            if block in [part.strip() for part in selectors.split(",")]
+        ]
+        assert any("padding-inline: var(--chat-inset)" in body for body in bodies), block
+        for body in bodies:
+            assert not re.search(r"(?<![\w-])padding(-left|-right)?:", body), (block, body)
+
+
 def test_librarian_input_height():
     """[web-ui] 채팅 입력칸의 보내기 아이콘 / 이용자 화면 입력칸의 높이: 56px, 안의 버튼 44px.
 

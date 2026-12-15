@@ -457,5 +457,3 @@ MVP는 약 8주다. 이전 방향(무인 서점)의 1주차 결과는 저장소 
   - 회원 id를 집계 안에 넣어 한 명을 꺼내는 SQL(`min(member_id)`)은 막지 않는다. id는 내부 번호이고 이름·연락처로 이어지는 view가 없다. 결과 칸이 회원 id 하나로만 이뤄진 경우를 막을지는 써 보고 정한다
   - 3초 상한을 벤치 규모(수만 권)에서 재지 않았다
   - 평가에서 흔들린 두 시나리오(`curation-children`의 "승인 대기" 두 번, `holding-confirm-request`의 `unsupported`)는 다시 돌리면 맞아 프롬프트를 고치지 않았다. 다음 평가에서 또 틀리면 본다
-- **`polish-librarian-composer`에서 남음**(2026-12-15, `openspec/changes/archive/2026-12-15-polish-librarian-composer/design.md`)
-  - 할 일: 이용자 첫 화면의 "이달의 추천"이 양옆 여백 없이 가운데 칸 끝에 붙는다. `librarian.css`의 `.empty-more`가 뒤에서 `padding`을 다시 정해 `--chat-inset`을 덮는다. 이 change 전부터 있던 문제

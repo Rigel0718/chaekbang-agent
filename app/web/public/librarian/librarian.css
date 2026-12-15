@@ -60,8 +60,8 @@ body { overflow: hidden; }
 
 /* 시작 거리: 제목 → 입력칸 → 예시 질문 → 이달의 추천. 입력칸은 HTML 자리 그대로 두고 순서(order)만 바꾼다 */
 .empty { display: contents; }
-.empty-title { order: 1; flex: none; text-align: center; font-size: 1.5em; font-weight: 600; margin: 0; padding: 6vh 0 var(--s-4); }
-.empty-more { order: 3; flex: 1; min-height: 0; overflow-y: auto; padding: var(--s-4) 0; }
+.empty-title { order: 1; flex: none; text-align: center; font-size: 1.5em; font-weight: 600; margin: 0; padding-block: 6vh var(--s-4); }
+.empty-more { order: 3; flex: 1; min-height: 0; overflow-y: auto; padding-block: var(--s-4); }
 .thread { order: 4; flex: 1; min-height: 0; overflow-y: auto; padding-bottom: var(--s-3); }
 .composer { order: 5; flex: none; position: relative; padding: var(--s-2) 0 var(--s-3); padding-inline: var(--s-5); max-width: var(--chat-w); margin-inline: auto; }
 .chat-col.is-empty .composer { order: 2; }
