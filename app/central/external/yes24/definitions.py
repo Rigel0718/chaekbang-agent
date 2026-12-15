@@ -14,7 +14,7 @@ class Endpoint:
 
 GOODS_ITEM_DETAIL = Endpoint("/goods/itemDetail")
 GOODS_ITEM_LIST = Endpoint("/goods/itemList")
-CATEGORY_STEADY_SELLERS = Endpoint("/category/bestsellerSteady")  # 실험 장서 받기 전용
+CATEGORY_STEADY_SELLERS = Endpoint("/category/bestsellerSteady")  # 실험용 도서 받기 전용
 
 API_KEY_HEADER = "X-Api-Key"
 SEARCH_TYPE_ISBN13 = "ISBN13"

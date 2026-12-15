@@ -346,7 +346,7 @@ def test_prompt_asks_for_haeyo_style() -> None:
 
 def test_profile_version() -> None:
     """[agent/admin] 운영 에이전트 답 말투 / 프로필 버전"""
-    assert build_admin_profile().version == "v12"
+    assert build_admin_profile().version == "v13"
 
 
 def test_prompt_overdue_message_rules() -> None:

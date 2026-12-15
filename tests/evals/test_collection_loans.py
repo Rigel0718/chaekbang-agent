@@ -1,4 +1,4 @@
-"""[platform/experiment-collection] 실험 장서의 정보나루 대출 신호 받기. 가짜 정보나루로 돈다."""
+"""[platform/experiment-collection] 실험용 도서의 정보나루 대출 신호 받기. 가짜 정보나루로 돈다."""
 
 import contextlib
 import json

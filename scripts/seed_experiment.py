@@ -1,4 +1,4 @@
-"""운영자용 실험 장서 적재: uv run python scripts/seed_experiment.py [--purge] [--sources …]
+"""운영자용 실험용 도서 적재: uv run python scripts/seed_experiment.py [--purge] [--sources …]
 
 `evals/collection/fetch.py`가 받아 둔 YES24 파일과 `evals/collection/sources.py`가 받아 둔
 정보나루·카카오 파일로 공식 서지(기여자, 시리즈 키, 필드별 출처 포함)를 만들고, `실험용 가상
@@ -135,7 +135,7 @@ def parse_sources(value: str) -> frozenset[str]:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="받아 둔 실험 장서를 개발 DB의 공식 서지와 가상 기관으로 넣는다"
+        description="받아 둔 실험용 도서를 개발 DB의 공식 서지와 가상 기관으로 넣는다"
     )
     parser.add_argument("--purge", action="store_true", help="가상 기관과 그 공식 서지를 지운다")
     parser.add_argument(

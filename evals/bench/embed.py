@@ -1,4 +1,4 @@
-"""벤치 장서의 벡터를 밖(Colab GPU)에서 만들어 오는 두 걸음: uv run python -m evals.bench.embed
+"""벤치용 도서의 벡터를 밖(Colab GPU)에서 만들어 오는 두 걸음: uv run python -m evals.bench.embed
 
 - `export`: 고른 기관(기본은 실린 기관 전부)이 소장한 공식 서지마다 책 id, 글의 해시, 글을 한 줄씩
   `data/embed_texts.jsonl`에 쓴다. 첫 줄은 머리(모델 이름, 텍스트 버전, 종류, 건수)다. 글은 제품의
@@ -549,7 +549,7 @@ async def run(args: argparse.Namespace) -> int:
 
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="벤치 장서의 벡터를 밖에서 만들어 가져온다")
+    parser = argparse.ArgumentParser(description="벤치용 도서의 벡터를 밖에서 만들어 가져온다")
     parser.add_argument("--data-dir", type=Path, default=DATA_DIR, help="파일 폴더")
     steps = parser.add_subparsers(dest="step", required=True)
     export = steps.add_parser("export", help="공식 서지의 글을 파일로 내보낸다(읽기만)")

@@ -1,4 +1,4 @@
-"""실험 장서의 정보나루·카카오 값을 받는다: uv run python -m evals.collection.sources [--dry-run]
+"""실험용 도서의 정보나루·카카오 값을 받는다: uv run python -m evals.collection.sources [--dry-run]
 
 YES24 원본 파일(`fetch.py`가 한 번 받아 둔 525권)의 ISBN과 분야를 입력으로, ISBN마다 정보나루
 도서 상세와 카카오 책 검색을 한 번씩 불러 새 출처 파일에 남긴다. YES24는 다시 부르지 않는다. 적재
@@ -154,7 +154,7 @@ async def fetch(
 
 def dry_run(books: list[Target], path: Path = SOURCES_FILE) -> int:
     left = pending(load_document(path, books))
-    print(f"실험 장서 ISBN {len(books)}개. 외부 호출 없음.")
+    print(f"실험용 도서 ISBN {len(books)}개. 외부 호출 없음.")
     for source in SOURCES:
         print(f"{source}: 남은 호출 {left[source]}회")
     print(f"카카오 일일 한도 30,000의 {left[KAKAO] / 30000:.1%}. 정보나루 한도는 하루 1,000건.")
@@ -171,7 +171,7 @@ def report(result: FetchResult, path: Path) -> None:
 
 
 async def run(argv: list[str]) -> int:
-    parser = argparse.ArgumentParser(description="실험 장서의 정보나루·카카오 값을 받는다")
+    parser = argparse.ArgumentParser(description="실험용 도서의 정보나루·카카오 값을 받는다")
     parser.add_argument("--dry-run", action="store_true", help="남은 호출 수만 출력")
     args = parser.parse_args(argv)
     try:

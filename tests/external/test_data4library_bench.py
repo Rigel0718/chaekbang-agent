@@ -1,4 +1,4 @@
-"""[platform/bench-collection] 정보나루 도서관 목록·장서 조회의 호출과 응답 해석."""
+"""[platform/bench-collection] 정보나루 도서관 목록·소장 도서 조회의 호출과 응답 해석."""
 
 import json
 import logging
@@ -35,7 +35,7 @@ def _client(response):  # noqa: ANN001, ANN202
 
 
 async def test_library_list_request_and_values() -> None:
-    """[platform/bench-collection] 공개 도서관 목록 받기 (코드·이름·장서 수와 요청 파라미터)"""
+    """[platform/bench-collection] 공개 도서관 목록 받기 (코드·이름·소장 권수와 요청 파라미터)"""
     client, requests = _client(
         d4l_library_page([d4l_library("111", "가 도서관", "51941"), d4l_library("222")], total=1632)
     )
@@ -54,7 +54,7 @@ async def test_library_list_request_and_values() -> None:
 
 @pytest.mark.parametrize("count", ["", "  ", None, "약 3만", "-5", "1,200"])
 async def test_library_without_book_count(count) -> None:
-    """[platform/bench-collection] 공개 도서관 목록 받기 / 장서 수가 없는 도서관"""
+    """[platform/bench-collection] 공개 도서관 목록 받기 / 소장 권수가 없는 도서관"""
     client, _ = _client(d4l_library_page([d4l_library("111", book_count=count)]))
     page = await library_list(client, 1)
     (row,) = page.libraries
@@ -71,7 +71,7 @@ async def test_library_without_code_is_dropped() -> None:
 
 
 async def test_item_is_one_title_with_call_numbers() -> None:
-    """[platform/bench-collection] 장서를 도서관마다 통째로 받기 (한 줄이 책 한 종, 청구기호들)"""
+    """[platform/bench-collection] 도서를 도서관마다 통째로 받기 (한 줄이 책 한 종, 청구기호들)"""
     isbn = make_isbn(9001)
     numbers = [
         d4l_call_number("권74ㄱ"),
@@ -98,7 +98,7 @@ async def test_item_is_one_title_with_call_numbers() -> None:
 
 @pytest.mark.parametrize("numbers", [[], None, "", [{"callNumber": None}]])
 async def test_item_without_call_numbers(numbers) -> None:
-    """[platform/bench-collection] 장서를 도서관마다 통째로 받기 (빈 청구기호)"""
+    """[platform/bench-collection] 도서를 도서관마다 통째로 받기 (빈 청구기호)"""
     item = d4l_item(make_isbn(9002), callNumbers=numbers)
     client, _ = _client(d4l_item_page([item]))
     page = await library_items(client, "1", 1)
@@ -124,7 +124,7 @@ async def test_cover_url_is_not_read() -> None:
 
 
 async def test_single_object_shapes() -> None:
-    """[platform/bench-collection] 장서를 도서관마다 통째로 받기 (목록이 한 건 객체로 오는 꼴)"""
+    """[platform/bench-collection] 도서를 도서관마다 통째로 받기 (목록이 한 건 객체로 오는 꼴)"""
     isbn = make_isbn(9005)
     item = d4l_item(isbn, callNumbers={"callNumber": d4l_call_number("김12ㅅ")})
     body = {"response": {"numFound": "1", "docs": {"doc": item}}}
@@ -136,7 +136,7 @@ async def test_single_object_shapes() -> None:
 
 @pytest.mark.parametrize("call", [library_list, library_items])
 async def test_empty_body_is_upstream_failure(call) -> None:
-    """[platform/bench-collection] 장서를 도서관마다 통째로 받기 (빈 본문은 외부 장애)"""
+    """[platform/bench-collection] 도서를 도서관마다 통째로 받기 (빈 본문은 외부 장애)"""
     client, _ = _client(httpx.Response(200, content=b""))
     with pytest.raises(SourceStopped) as caught:
         await (call(client, 1) if call is library_list else call(client, "1", 1))

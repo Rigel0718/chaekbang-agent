@@ -76,7 +76,7 @@ async def evaluate_library(
 def summary_lines(basis: Basis, reports: Sequence[LibraryReport], seconds: float) -> list[str]:
     lines = [
         f"벤치 검색 평가. {basis.head()}. LLM·외부 API 호출 없음. 실행 {seconds:.0f}초.",
-        "회원·대출은 가상이고 장서는 실제 도서관 목록이다. 표본만 잰 값이다.",
+        "회원·대출은 가상이고 소장 도서는 실제 도서관 목록이다. 표본만 잰 값이다.",
     ]
     for r in reports:
         s = r.sample

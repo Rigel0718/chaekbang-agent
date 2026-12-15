@@ -29,7 +29,7 @@ function message(error) {
   return error.kind === "invalid" ? INVALID_INPUT : GENERIC_ERROR;
 }
 
-// ui: index.html의 장서 요소들, imports(파일 칸), onUnauthorized()
+// ui: index.html의 [도서 목록] 요소들, imports(파일 칸), onUnauthorized()
 export function createCollection(ui) {
   let lastQuery = ""; // 마지막으로 찾은 글자(비면 처음 목록: 최근 등록순). 탭에 돌아오면 다시 읽는다.
   let offset = 0;

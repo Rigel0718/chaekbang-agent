@@ -1,4 +1,4 @@
-"""[platform/bench-collection] 벤치 장서의 글 내보내기와 밖에서 만든 벡터 가져오기.
+"""[platform/bench-collection] 벤치용 도서의 글 내보내기와 밖에서 만든 벡터 가져오기.
 
 허용 이름을 테스트 DB로 넘겨 돈다. 임베딩 서버와 Colab은 부르지 않는다(가짜 인코더, 작은 `.npy`).
 행은 기관 둘과 책 셋으로 작게 둔다.
@@ -104,13 +104,13 @@ async def exported(session: AsyncSession, data_dir: Path, test_db: str, **kwargs
     return [row["id"] for row in read_lines(data_dir / embed.TEXTS_NAME)[1]]
 
 
-# --- 벤치 장서의 글 내보내기 ---
+# --- 벤치용 도서의 글 내보내기 ---
 
 
 async def test_export_only_chosen_libraries(
     session: AsyncSession, test_db: str, tmp_path: Path
 ) -> None:
-    """[platform/bench-collection] 벤치 장서의 글 내보내기 / 고른 도서관의 공식 서지만"""
+    """[platform/bench-collection] 벤치용 도서의 글 내보내기 / 고른 도서관의 공식 서지만"""
     bench = await make_bench(session)
     path = tmp_path / embed.TEXTS_NAME
     await embed.export_texts(session, path, codes=["L1"], allowed=test_db)
@@ -128,7 +128,7 @@ async def test_export_only_chosen_libraries(
 async def test_export_text_without_description(
     session: AsyncSession, test_db: str, tmp_path: Path
 ) -> None:
-    """[platform/bench-collection] 벤치 장서의 글 내보내기 / 소개글 없이 만든다"""
+    """[platform/bench-collection] 벤치용 도서의 글 내보내기 / 소개글 없이 만든다"""
     bench = await make_bench(session)
     path = tmp_path / embed.TEXTS_NAME
     await embed.export_texts(session, path, codes=["L1"], allowed=test_db)
@@ -140,7 +140,7 @@ async def test_export_text_without_description(
 
 
 async def test_export_header(session: AsyncSession, test_db: str, tmp_path: Path) -> None:
-    """[platform/bench-collection] 벤치 장서의 글 내보내기 / 머리 정보"""
+    """[platform/bench-collection] 벤치용 도서의 글 내보내기 / 머리 정보"""
     await make_bench(session)
     path = tmp_path / embed.TEXTS_NAME
     report = await embed.export_texts(session, path, allowed=test_db)
@@ -154,7 +154,7 @@ async def test_export_header(session: AsyncSession, test_db: str, tmp_path: Path
 
 
 async def test_export_reads_only(session: AsyncSession, test_db: str, tmp_path: Path) -> None:
-    """[platform/bench-collection] 벤치 장서의 글 내보내기 / 읽기만 한다"""
+    """[platform/bench-collection] 벤치용 도서의 글 내보내기 / 읽기만 한다"""
     await make_bench(session)
     before = await all_counts(session)
     path = tmp_path / embed.TEXTS_NAME

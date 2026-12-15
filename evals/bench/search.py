@@ -1,4 +1,4 @@
-"""벤치 장서에서 주제로 찾기의 검색 시간을 측정한다: uv run python -m evals.bench.search
+"""벤치용 도서에서 주제로 찾기의 검색 시간을 측정한다: uv run python -m evals.bench.search
 
 - 전체 시간: 제품의 주제로 찾기 본체(`find_by_topic`)를 제품의 설정(`TopicSettings()`, 깊이 30,
   권수 5) 그대로 불러 측정한다. 키워드 순위(`keyword_ranking`)와 벡터 순위(`similar_books`)도 따로
@@ -403,7 +403,7 @@ async def run(args: argparse.Namespace) -> int:
 
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="벤치 장서에서 주제로 찾기의 검색 시간 측정")
+    parser = argparse.ArgumentParser(description="벤치용 도서에서 주제로 찾기의 검색 시간 측정")
     parser.add_argument(
         "--library-code",
         dest="codes",

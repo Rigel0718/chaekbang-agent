@@ -6,11 +6,11 @@ VM 없이 내 PC에서 할 때는 README 4~5만 하고 `deploy/.env`의 `DOMAIN`
 
 | 기관 | 책 | 보여 주는 것 |
 | --- | --- | --- |
-| 데모 작은도서관 (`demo-admin`, `demo-kiosk`) | 실제 ISBN 장서 파일 `import-samples/demo-collection.csv`(110권) | 추천, 찾기, 희망도서, 분석, 큐레이션, 구매 요청서 |
+| 데모 작은도서관 (`demo-admin`, `demo-kiosk`) | 실제 ISBN 도서 목록 파일 `import-samples/demo-collection.csv`(110권) | 추천, 찾기, 희망도서, 분석, 큐레이션, 구매 요청서 |
 | 햇살 작은도서관 (`sunny-admin`, `sunny-kiosk`) | 시드의 가짜 책 | 회원 로그인, 대출·반납, 연체 안내, 대출 분석 |
 
 - 햇살의 책·회원은 만들어 낸 가짜 데이터다. 영상에서 햇살의 서지를 실제 책처럼 말하지 않는다.
-- 장서 파일은 `import-samples/demo-collection.csv`다. 저장소에 넣지 않는 파일이라 `git clone`으로는 따라오지 않고, 브라우저를 연 내 PC에서 올린다. 실험 장서(525권)는 쓰지 않는다([data-sources.md](data-sources.md)).
+- 도서 목록 파일은 `import-samples/demo-collection.csv`다. 저장소에 넣지 않는 파일이라 `git clone`으로는 따라오지 않고, 브라우저를 연 내 PC에서 올린다. 실험용 도서(525권)는 쓰지 않는다([data-sources.md](data-sources.md)).
 - 표지는 원본 URL로만 보이고 출처가 함께 보인다.
 
 ## 준비 순서
@@ -23,7 +23,7 @@ VM 없이 내 PC에서 할 때는 README 4~5만 하고 `deploy/.env`의 `DOMAIN`
 docker compose -f deploy/docker-compose.yml exec app python scripts/create_library.py --name "데모 작은도서관" --prefix demo
 ```
 
-2. **장서 등록**: `demo-admin`으로 로그인 → [도서 목록] → [도서 등록] → "파일" → 파일 [올리기] → 요약 확인 → [등록].
+2. **도서 등록**: `demo-admin`으로 로그인 → [도서 목록] → [도서 등록] → "파일" → 파일 [올리기] → 요약 확인 → [등록].
 
 3. **시드와 겹치는 ISBN 수 확인** (0이면 걱정할 것이 없다)
 
@@ -61,7 +61,7 @@ docker compose -f deploy/docker-compose.yml exec app python scripts/embed_books.
 docker compose -f deploy/docker-compose.yml exec app python scripts/create_operator.py --login-id <아이디>
 ```
 
-9. **확인**: `demo-kiosk`로 "공룡 책"처럼 데모 장서에 맞는 질문을 해 카드가 나오는지 본다(LLM 호출).
+9. **확인**: `demo-kiosk`로 "공룡 책"처럼 데모용 도서에 맞는 질문을 해 카드가 나오는지 본다(LLM 호출).
 
 ## 영상 순서
 
@@ -81,7 +81,7 @@ docker compose -f deploy/docker-compose.yml exec app python scripts/create_opera
 | 10 | 햇살 · 관리자 | [오늘의 연체] (양식은 기본 양식 그대로. 고치려면 [도서관 안내]의 연체 안내 양식) | 회원별 문안 |
 | 11 | 데모 · 관리자 | [희망도서] 확인 → [AI 도우미]로 구매 요청서 → 승인 | 정가와 총액이 기록된 확정본 |
 
-- 6번과 11번의 희망도서에는 **데모 장서에 없는 실제 ISBN**을 적는다. 구매 요청서의 정가는 YES24를 그때 조회하므로 햇살의 가짜 ISBN으로는 안 된다.
+- 6번과 11번의 희망도서에는 **데모용 도서에 없는 실제 ISBN**을 적는다. 구매 요청서의 정가는 YES24를 그때 조회하므로 햇살의 가짜 ISBN으로는 안 된다.
 - 6번의 회원은 데모 기관 [회원] 탭에서 먼저 등록한다(영상용 가상 이름·번호. 실제 사람 번호를 쓰지 않는다).
 - 7번의 회원 번호는 햇살 관리자 [회원] 탭에서, 빌릴 책의 등록번호는 [도서 목록]에서 확인해 둔다.
 - 대출·반납은 두 기관 모두 된다. 데모 기관에서 보이려면 [회원]에서 회원을 먼저 등록한다.

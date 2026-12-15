@@ -127,7 +127,7 @@ async def list_holdings(
                 Holding.library_book.has(LibraryBook.isbn.is_(None)),
             )
         )
-    # q가 없으면 최근에 등록한 사본부터(관리자 화면 [장서]의 처음 목록)
+    # q가 없으면 최근에 등록한 사본부터(관리자 화면 [도서 목록]의 처음 목록)
     order = [Holding.created_at.desc(), Holding.id.desc()]
     if q is not None:
         shown_title = func.coalesce(Book.title, LibraryBook.title)

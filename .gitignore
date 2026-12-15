@@ -12,22 +12,22 @@ api-guides/yes24-open-api-guide/category.json
 # YES24 평가 표본. 같은 이유로 저장소에 넣지 않는다
 evals/librarian/data/
 evals/catalog_search/data/
-# YES24 실험 장서 원본(약 500권). 같은 이유로 저장소에 넣지 않는다. 한 번만 받는다
+# YES24 실험용 도서 원본(약 500권). 같은 이유로 저장소에 넣지 않는다. 한 번만 받는다
 evals/collection/data/
 
-# 추천 실험의 기준 책, 최근 기록, 라벨, 질의 벡터, 실행 결과. 책 키가 YES24 실험 장서를 가리키고 라벨은 사람이 단 것이라 저장소에 넣지 않는다(따로 백업한다)
+# 추천 실험의 기준 책, 최근 기록, 라벨, 질의 벡터, 실행 결과. 책 키가 YES24 실험용 도서를 가리키고 라벨은 사람이 단 것이라 저장소에 넣지 않는다(따로 백업한다)
 evals/recommendation/data/
-# 대화 추천 평가의 문서·질의 벡터와 실행 결과. 실험 장서 서지와 책 키가 들어 있다
+# 대화 추천 평가의 문서·질의 벡터와 실행 결과. 실험용 도서 서지와 책 키가 들어 있다
 evals/conversation/data/
 # 운영 에이전트 평가의 실행 결과. 가상 기관이지만 실행마다 쌓여서 넣지 않는다
 evals/admin_agent/data/
 
-# 장서 가져오기 화면 확인용 견본 (scripts/make_import_samples.py)
+# 도서 목록 가져오기 화면 확인용 견본 (scripts/make_import_samples.py)
 import-samples/
 
 # 화면 확인용 값 목록(change마다 만든다)
 check-samples/
 
-# 벤치 장서 원본(정보나루 도서관 목록·장서 목록)과 고른 결과. 수백 MB라 저장소에 넣지 않는다
+# 벤치용 도서 원본(정보나루 도서관 목록·도서 목록)과 고른 결과. 수백 MB라 저장소에 넣지 않는다
 evals/bench/data/
 evals/bench_eval/data/

@@ -176,7 +176,7 @@ def summary(run: str, report: Report) -> str:
         "",
         f"- 라벨: 등급별 {report.grades}, 단 쪽별 {report.by}",
         report.sample_line,
-        "- Recall@5는 라벨을 단 책 안에서만 계산했다. 장서 전체 기준이 아니다.",
+        "- Recall@5는 라벨을 단 책 안에서만 계산했다. 소장 도서 전체 기준이 아니다.",
         "- 한 번 실행한 결과다. 작은 차이는 읽지 않고, 같은 라벨에서 버전끼리 비교할 때만 쓴다.",
         "",
     ]

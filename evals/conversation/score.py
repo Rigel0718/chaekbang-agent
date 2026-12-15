@@ -147,7 +147,7 @@ def summary(
     head: Sequence[str],
     model: str,
 ) -> str:
-    """요약 글. head는 머리 줄(모델, 프로필 버전, 세트 해시, 라벨 수, 장서)."""
+    """요약 글. head는 머리 줄(모델, 프로필 버전, 세트 해시, 라벨 수, 소장 도서)."""
     rows = group_rows(runs, labels)
     unlabeled = rows[0].cards.unlabeled
     violations = sum(len(v) for r in runs for v in r.violations.values())
@@ -177,8 +177,8 @@ def summary(
         f"검색 tool 호출 {len(searches)}번, 키워드 순위가 빈 검색 "
         f"{sum(1 for c in searches if c['keyword_missing'])}번, 결과 note "
         f"{sum(1 for c in calls if c['note'])}번",
-        "장서는 YES24 스테디셀러 실험 장서이고 기관·사본은 가상이다. 수치를 실제 서비스 성능으로 "
-        "쓰지 않는다. 라벨은 Claude 초안·사람 표본 검수다.",
+        "소장 도서는 YES24 스테디셀러 실험용 도서이고 기관·사본은 가상이다. 수치를 실제 서비스 "
+        "성능으로 쓰지 않는다. 라벨은 Claude 초안·사람 표본 검수다.",
     ]
     for run in runs:
         for name, items in run.violations.items():

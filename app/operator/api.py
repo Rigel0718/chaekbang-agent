@@ -35,7 +35,7 @@ async def me(operator: CurrentOperator):
 
 @router.get("/libraries", response_model=LibrariesOverview)
 async def libraries(operator: CurrentOperator, session: Session, period: Period = Period.WEEK):
-    """기관마다 장서·회원·대출·연체·에이전트 실행 수. 수와 시각만 있다."""
+    """기관마다 도서·회원·대출·연체·에이전트 실행 수. 수와 시각만 있다."""
     return await dashboard.library_overview(session, period)
 
 

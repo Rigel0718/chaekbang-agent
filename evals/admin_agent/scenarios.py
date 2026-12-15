@@ -130,7 +130,7 @@ SCENARIOS: tuple[Scenario, ...] = (
         "분야별로 책이 몇 권씩 있어?",
         (one(STATUS, group_by="field"),),
         ("16",),
-        traces=("[agent/admin] 결과 표가 있는 답 / 분야별 장서 답",),
+        traces=("[agent/admin] 결과 표가 있는 답 / 분야별 도서 답",),
     ),
     Scenario(
         "by-audience",

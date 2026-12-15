@@ -123,29 +123,29 @@ async def test_anything_is_not_scored(session: AsyncSession) -> None:
 
 @pytest.mark.parametrize("field", ["cards", "picks"])
 async def test_changed_collection_stops(session: AsyncSession, field: str) -> None:
-    """장서가 달라짐: 저장된 카드나 기준 책의 서명이 다르거나 id가 없으면 멈춘다."""
+    """소장 도서가 달라짐: 저장된 카드나 기준 책의 서명이 다르거나 id가 없으면 멈춘다."""
     library_id, ids = await library(session)
     for book in (
         {"library_book_id": ids["여행 동화 0"], "title": "다른 책"},
         {"library_book_id": 999_999, "title": "없는 책"},
     ):
-        with pytest.raises(BenchEvalError, match="지금 장서와 다릅니다"):
+        with pytest.raises(BenchEvalError, match="지금 소장 도서와 다릅니다"):
             await fit.build_library_pool(
                 session, library_id, [record(ids, **{field: [book]})], FakeEmbedder()
             )
 
 
 def test_changed_collection_writes_nothing(tmp_path: Path, monkeypatch, capsys) -> None:
-    """장서가 달라짐: 명령은 종료 코드 1이고 대상 파일을 쓰지 않는다."""
+    """소장 도서가 달라짐: 명령은 종료 코드 1이고 대상 파일을 쓰지 않는다."""
     (tmp_path / "01-x.json").write_text(json.dumps({"cards": [], "calls": [], "set_name": "topic"}))
 
     async def changed(*args, **kwargs):
-        raise BenchEvalError("지금 장서와 다릅니다")
+        raise BenchEvalError("지금 소장 도서와 다릅니다")
 
     monkeypatch.setattr(fit, "build_pool", changed)
     monkeypatch.setattr(fit, "LABELS_FILE", tmp_path / "labels.json")
     assert fit.main(["pool", str(tmp_path)]) == 1
-    assert "지금 장서와 다릅니다" in capsys.readouterr().err
+    assert "지금 소장 도서와 다릅니다" in capsys.readouterr().err
     assert not (tmp_path / fit.POOL_JSON).exists() and not (tmp_path / fit.POOL_TEXT).exists()
 
 

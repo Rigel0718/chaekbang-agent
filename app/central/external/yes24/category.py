@@ -1,4 +1,4 @@
-"""CATEGORY API 역할 함수. 실험 장서 받기(`evals/collection/fetch.py`) 전용이다.
+"""CATEGORY API 역할 함수. 실험용 도서 받기(`evals/collection/fetch.py`) 전용이다.
 
 서비스 경로에서 부르지 않는다. YES24 이용 조건의 "소장 도서의 ISBN만 조회한다"는 규칙의 예외이고,
 한 번만 받는다.

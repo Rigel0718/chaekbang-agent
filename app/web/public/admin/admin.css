@@ -129,7 +129,7 @@ table.items th, table.items td { border-bottom: 1px solid var(--line); padding: 
 .record-preview .status-badge { color: var(--wait); background: var(--wait-bg); }
 .row.is-open { border: 2px solid var(--accent); }
 
-/* 장서·회원·휴관일: 찾기 줄, 입력칸, 표. 좁은 창에서는 표만 가로로 스크롤한다. */
+/* 도서·회원·휴관일: 찾기 줄, 입력칸, 표. 좁은 창에서는 표만 가로로 스크롤한다. */
 .toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .toolbar .search-form { flex: 1 1 320px; }
 .search-form { display: flex; gap: 8px; flex-wrap: wrap; }

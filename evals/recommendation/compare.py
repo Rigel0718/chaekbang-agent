@@ -2,14 +2,14 @@
 
 uv run python -m evals.recommendation compare <기준 실행 폴더> <새 실행 폴더>
 
-장서 값(공식 서지의 출처)을 바꾸기 전과 뒤처럼, 같은 세트를 다른 장서 상태에서 돌린 두 실행을
+도서 값(공식 서지의 출처)을 바꾸기 전과 뒤처럼, 같은 세트를 다른 도서 상태에서 돌린 두 실행을
 비교한다.
 두 실행의 `results.json`에 남은 상위 10권 책 키를 **지금 라벨 파일 하나**로 다시 채점한다. 그래서
 기준 실행 뒤에 단 보충 라벨이 두 실행에 똑같이 쓰인다. 변형마다 항목별 nDCG@5 차이로 이김·비김·짐과
 고정 시드 부트스트랩 95% 구간을 낸다(`metrics.compare`, 차이는 새 − 기준).
 
 - 조정·확인 세트를 따로 낸다. 주제 질의는 어린이·일반, 주제어·상황 묶음도 낸다. 비슷한 책·최근
-  기록의 묶음(관련 책 있음, 분야 섞임)은 장서 상태에 따라 달라 내지 않는다.
+  기록의 묶음(관련 책 있음, 분야 섞임)은 도서 상태에 따라 달라 내지 않는다.
 - 두 실행의 평가 세트 해시가 다르면 비교하지 않고 멈춘다.
 - 겹침(같은 지은이·시리즈 쌍)은 DB가 있어야 셀 수 있어 내지 않는다. DB·외부 호출·인코딩이 없다.
 """
@@ -90,7 +90,7 @@ def items_of(set_name: str) -> list[Any]:
     try:
         fields = load_fields(COLLECTION_FILE)
     except CollectionMissingError as exc:
-        raise CompareError(f"실험 장서 파일이 없습니다(기준 책의 분야를 읽는다): {exc}") from None
+        raise CompareError(f"실험용 도서 파일이 없습니다(기준 책의 분야를 읽는다): {exc}") from None
     seeds, histories = load_seeds(fields)
     return list(seeds if set_name == "similar" else histories)
 
