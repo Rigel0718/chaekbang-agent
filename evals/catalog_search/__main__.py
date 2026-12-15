@@ -12,7 +12,7 @@ import argparse
 import asyncio
 import json
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
@@ -23,7 +23,15 @@ from app.core.config import get_settings
 from app.core.migrations import alembic_config
 from app.library.recommendation import lookup
 from app.library.recommendation.search import get_candidates, search_collection
-from evals.catalog_search.metrics import Outcome, Score, misses, summarize
+from evals.catalog_search.metrics import (
+    Outcome,
+    Score,
+    misses,
+    summarize,
+    typo_in_titles,
+    typo_misses,
+    typo_scores,
+)
 from evals.catalog_search.queries import SEARCH_KINDS, Book, Query, make_queries
 from evals.librarian.__main__ import rollback_session
 from evals.librarian.catalog import SampleMissingError, load_catalog, load_sample
@@ -33,6 +41,8 @@ HEADER = (
     "| 종류 | 질의 | 1위 | 5위 안 | MRR | 결과에 있음 | 결과 있음 "
     "| 기준선 1위 | 기준선 5위 안 | 기준선 MRR |"
 )
+
+TYPO_HEADER = "| 오타 질의 | 질의 | 1위 | 5위 안 | 5위 안 채움 | 한 권 기준 5위 안 |"
 
 
 async def _books(session, catalog) -> list[Book]:
@@ -50,7 +60,9 @@ async def outcomes(session, library_id: int, queries: Sequence[Query]) -> tuple[
             found = await lookup.find_books(session, library_id, q.text)
             ranked = tuple(f.candidate.library_book.id for f in found)
             old = await search_collection(session, library_id, [q.text])
-            base.append(Outcome(q.kind, q.text, q.target, tuple(c.library_book.id for c in old)))
+            base.append(
+                Outcome(q.kind, q.text, q.target, tuple(c.library_book.id for c in old), q.base)
+            )
         elif q.kind == "suggest":
             ranked = tuple(
                 s.library_book_id for s in await lookup.suggest_books(session, library_id, q.text)
@@ -59,7 +71,7 @@ async def outcomes(session, library_id: int, queries: Sequence[Query]) -> tuple[
             ranked = tuple(
                 c.library_book.id for c in await lookup.found_in_text(session, library_id, q.text)
             )
-        new.append(Outcome(q.kind, q.text, q.target, ranked))
+        new.append(Outcome(q.kind, q.text, q.target, ranked, q.base))
     return new, base
 
 
@@ -78,6 +90,36 @@ def table_lines(new: Sequence[Score], base: Sequence[Score]) -> list[str]:
             f"| {_pct(s.found)} | {_pct(s.any_rate)} | {old} |"
         )
     return lines
+
+
+def typo_table_lines(new: Sequence[Outcome], titles: Mapping[int, str]) -> list[str]:
+    """오타 표. `titles`는 그 기관의 찾을 수 있는 책 전체의 서명이다(표본만 넣지 않는다)."""
+    scores = typo_scores(new, titles)
+    if not scores:
+        return []
+    return [
+        "오타 질의만, 치려던 낱말이 서명에 든 책을 모두 정답으로 본 값:",
+        "",
+        TYPO_HEADER,
+        "|" + " --- |" * 6,
+        *(
+            f"| {s.label} | {s.count} | {_pct(s.hit1)} | {_pct(s.hit5)} | {_pct(s.fill)} "
+            f"| {_pct(s.target_hit5)} |"
+            for s in scores
+        ),
+        "",
+        f"오타가 그대로 다른 서명에 든 질의 {typo_in_titles(new, titles)}개(채점에 넣었다)",
+    ]
+
+
+def write_misses(out: Path, name: str, new: Sequence[Outcome], titles: Mapping[int, str]) -> None:
+    """5위 안에 들지 못한 질의(한 권 기준)와 놓친 오타 질의(정답 묶음 기준)를 따로 쓴다."""
+    for prefix, rows in (
+        ("misses", misses(new, limit=0)),
+        ("typo-misses", typo_misses(new, titles)),
+    ):
+        body = json.dumps([asdict(r) for r in rows], ensure_ascii=False, indent=1)
+        (out / f"{prefix}-{name}.json").write_text(body, encoding="utf-8")
 
 
 async def evaluate(fuzzy: float, found: float, sweep: bool) -> int:
@@ -105,6 +147,7 @@ async def evaluate(fuzzy: float, found: float, sweep: bool) -> int:
     async with rollback_session(settings.test_database_url) as session:
         catalog = await load_catalog(session, sample)
         books = await _books(session, catalog)
+        titles = {b.library_book_id: b.title for b in books}
         queries = make_queries(books)
         lines.append(f"찾을 수 있는 책 {len(books)}권, 질의 {len(queries)}개")
         for fuzzy_t, found_t in settings_list:
@@ -112,9 +155,8 @@ async def evaluate(fuzzy: float, found: float, sweep: bool) -> int:
             new, base = await outcomes(session, catalog.library_id, queries)
             lines += ["", f"### 오타 문턱 {fuzzy_t}, 찾은 책 문턱 {found_t}", ""]
             lines += table_lines(summarize(new), summarize(base))
-            missed = [asdict(o) for o in misses(new, limit=0)]
-            name = f"misses-{fuzzy_t}-{found_t}.json"
-            (out / name).write_text(json.dumps(missed, ensure_ascii=False, indent=1), "utf-8")
+            lines += ["", *typo_table_lines(new, titles)]
+            write_misses(out, f"{fuzzy_t}-{found_t}", new, titles)
     text = "\n".join(lines) + "\n"
     (out / "summary.md").write_text(text, encoding="utf-8")
     print(text)

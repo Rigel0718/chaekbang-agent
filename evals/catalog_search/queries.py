@@ -84,6 +84,7 @@ class Query:
     kind: str
     text: str
     target: int | None  # 찾아야 할 기관 도서. 오탐 문장은 None
+    base: str | None = None  # 오타를 내기 전 낱말. 오타 질의에만 있다
 
 
 def _seed(key: str) -> int:
@@ -185,7 +186,7 @@ def make_queries(books: Sequence[Book]) -> list[Query]:
         for kind in TYPO_KINDS:
             wrong = typo(base, kind, book.title)
             if wrong and compact(wrong) != compact(base):
-                queries.append(Query(kind, wrong, book.library_book_id))
+                queries.append(Query(kind, wrong, book.library_book_id, base))
         for text in suggest_inputs(book.title):
             queries.append(Query("suggest", text, book.library_book_id))
         if len(compact(title)) >= 2:
