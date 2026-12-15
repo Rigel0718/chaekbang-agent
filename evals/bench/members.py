@@ -1,13 +1,13 @@
-"""평가 장서의 가상 회원과 대출: uv run python -m evals.bench.members
+"""평가용 도서의 가상 회원과 대출: uv run python -m evals.bench.members
 
-평가 기관 셋마다 가상 회원(장서 수에 비례해 100~300명)을 다섯 유형으로 만들고, 기준일 전
+평가 기관 셋마다 가상 회원(소장 권수에 비례해 100~300명)을 다섯 유형으로 만들고, 기준일 전
 12개월의 대출 기록을 유형 규칙으로 만든다. 운영 에이전트의 분석·연체 질문과 회원 로그인을
-실제 규모 장서에서 평가하려는 자료다.
+실제 규모 소장 도서에서 평가하려는 자료다.
 
 - 서비스의 `create_loan`은 오늘 날짜로만 빌리므로 쓰지 않고 `Member`·`Loan` 행을 직접 넣는다.
   반납 예정일(대출일 + 기관 기본 대출 기간)과 연체 판단(`loans.is_overdue`)은 서비스와 같다.
 - 이름 `벤치회원 NNNN`, 전화 `0100000NNNN`. 실제 사람 값은 없다.
-- 같은 씨앗 값·기준일·장서이면 결과가 같다. 날이 지나면 대출 중인 책이 연체로 바뀌므로
+- 같은 씨앗 값·기준일·도서 목록이면 결과가 같다. 날이 지나면 대출 중인 책이 연체로 바뀌므로
   평가 때 기준일을 같이 적는다. 회원번호별 유형은 `data/members.json`에 남긴다.
 - 어린이 도서 위주 회원은 어린이 분류(`evals.bench.children`) 뒤에 돌려야 의미가 있다.
 
@@ -469,7 +469,7 @@ TYPE_LABELS = {
 
 
 def print_results(results: list[LibraryResult], today: date, path: Path) -> None:
-    print(f"평가 장서 가상 회원과 대출 (기준일 {today.isoformat()})")
+    print(f"평가용 도서 가상 회원과 대출 (기준일 {today.isoformat()})")
     for row in results:
         types = ", ".join(f"{TYPE_LABELS[name]} {number}" for name, number in row.types.items())
         print(f"- {row.code}: 회원 {row.members} ({types}; 어린이 도서 위주 {row.children_focus})")
@@ -528,7 +528,7 @@ async def run(args: argparse.Namespace) -> int:
 
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="평가 장서의 가상 회원과 대출(외부 호출 없음)")
+    parser = argparse.ArgumentParser(description="평가용 도서의 가상 회원과 대출(외부 호출 없음)")
     parser.add_argument("--seed", type=int, default=DEFAULT_SEED, help="씨앗 값")
     parser.add_argument(
         "--today", type=date.fromisoformat, default=None, help="기준일 YYYY-MM-DD (기본 오늘)"

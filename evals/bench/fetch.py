@@ -1,4 +1,4 @@
-"""고른 도서관의 장서를 받는다: uv run python -m evals.bench.fetch --max-calls N [--stage s]
+"""고른 도서관의 소장 도서를 받는다: uv run python -m evals.bench.fetch --max-calls N [--stage s]
 
 도서관마다 처음부터 끝 쪽까지 받아 `data/items/<도서관 코드>.jsonl`(한 줄이 책 한 종)에 붙이고,
 `<도서관 코드>.state.json`에 전체 건수, 받은 쪽 수, 다 받음 여부를 적는다. 쪽 하나를 파일에 붙인
@@ -219,7 +219,7 @@ def dry_run(plan_path: Path, items_dir: Path, page_size: int, skip: frozenset[st
 
 
 async def run(argv: list[str]) -> int:
-    parser = argparse.ArgumentParser(description="고른 도서관의 장서를 도서관마다 통째로 받는다")
+    parser = argparse.ArgumentParser(description="고른 도서관의 도서를 도서관마다 통째로 받는다")
     parser.add_argument("--stage", default=DEFAULT_STAGE)
     parser.add_argument("--max-calls", type=int, help="이번 실행의 호출 상한(승인받은 수)")
     parser.add_argument("--page-size", type=int, default=ITEM_PAGE_SIZE)

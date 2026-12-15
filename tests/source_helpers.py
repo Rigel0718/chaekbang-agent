@@ -218,7 +218,7 @@ def d4l_popular(*docs: dict[str, Any]) -> httpx.Response:
     return httpx.Response(200, json=body)
 
 
-# --- 벤치 장서 (`add-bench-collection`): 도서관 목록과 장서 조회 ---
+# --- 벤치용 도서 (`add-bench-collection`): 도서관 목록과 소장 도서 조회 ---
 
 
 def d4l_library(code: str, name: str = "", book_count: Any = "1200") -> dict[str, Any]:
@@ -259,7 +259,7 @@ def d4l_call_number(book_code: str = "권74ㄱ", **overrides: Any) -> dict[str, 
 
 
 def d4l_item(isbn: str, call_numbers: list[dict[str, Any]] | None = None, **overrides: Any) -> dict:
-    """장서 조회의 한 줄(책 한 종). 청구기호를 주지 않으면 사본 1권이다."""
+    """소장 도서 조회의 한 줄(책 한 종). 청구기호를 주지 않으면 사본 1권이다."""
     values = {
         "bookname": f"책 {isbn}",
         "authors": "권정생 지음",

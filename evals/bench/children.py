@@ -1,4 +1,4 @@
-"""평가 장서의 어린이 분류: uv run python -m evals.bench.children
+"""평가용 도서의 어린이 분류: uv run python -m evals.bench.children
 
 평가 기관 셋의 기관 도서마다 서비스의 어린이 기능(`app/features/children`)을 그대로 부른다.
 서비스 규칙을 다시 쓰지 않는다. 채우기(`evals.bench.enrich`) 뒤에 돌린다(분류 원문은
@@ -119,7 +119,7 @@ async def classify(
 
 
 def print_counts(counts: list[LibraryCount]) -> None:
-    print("평가 장서 어린이 분류")
+    print("평가용 도서 어린이 분류")
     for row in counts:
         sources = ", ".join(f"{name} {number:,}" for name, number in row.sources.items())
         print(f"- {row.code}: 기관 도서 {row.library_books:,}, 어린이 {row.children:,} ({sources})")
@@ -162,7 +162,7 @@ async def run() -> int:
 
 
 def main(argv: list[str]) -> int:
-    argparse.ArgumentParser(description="평가 장서의 어린이 분류(외부 근거, 별치기호)").parse_args(
+    argparse.ArgumentParser(description="평가용 도서 어린이 분류(외부 근거, 별치기호)").parse_args(
         argv
     )
     return asyncio.run(run())

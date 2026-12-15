@@ -66,7 +66,7 @@ class HoldingStatus(StrEnum):
 class AcquisitionType(StrEnum):
     PURCHASED = "purchased"  # 매입·공식 납품
     DONATED = "donated"  # 기증
-    UNKNOWN = "unknown"  # 알 수 없음 (장서 가져오기에서만 생긴다)
+    UNKNOWN = "unknown"  # 알 수 없음 (도서 목록 가져오기에서만 생긴다)
 
 
 class HoldingSource(StrEnum):
@@ -75,7 +75,7 @@ class HoldingSource(StrEnum):
 
 
 class ImportStatus(StrEnum):
-    PREVIEW = "preview"  # 미리 보기만 만들었다. 장서는 바뀌지 않았다
+    PREVIEW = "preview"  # 미리 보기만 만들었다. 소장 도서는 바뀌지 않았다
     APPLIED = "applied"
 
 
@@ -191,7 +191,7 @@ class Holding(TimestampMixin, Base):
 
 
 class HoldingImport(TimestampMixin, Base):
-    """장서 가져오기 기록. 인식한 열의 값만 rows에 둔다. 원본 파일은 저장하지 않는다."""
+    """도서 목록 가져오기 기록. 인식한 열의 값만 rows에 둔다. 원본 파일은 저장하지 않는다."""
 
     __tablename__ = "holding_imports"
     __table_args__ = (

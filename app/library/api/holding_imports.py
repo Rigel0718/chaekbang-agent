@@ -37,7 +37,7 @@ async def create_import(
         str | None, Form(description='자동 인식보다 우선할 열. 예: {"author": "책임표시"}')
     ] = None,
 ):
-    """미리 보기를 만든다. 장서는 적용하기 전까지 바뀌지 않는다."""
+    """미리 보기를 만든다. 소장 도서는 적용하기 전까지 바뀌지 않는다."""
     content = await file.read(MAX_BYTES + 1)
     return await holding_imports.create_preview(
         session,

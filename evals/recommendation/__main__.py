@@ -14,13 +14,13 @@
 - 어린이 요청과 어린이 기준 책(최근 기록이면 기록의 책이 모두 어린이 도서)에는 어린이 도서 조건을
   코드가 넘긴다. 결과에 추천할 수 없는 책이나 어린이 항목의 일반 도서가 있으면 위반으로 세고
   종료 코드가 1이다.
-- 결과는 `data/runs/<시각>/`에 쓴다(`summary.md`, `results.json`). 책 키가 실험 장서를 가리켜
+- 결과는 `data/runs/<시각>/`에 쓴다(`summary.md`, `results.json`). 책 키가 실험용 도서를 가리켜
   저장소에서 뺀 폴더다. 같은 데이터에서 같은 명령은 시각과 걸린 시간 줄만 빼고 요약이 같다.
 - 함께 대출·마니아·다독자를 쓰는 변형만 정보나루 대출 신호 파일(`evals/collection/loans.py`가 받은
   것)을 읽는다. 파일이 없으면 받기 명령을 알리고 종료 코드 1이다.
 - `--holdout`은 남겨 둔 분야 세트(`sets/topic-holdout.json`, `data/seeds-holdout.json`, 라벨
   `data/labels/holdout-<세트>.json`)를 정해 둔 변형으로만 돈다(`variants.HOLDOUT_VARIANTS`).
-- 장서는 YES24 스테디셀러이고 기관은 가상이다. 수치를 실제 서비스 성능으로 쓰지 않는다.
+- 소장 도서는 YES24 스테디셀러이고 기관은 가상이다. 수치를 실제 서비스 성능으로 쓰지 않는다.
 
 종료 코드: 0 완료, 1 전제 조건·인자 문제나 규칙 위반, 2 임베딩 서버 장애.
 """
@@ -139,7 +139,7 @@ def git_state() -> str:
 
 
 async def _source_counts(session: AsyncSession, library_id: int) -> str:
-    """실험 기관이 소장한 공식 서지의 출처(서명·저자의 출처)별 수. 장서 상태를 가리는 지문이다."""
+    """실험 기관이 소장한 공식 서지의 출처(서명·저자의 출처)별 수. 도서 상태를 가리는 지문이다."""
     rows = await session.execute(
         select(Book.external_source, func.count(func.distinct(Book.id)))
         .join(LibraryBook, LibraryBook.book_id == Book.id)
@@ -286,7 +286,7 @@ TOPIC_SPEC = SetSpec("주제로 찾기", VARIANTS, GROUPS)
 
 
 async def _related_flags(session: AsyncSession, library_id: int) -> dict[int, bool]:
-    """추천 가능한 책마다 같은 지은이·시리즈의 다른 책이 장서에 있는지(`pick`과 같은 정의)."""
+    """추천 가능한 책마다 같은 지은이·시리즈의 다른 책이 소장 도서에 있는지(`pick`과 같은 정의)."""
     rows = await session.execute(
         select(LibraryBook.id, writer_keys_sql(), Book.series_keys)
         .outerjoin(Book, Book.id == LibraryBook.book_id)
@@ -561,7 +561,7 @@ async def run_set(
     if library_id is None:
         print(
             f"실험 기관(`{library_name}`)이 없습니다. "
-            "`uv run python scripts/seed_experiment.py`로 실험 장서를 넣으세요."
+            "`uv run python scripts/seed_experiment.py`로 실험용 도서를 넣으세요."
         )
         return EXIT_PRECONDITION
     splits = [name for name in SPLIT_NAMES if split in ("all", name)]
@@ -622,7 +622,7 @@ async def run_set(
         f"# 추천 실험: {spec.title}",
         "",
         f"시각: {datetime.now():%Y-%m-%d %H:%M:%S}",
-        "LLM·외부 API 호출 없음. 장서는 YES24 스테디셀러, 기관은 가상이다. "
+        "LLM·외부 API 호출 없음. 소장 도서는 YES24 스테디셀러, 기관은 가상이다. "
         "수치를 실제 서비스 성능으로 쓰지 않는다.",
         "",
         "## 지문",
@@ -716,7 +716,7 @@ async def run(args: argparse.Namespace) -> int:
                 items, skipped = with_llm_keywords(items, args.keywords_from)
         elif fields is None:
             print(
-                "실험 장서 파일이 없습니다(기준 책의 분야를 읽는다). "
+                "실험용 도서 파일이 없습니다(기준 책의 분야를 읽는다). "
                 "`uv run python -m evals.collection.fetch`",
                 file=sys.stderr,
             )

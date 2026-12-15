@@ -1,4 +1,4 @@
-"""실험 장서의 정보나루 대출 신호를 받는다.
+"""실험용 도서의 정보나루 대출 신호를 받는다.
 
 `uv run python -m evals.collection.loans [--dry-run | --overlap]`
 
@@ -297,7 +297,7 @@ def _seed_isbns() -> list[str]:
 
 
 async def run(argv: list[str]) -> int:
-    parser = argparse.ArgumentParser(description="실험 장서의 정보나루 대출 신호를 받는다")
+    parser = argparse.ArgumentParser(description="실험용 도서의 정보나루 대출 신호를 받는다")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--dry-run", action="store_true", help="남은 호출 수만 출력")
     mode.add_argument("--overlap", action="store_true", help="받은 파일의 소장 겹침을 센다")

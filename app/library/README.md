@@ -12,7 +12,7 @@
 - 서명·저자 찾기와 자동완성(LLM 없음)
 - 도서관 안내: 대표 연락처, 운영 시간, 휴관일, 이용 규칙, 자유 항목, 개관 여부와 반납 예정일 계산
 - AI 사서: 후보 검색, 조회 tool, 프로필, 대화 세션, 개인정보 가리기, 추천 카드와 노출 기록
-- 운영 에이전트: 장서·대출 분석(정해진 분석 tool), 프로필, 관리자 대화
+- 운영 에이전트: 도서·대출 분석(정해진 분석 tool), 프로필, 관리자 대화
 - 작업 요청: 운영 에이전트가 제안하고 관리자가 대화의 [확인]으로 실행하는 되돌릴 수 있는 기관 안 작업(사본 상태)
 - 승인 흐름: 확정 작업의 공통 상태·전이, 큐레이션(초안 → 승인 → 게시), 구매 요청서(초안 → 승인 → 확정, 정가는 승인 때 기록)
 - 연체 안내: 승인 없는 양식(기관의 칸, 비면 기본 양식)과 그 양식으로 계산하는 목록
@@ -54,7 +54,7 @@
 | `privacy.py` | 개인정보 가리기 |
 | `services/chat.py` | 대화 순서: 확인, 고른 책·찾은 책, 가리기, 실행, 카드, 저장(책 id 칸), 노출 기록, 끝난 세션 삭제. 세션의 책 `session_books`. 세션 종류(`SessionKind`)별 만료·일일 상한, 운영 에이전트도 쓰는 세션 열기 `open_session`·`release` |
 | `analytics/` | 분석 빌더: 분야 결정 `fields`(KDC 주류 + 분류 없음), 기간 `periods`(분석의 네 모양 입력, 구매 후보의 프리셋), 분석 축 `axes`(`AnalysisAxis`), 책 범위와 묶기 `scope`(`book_facts`, `BookFilter`) |
-| `services/analytics.py` | 분석 service 넷: 장서 현황 `collection_status`, 상태별 사본 `holdings_by_status`, 대출 통계 `loan_stats`, 안 빌린 책 `unborrowed_books`. REST는 아직 없고 tool이 부른다 |
+| `services/analytics.py` | 분석 service 넷: 소장 도서 현황 `collection_status`, 상태별 사본 `holdings_by_status`, 대출 통계 `loan_stats`, 안 빌린 책 `unborrowed_books`. REST는 아직 없고 tool이 부른다 |
 | `schemas/analytics.py` | 분석 결과 스키마. 필드는 허용 목록 테스트(`tests/library/test_admin_agent.py`)가 고정한다 |
 | `analytics_tools.py` | 운영 에이전트의 분석 tool 넷. 등록된 축으로 입력 모델을 조립 때 만든다. 화면용 변환 `present_*`(묶음·순위·목록 표) |
 | `schemas/admin_results.py` | 운영 에이전트의 결과 사건(SSE `result`) 모양: 표 `TableResult`, 초안 링크 `DraftLink`, 작업 링크 `ActionLink`. 프로필을 import하는 `schemas/admin_agent.py`와 나눠 순환 import를 피한다 |
@@ -83,7 +83,7 @@
 - 기관은 요청 값이 아니라 인증 토큰으로 정한다. 다른 기관의 데이터는 404다 (`app/core/tenancy.py`의 `get_owned`).
 - 표시 값은 `LibraryBook.shown`으로 읽는다. 공식 값이 먼저이고, 비어 있으면 기관 값이다.
 - 공식 서지에 연결된 기관 도서는 ISBN만 고칠 수 있다.
-- 사본 찾기 `GET /holdings?q=`(관리자 화면 [장서])는 등록번호가 같거나 서명·저자(기관 값과 공식 서지 값 중 하나라도)에 글자가 든 사본이다. 대소문자 무시, `%`·`_`는 글자 그대로, 오타 허용 없음. `q`만 있으면 제적까지 모든 상태를 돌려준다(분실·제적을 되돌리려고 찾기 때문). `/catalog/search`는 추천 가능한 책만 찾으므로 관리용으로 쓰지 않는다.
+- 사본 찾기 `GET /holdings?q=`(관리자 화면 [도서 목록])는 등록번호가 같거나 서명·저자(기관 값과 공식 서지 값 중 하나라도)에 글자가 든 사본이다. 대소문자 무시, `%`·`_`는 글자 그대로, 오타 허용 없음. `q`만 있으면 제적까지 모든 상태를 돌려준다(분실·제적을 되돌리려고 찾기 때문). `/catalog/search`는 추천 가능한 책만 찾으므로 관리용으로 쓰지 않는다.
 - 저자 키(`library_books.author_keys`)는 저자를 쓸 때 모델(`LibraryBook._set_author_keys`)이 함께 정한다. 등록, 수정, 파일 등록이 모두 ORM이라 따로 부르지 않는다. Core `insert`로 기관 도서를 넣는 곳(시드)은 `app/core/contributors.py`의 `author_keys`로 값을 넣어야 하고, 빠뜨리면 DB가 거부한다(기본값 없음). Core `update`로 저자를 바꾸지 않는다(`tests/catalog/test_library_book_author_keys.py`가 소스를 검사한다).
 - 분류기호(`kdc`)는 쓸 때 KDC 숫자 문자열로 맞춘다(`813.7`). 읽을 수 없는 값은 공백만 정리해 둔다. 이미 저장된 행은 바꾸지 않는다.
 - 키워드 검색의 비교용 값 열(`books`의 `title_compact`·`subtitle_compact`·`series_name_compact`·`author_compact`·`description_compact`, `library_books`의 `title_compact`·`author_compact`·`description_compact`)은 DB가 SQL 함수 `ko_compact`로 계산하는 생성 열이다. 코드에서 쓰지 않고, 원래 값이 NULL이면 NULL이다. 규칙은 `app/core/text.py`의 `compact`이고 `compact_sql`도 같은 함수를 부른다. 규칙을 바꾸면 함수만 바꿔서는 저장된 값이 그대로라 새 리비전에서 열을 지우고 다시 만든다.
@@ -205,7 +205,7 @@
 
 - 정해진 분석 tool로 답한다. LLM은 분석 종류·기간·축만 고르고 숫자는 `services/analytics.py`가 센다. 맞는 tool이 없는 집계만 분석 SQL로 센다(아래 절).
 - **분야**는 공식 서지 KDC → 기관 도서 KDC → 사본 청구기호(제적 아닌 사본 중 가장 작은 id) 앞 세 자리 → 분류 없음 순서다. 키워드·벡터 검색으로 세지 않는다. 분야 그룹에는 0인 분야와 분류 없음도 늘 넣어 합이 전체와 같다.
-- **제적 사본**은 장서 수와 그룹에서 빼고 `withdrawn_copies`로 따로 센다. 대출 건수에는 넣는다(기록이 남는다). 권당 대출의 분모는 지금 사본 수다. 책 순위에서 사본이 모두 제적된 책은 `in_collection=false`다. 안 빌린 책은 기간 시작 전에 등록됐고 지금 사본이 있는 서명만이다.
+- **제적 사본**은 소장 권수와 그룹에서 빼고 `withdrawn_copies`로 따로 센다. 대출 건수에는 넣는다(기록이 남는다). 권당 대출의 분모는 지금 사본 수다. 책 순위에서 사본이 모두 제적된 책은 `in_collection=false`다. 안 빌린 책은 기간 시작 전에 등록됐고 지금 사본이 있는 서명만이다.
 - **기간**은 네 모양 중 하나다: 이번 달·지난달·올해·작년(`calendar`), 최근 N일·N주·N달(`recent`), 달 하나(`month`, 연도 선택), 시작과 끝(`range`). LLM은 말한 그대로 옮기고 날짜는 `analytics/periods.py`가 `clock.today()`로 계산해 service에 넘긴다. 최근 N달은 N달 앞의 같은 날 다음 날부터다(11-19의 최근 3달은 08-20부터). 끝은 오늘로 자르고, 미래의 시작과 거꾸로 된 순서는 오류다. 구매 후보만 프리셋 7개(기본 최근 90일)를 쓴다. 결과에 계산한 기간(`period.label`)을 넣는다. 대출은 빌린 날이 기간 안이면 센다.
 - **한도**: 순위 10/최대 20, 목록 20/최대 50. 목록과 순위는 `total`, `shown`, `truncated`를 낸다. 같은 수는 건수 → 서명 가나다순 → id다.
 - **분석 축**: 기관 개별 기능은 `AdminExtension(axes=...)`으로 축을 넘긴다. 이 패키지는 축 이름을 부르지 않는다. 배정이 없는 책은 기본값이다. 축이 없으면 tool 입력에도 없다.
@@ -214,7 +214,7 @@
 - **개인정보**: 분석은 `members`와 `holdings.donor`를 읽지 않는다. 연체는 건수만 낸다. 분석 tool 입력은 enum과 정수라 모두 실행 기록에 남긴다. 답의 `unsupported`는 최종 답의 기록 필드로 실행 행에 남고, 질문 문장은 새로 저장하지 않는다.
 - **프로필 하나**: 모든 기관이 분석 tool 넷과 연체 목록 tool을 받는다(`remove-loan-mode`). 대출 행이 없는 기관은 대출 수가 0으로 나온다.
 - 최종 검사는 없다. 답의 숫자가 tool 결과에 있는지는 평가(`evals/admin_agent`)로 잰다.
-- **결과 사건**(관리자 화면의 표·초안 링크): 분석 tool 넷과 초안 tool 둘(큐레이션·구매 요청서)과 작업 tool 둘(사본 상태 제안·연체 문자 묶음)이 화면용 변환(`Tool.present`)을 고른다. 변환은 그 tool 파일에 두고 입력과 지금 분석 결과 모델만 읽는다(DB를 읽지 않는다). 장서·대출은 묶었을 때만 표이고(그룹 표는 막대 열), 상태별 사본·안 빌린 책은 목록 표, 초안과 작업은 종류와 id뿐이다(화면 카드가 기존 API로 읽는다). 연체 목록·구매 후보·검색 결과는 내지 않는다. 표의 칸은 일반 값이라 tool마다 열 이름 허용 목록과 심은 회원 값 테스트(`tests/library/test_admin_results_privacy.py`)가 지킨다. 열을 더하면 그 목록을 고친다. 결과는 SSE `result`로만 나가고 `chat_messages`·실행 기록·로그에 남지 않는다. 프롬프트는 표가 화면에 함께 나오는 tool만 알고 숫자를 줄마다 되풀이하지 않게 한다(v6. 표의 값은 받지 않는다).
+- **결과 사건**(관리자 화면의 표·초안 링크): 분석 tool 넷과 초안 tool 둘(큐레이션·구매 요청서)과 작업 tool 둘(사본 상태 제안·연체 문자 묶음)이 화면용 변환(`Tool.present`)을 고른다. 변환은 그 tool 파일에 두고 입력과 지금 분석 결과 모델만 읽는다(DB를 읽지 않는다). 도서·대출은 묶었을 때만 표이고(그룹 표는 막대 열), 상태별 사본·안 빌린 책은 목록 표, 초안과 작업은 종류와 id뿐이다(화면 카드가 기존 API로 읽는다). 연체 목록·구매 후보·검색 결과는 내지 않는다. 표의 칸은 일반 값이라 tool마다 열 이름 허용 목록과 심은 회원 값 테스트(`tests/library/test_admin_results_privacy.py`)가 지킨다. 열을 더하면 그 목록을 고친다. 결과는 SSE `result`로만 나가고 `chat_messages`·실행 기록·로그에 남지 않는다. 프롬프트는 표가 화면에 함께 나오는 tool만 알고 숫자를 줄마다 되풀이하지 않게 한다(v6. 표의 값은 받지 않는다).
 - 세션은 AI 사서와 같은 테이블이고 종류(`kind`)로 나눈다. 다른 종류의 세션 id는 404다. 만료는 30분, 일일 상한은 200으로 AI 사서와 따로다.
 
 ## 분석 SQL

@@ -1,4 +1,4 @@
-"""[platform/bench-collection] 벤치 장서 싣기와 요약. 허용 이름을 테스트 DB로 넘겨 돈다."""
+"""[platform/bench-collection] 벤치용 도서 싣기와 요약. 허용 이름을 테스트 DB로 넘겨 돈다."""
 
 import json
 from pathlib import Path
@@ -29,7 +29,7 @@ A, B, C = make_isbn(7001), make_isbn(7002), make_isbn(7003)
 
 
 def put(items_dir: Path, code: str, items: list[dict], *, done: bool = True) -> None:
-    """받기가 남기는 것과 같은 모양의 파일 둘(장서, 상태)을 쓴다."""
+    """받기가 남기는 것과 같은 모양의 파일 둘(소장 도서, 상태)을 쓴다."""
     kept = parse_items(d4l_item_page(items).json()["response"]).items
     items_dir.mkdir(parents=True, exist_ok=True)
     lines = "".join(json.dumps(item, ensure_ascii=False) + "\n" for item in kept)

@@ -1368,7 +1368,7 @@ async def test_remove_loan_mode_releases_orphan_loans(
 
     예전 외부 대출 기관에서 반납 안 된 대출 행이 없는 대출 중 사본만 바꾼다.
 
-    design D1. 대출 행이 있는 사본과 자체 대출 기관(실험 장서처럼)의 사본은 그대로다.
+    design D1. 대출 행이 있는 사본과 자체 대출 기관(실험용 도서처럼)의 사본은 그대로다.
     """
     config = alembic_config(migrated_db)
     await asyncio.to_thread(command.downgrade, config, BEFORE_REMOVE_LOAN_MODE)

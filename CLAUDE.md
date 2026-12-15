@@ -2,10 +2,10 @@
 
 ## 프로젝트 개요
 
-사서가 없는 작은도서관을 위한 AI 사서 웹 서비스. 도서관 PC 브라우저에 로그인해 켜 두면 이용자는 AI 사서에게 추천·큐레이션을 받고 대출하며, 관리자는 운영 에이전트로 장서·대출 현황을 분석하고 초안을 승인한다.
+사서가 없는 작은도서관을 위한 AI 사서 웹 서비스. 도서관 PC 브라우저에 로그인해 켜 두면 이용자는 AI 사서에게 추천·큐레이션을 받고 대출하며, 관리자는 운영 에이전트로 도서·대출 현황을 분석하고 초안을 승인한다.
 
 - **이용자 화면 – AI 사서 에이전트**: 소장 도서 검색, 추천, 큐레이션, 대출, 희망도서 신청
-- **관리자 화면 – 운영 에이전트**: 자연어 SQL 분석, 장서 가져오기·등록, 큐레이션·보충 구매 요청서 초안. 확정은 모두 승인 후
+- **관리자 화면 – 운영 에이전트**: 자연어 SQL 분석, 도서 목록 가져오기·등록, 큐레이션·보충 구매 요청서 초안. 확정은 모두 승인 후
 
 MVP 대상은 작은도서관이다. 독립서점은 2단계 '모드'(대출 대신 서가 안내·구매 문의)로 추가한다. 이 프로젝트의 핵심 성과 지표는 **추천 품질**이다.
 
@@ -93,17 +93,17 @@ uv run python scripts/rebuild_contributors.py         # 운영자: 기여자·�
 uv run python scripts/create_operator.py --login-id ops  # 운영자: 현황판 계정 (비밀번호는 실행 중 입력, 만드는 API 없음)
 uv run python scripts/create_library.py --name "…" --prefix demo  # 운영자: 새 기관·첫 계정 둘·운영 시간 처음 값 (비밀번호는 실행 중 입력, --loan-days)
 uv run python -m evals.catalog_search        # 서명·저자 찾기 평가 (표본 필요, LLM 없음)
-uv run python -m evals.conversation           # 대화 추천 평가 (LLM 호출, 승인 먼저. 실험 장서·임베딩 서버 필요)
+uv run python -m evals.conversation           # 대화 추천 평가 (LLM 호출, 승인 먼저. 실험용 도서·임베딩 서버 필요)
 uv run python -m evals.admin_agent            # 운영 에이전트 분석 질문 평가 (LLM 호출, 승인 먼저. 가상 기관, 임베딩 서버 없음)
 uv run python -m evals.admin_agent.langfuse_upload <실행 폴더> …  # 저장된 운영 평가를 Langfuse에 올리기 전 미리 보기 (LLM 없음. 보내기는 --group langfuse와 --upload, 승인 먼저)
-uv run python -m evals.bench.report           # 벤치 장서 요약: 벤치용 DB(chaekbang_bench)의 겹침과 적재 숫자 (읽기만. 받기·싣기는 정보나루 호출이라 승인 먼저)
+uv run python -m evals.bench.report           # 벤치용 도서 요약: 벤치용 DB(chaekbang_bench)의 겹침과 적재 숫자 (읽기만. 받기·싣기는 정보나루 호출이라 승인 먼저)
 uv run python -m evals.bench_eval search      # 벤치 두 기관 서명·저자 찾기 평가 (LLM 없음, 벤치용 DB 트랜잭션 되돌림)
 uv run python -m evals.bench_eval admin       # 벤치 운영 분석 평가 (LLM 호출, --dry-run으로 턴 수 먼저, 승인 먼저)
 uv run python -m evals.bench_eval chat        # 벤치 대화 추천 규칙 검사 (LLM 호출, 임베딩 서버 필요, 승인 먼저)
 uv run python -m evals.bench_eval.fit score <실행>  # 저장된 벤치 대화 실행을 어울림 라벨로 채점 (LLM·DB 없음, 순서는 README)
 ```
 
-추천 실험과 실험 장서 명령은 `evals/recommendation/README.md`, `evals/collection/README.md`에, 벤치 장서 명령은 `evals/bench/README.md`에, 벤치 평가는 `evals/bench_eval/README.md`에 있다.
+추천 실험과 실험용 도서 명령은 `evals/recommendation/README.md`, `evals/collection/README.md`에, 벤치용 도서 명령은 `evals/bench/README.md`에, 벤치 평가는 `evals/bench_eval/README.md`에 있다.
 
 ## 디렉터리 구조
 
@@ -112,7 +112,7 @@ uv run python -m evals.bench_eval.fit score <실행>  # 저장된 벤치 대화 
 - `app/central/`(운영자 층), `app/library/`(기관 공통), `app/features/`(기관 개별), `app/operator/`(운영자 현황판, `features`와 같은 높이), `app/agent/`(공통 실행기), `app/core/`(공통 도구). 조립은 `app/main.py`(라우터, 기능 등록, 프로필)와 `app/models.py`(모든 모델 등록, Alembic·테스트용)다.
 - `app/agent/`는 어떤 tool이 있는지 모른다. tool은 패키지별 `tools.py`가 내놓고 `app/main.py`가 조립한다.
 - 어린이 필터는 기능(`app/features/children/`)에 두고, 공통의 추천 코드(`app/library/recommendation/`)는 훅(`app/library/hooks.py`)으로만 부른다.
-- 운영자 실행은 `scripts/`(기관 만들기, 채움, 임베딩 적재, 기여자 다시 만들기, 실험 장서 적재)에 있고 기관 API에는 실행 경로가 없다.
+- 운영자 실행은 `scripts/`(기관 만들기, 채움, 임베딩 적재, 기여자 다시 만들기, 실험용 도서 적재)에 있고 기관 API에는 실행 경로가 없다.
 - `evals/`는 평가와 추천 실험이다. 받은 원본과 라벨(`evals/*/data/`)은 저장소에 넣지 않는다.
 
 ## 설계 원칙 (반드시 지킬 것)
@@ -137,7 +137,7 @@ uv run python -m evals.bench_eval.fit score <실행>  # 저장된 벤치 대화 
 - 설정은 `app/core/config.py`의 `Settings` 하나다. `.env`에서 읽는 값은 비밀과 설치마다 다른 값(DB 접속, 외부 API 키, 시드 비밀번호, 임베딩 서버 주소·켜기, API 설명서 켜기)뿐이고 `ENV_FIELDS`에 적는다. 나머지(토큰 수명, 세션·실행 상한, LLM 모델, 시간 제한)는 코드값이며 환경변수와 `.env`로 덮이지 않는다. 새 설정은 코드값이 기본이다. 외부 API 키와 DB URL은 코드에 하드코딩하지 않고, `.env.example`을 함께 관리한다.
 - 임베딩 모델 이름과 입력 한도는 `config.py`와 `docker-compose.yml`에 같은 값으로 둔다(테스트가 비교한다).
 - 외부 도서 API의 표지 이미지는 저장하지 않고 원본 URL로만 표시하며, 출처를 함께 보여준다.
-- 공식 서지는 소장 도서의 ISBN만 채운다. YES24 이용 조건이 전체 도서 정보의 축적과 재배포를 금지하므로 미리 대량으로 받아 두지 않는다. 받은 원본은 저장소에 넣지 않는다. 예외(평가 표본, 실험 장서, 출처 값, 대출 신호 파일, 벤치 장서)와 저장하지 않는 값(카카오 판매가·판매 상태, 정보나루 표지)은 `docs/data-sources.md`에 있다.
+- 공식 서지는 소장 도서의 ISBN만 채운다. YES24 이용 조건이 전체 도서 정보의 축적과 재배포를 금지하므로 미리 대량으로 받아 두지 않는다. 받은 원본은 저장소에 넣지 않는다. 예외(평가 표본, 실험용 도서, 출처 값, 대출 신호 파일, 벤치용 도서)와 저장하지 않는 값(카카오 판매가·판매 상태, 정보나루 표지)은 `docs/data-sources.md`에 있다.
 - 에이전트는 공통 실행기 하나에 프로필(프롬프트, tool 묶음, 권한)만 바꿔 쓴다. tool은 같은 프로세스에서 service를 감싸고, 이름·설명·JSON Schema로 정의한다. `library_id`는 실행기가 코드로 주입하고 LLM이 정하지 않는다.
 - 기관 개별 기능의 값은 공통 테이블과 공통 API에 넣지 않는다. 기능은 `app/main.py`에서 등록하고, 서버를 거치지 않는 새 진입점을 만들면 등록을 함께 챙긴다.
 - 새 service 함수에는 테스트를 같이 작성한다. 기관 분리(다른 기관 데이터가 보이지 않는지) 테스트를 빠뜨리지 않는다.
@@ -146,11 +146,12 @@ uv run python -m evals.bench_eval.fit score <실행>  # 저장된 벤치 대화 
 
 세부 규칙과 저장 위치는 `docs/glossary.md`에 있다.
 
+- **"장서"는 쓰지 않는다**: 뜻에 맞게 "소장 도서"(도서관이 가진 책 전체), "도서 목록", "소장 권수"로 쓴다. 실험·벤치·평가에 쓰는 책은 "실험용 도서"·"벤치용 도서"·"평가용 도서"다. 문서, 스펙, 코드 주석, 답변 모두 같다.
 - **운영자 층 / 기관 공통 / 기관 개별**: 코드의 세 층(`central` / `library` / `features`).
 - **공식 서지(book)**: 운영자 층의 서지. ISBN이 있는 책만, 세 출처를 필드별로 합친 값. 기관은 쓸 수 없다. 필드마다 출처를 `books.field_sources`에 둔다.
 - **기관 도서(library book)**: 이 도서관의 그 책. 파일·입력 값과 ISBN 없는 책. 공식 서지가 있으면 연결하고 공식 값을 먼저 쓴다.
 - **사본(holding)**: 기관 도서의 한 권. 대출 단위. 등록번호(`accession_number`)로 식별하고 청구기호(`call_number`)로는 식별하지 않는다.
-- **제적(withdrawn)**: 장서에서 빠진 사본. 추천·소장 권수에서 빠지고 대출 기록은 남는다.
+- **제적(withdrawn)**: 소장 도서에서 빠진 사본. 추천·소장 권수에서 빠지고 대출 기록은 남는다.
 - **입수 구분(acquisition type)**: `purchased`·`donated`·`unknown`. 가져온 매입 사본의 빠진 값은 오류가 아니라 `missing_fields`다.
 - **어린이 도서(audience)**: `children` / `general` 둘만. 근거(`manual` > `import_label` > `external_category`)를 함께 저장하고, 확실하지 않으면 `general`.
 - **부가기호(addition symbol)**: ISBN 부가기호 5자리. 첫 자리 6·7이 어린이 도서 근거다.
@@ -159,8 +160,8 @@ uv run python -m evals.bench_eval.fit score <실행>  # 저장된 벤치 대화 
 - **회원번호(member number)**: 관리자 화면에서만 보인다. 대출·희망도서의 회원은 회원 세션이 정한다.
 - **회원 로그인 / 회원 세션**: 키오스크에서 휴대폰 번호 하나로(비밀번호 없음) 하는 로그인. 키오스크 세션에 묶인 3분짜리 세션이고 화면 메모리에만 둔다. 없거나 끝나면 403. 로그인 중 위 띠는 "5678님 로그인 중"처럼 번호 뒤 4자리만 보인다.
 - **담은 책**: 로그인한 회원이 담은 책 id와 담은 시각. 서버에 3시간, 10권까지 보관하고 추천·분석·기록에는 쓰지 않는다. 로그아웃해도 서버에는 남는다.
-- **실험 장서**: 추천 실험용 525권. 개발 DB의 `실험용 가상 작은도서관`만 소장하고 서비스 데이터가 아니다.
-- **벤치 장서**: 규모를 재려고 받은 공개 도서관 장서(정보나루). 벤치용 DB(`chaekbang_bench`)에만 있고 서비스 데이터가 아니다. 개발 DB에는 싣지 않는다.
+- **실험용 도서**: 추천 실험용 525권. 개발 DB의 `실험용 가상 작은도서관`만 소장하고 서비스 데이터가 아니다.
+- **벤치용 도서**: 규모를 재려고 받은 공개 도서관 소장 도서(정보나루). 벤치용 DB(`chaekbang_bench`)에만 있고 서비스 데이터가 아니다. 개발 DB에는 싣지 않는다.
 
 ## 하지 말 것
 

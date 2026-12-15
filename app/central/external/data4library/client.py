@@ -75,7 +75,7 @@ class Data4LibraryClient:
     ) -> dict[str, Any]:
         """응답의 `response`를 돌려준다. 멈춰야 하면 SourceStopped다.
 
-        `timeout_seconds`를 주면 이 호출만 그 시간 제한을 쓴다(큰 쪽을 받는 장서 조회).
+        `timeout_seconds`를 주면 이 호출만 그 시간 제한을 쓴다(큰 쪽을 받는 소장 도서 조회).
         """
         await self._limiter.wait()
         query = {**params, FORMAT_PARAM: FORMAT_JSON, API_KEY_PARAM: self._api_key}
@@ -157,7 +157,7 @@ async def popular_loans(
     return parse_popular(await client.get(POPULAR_LOANS, params))
 
 
-# --- 벤치 장서 (`add-bench-collection`). 서비스 코드는 부르지 않는다 ---
+# --- 벤치용 도서 (`add-bench-collection`). 서비스 코드는 부르지 않는다 ---
 
 
 def _page(page: int, page_size: int) -> dict[str, str]:
@@ -174,7 +174,7 @@ async def library_list(
 async def library_items(
     client: Data4LibraryClient, library_code: str, page: int, page_size: int = ITEM_PAGE_SIZE
 ) -> ItemPage:
-    """도서관 하나의 장서 목록 한 쪽(1부터, 등록일이 최신인 것부터)."""
+    """도서관 하나의 도서 목록 한 쪽(1부터, 등록일이 최신인 것부터)."""
     params = {
         LIBRARY_CODE_PARAM: library_code,
         ITEM_TYPE_PARAM: ITEM_TYPE_ALL,

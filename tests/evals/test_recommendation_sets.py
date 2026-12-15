@@ -1,6 +1,6 @@
 """[platform/recommendation-experiments] 평가 세트, 책 키, 기준 책 고르기.
 
-실험 장서 파일 없이 돈다.
+실험용 도서 파일 없이 돈다.
 """
 
 import json

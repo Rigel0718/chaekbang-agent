@@ -1264,7 +1264,7 @@ def test_import_delete_button_only_on_preview():
     assert code.count("api.importDelete(") == 1
 
 
-# 장서 화면
+# 도서 목록 화면
 
 
 def _function(code: str, name: str) -> str:

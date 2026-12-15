@@ -1,7 +1,7 @@
 """평가 세트 읽기와 검사.
 
 - 주제 질의(`sets/topic.json`): 사람이 쓴 문장이라 저장소에 둔다. ISBN·등록번호가 들어가면 안 된다.
-- 기준 책과 최근 기록(`data/seeds.json`): 책 키가 실험 장서를 가리켜 저장소 밖에 둔다.
+- 기준 책과 최근 기록(`data/seeds.json`): 책 키가 실험용 도서를 가리켜 저장소 밖에 둔다.
 
 남겨 둔 분야(holdout)는 질의의 관련 분야, 기준 책, 최근 기록에 쓸 수 없다.
 
@@ -128,7 +128,7 @@ def load_topic(path: Path | None = None, holdout: bool = False) -> list[TopicQue
 def _check_book(item_id: str, key: str, fields: Mapping[str, str], holdout: bool = False) -> str:
     field = fields.get(key)
     if field is None:
-        raise SetError(item_id, f"실험 장서에 없는 책 `{key}`")
+        raise SetError(item_id, f"실험용 도서에 없는 책 `{key}`")
     if field in HOLDOUT_FIELDS and not holdout:
         raise SetError(item_id, f"남겨 둔 분야 `{field}`의 책 `{key}`는 쓰지 않는다")
     return field

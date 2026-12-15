@@ -1,4 +1,4 @@
-"""[library/collection-analytics] 분석 service: 분야, 기간, 장서, 목록, 대출, 안 빌린 책, 축."""
+"""[library/collection-analytics] 분석 service: 분야, 기간, 현황, 목록, 대출, 안 빌린 책, 축."""
 
 from datetime import UTC, date, datetime
 
@@ -116,7 +116,7 @@ def test_filter_unknown_field() -> None:
         Field("과학")
 
 
-# 장서 현황
+# 소장 도서 현황
 
 
 async def _withdrawn_fixture(session, library_id):
@@ -125,7 +125,7 @@ async def _withdrawn_fixture(session, library_id):
 
 
 async def test_status_withdrawn_and_lost(session: AsyncSession, library_a) -> None:
-    """[library/collection-analytics] 장서 현황 / 제적과 분실"""
+    """[library/collection-analytics] 소장 도서 현황 / 제적과 분실"""
     await _withdrawn_fixture(session, library_a.id)
     result = await _status(session, library_a.id)
     assert (result.copies, result.titles, result.withdrawn_copies) == (3, 1, 2)
@@ -133,14 +133,14 @@ async def test_status_withdrawn_and_lost(session: AsyncSession, library_a) -> No
 
 
 async def test_status_grouped_by_status(session: AsyncSession, library_a) -> None:
-    """[library/collection-analytics] 장서 현황 / 상태로 묶기"""
+    """[library/collection-analytics] 소장 도서 현황 / 상태로 묶기"""
     await _withdrawn_fixture(session, library_a.id)
     groups = _groups(await _status(session, library_a.id, "status"))
     assert groups == {"available": 1, "on_loan": 0, "lost": 1, "damaged": 1}
 
 
 async def test_status_group_sums(session: AsyncSession, library_a) -> None:
-    """[library/collection-analytics] 장서 현황 / 그룹 합"""
+    """[library/collection-analytics] 소장 도서 현황 / 그룹 합"""
     await _withdrawn_fixture(session, library_a.id)
     await book(session, library_a.id, kdc="400", acquisition="donated", donor="이웃")
     axis = kind_axis({})
@@ -152,7 +152,7 @@ async def test_status_group_sums(session: AsyncSession, library_a) -> None:
 
 
 async def test_status_acquisition(session: AsyncSession, library_a) -> None:
-    """[library/collection-analytics] 장서 현황 / 입수 구분으로 묶기"""
+    """[library/collection-analytics] 소장 도서 현황 / 입수 구분으로 묶기"""
     await book(session, library_a.id, "available", "available")
     await book(session, library_a.id, acquisition="donated", donor="이웃")
     await book(session, library_a.id, acquisition="unknown")

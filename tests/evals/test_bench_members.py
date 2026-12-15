@@ -1,4 +1,4 @@
-"""[platform/bench-collection] 평가 장서 가상 회원과 대출. 허용 이름을 테스트 DB로 넘겨 돈다."""
+"""[platform/bench-collection] 평가용 도서 가상 회원과 대출. 허용 이름을 테스트 DB로 넘겨 돈다."""
 
 import json
 from collections import Counter
@@ -98,16 +98,16 @@ def late(loan: tuple) -> bool:
     return returned_on is not None and returned_on > due_on
 
 
-# 평가 장서 가상 회원
+# 평가용 도서 가상 회원
 
 
 def test_member_count() -> None:
-    """[platform/bench-collection] 평가 장서 가상 회원 / 회원 수"""
+    """[platform/bench-collection] 평가용 도서 가상 회원 / 회원 수"""
     assert [members.member_count(n) for n in (3024, 8724, 17973)] == [100, 145, 300]
 
 
 def test_type_split() -> None:
-    """[platform/bench-collection] 평가 장서 가상 회원 / 유형 비율"""
+    """[platform/bench-collection] 평가용 도서 가상 회원 / 유형 비율"""
     counts = members.split_types(145)
     assert counts == {
         MemberType.NEW: 21,
@@ -196,11 +196,11 @@ async def test_refuses_other_database(session, test_db, tmp_path) -> None:
     assert await session.scalar(text("SELECT count(*) FROM loans")) == 0
 
 
-# 평가 장서 가상 대출
+# 평가용 도서 가상 대출
 
 
 async def test_due_date(session, test_db, tmp_path) -> None:
-    """[platform/bench-collection] 평가 장서 가상 대출 / 반납 예정일"""
+    """[platform/bench-collection] 평가용 도서 가상 대출 / 반납 예정일"""
     loans, _ = await made(session, test_db, tmp_path)
     every = [loan for items in loans.values() for loan in items]
     assert every
@@ -208,7 +208,7 @@ async def test_due_date(session, test_db, tmp_path) -> None:
 
 
 async def test_no_overlap(session, test_db, tmp_path) -> None:
-    """[platform/bench-collection] 평가 장서 가상 대출 / 사본 겹침 없음"""
+    """[platform/bench-collection] 평가용 도서 가상 대출 / 사본 겹침 없음"""
     library_id = await library(session, "L1")
     assert await run(session, test_db, tmp_path) == EXIT_OK
     loans = await loans_by_member(session, library_id)
@@ -239,7 +239,7 @@ async def test_no_overlap(session, test_db, tmp_path) -> None:
 
 
 async def test_window(session, test_db, tmp_path) -> None:
-    """[platform/bench-collection] 평가 장서 가상 대출 / 기간"""
+    """[platform/bench-collection] 평가용 도서 가상 대출 / 기간"""
     loans, _ = await made(session, test_db, tmp_path)
     start = TODAY - timedelta(days=365)
     for items in loans.values():
@@ -249,7 +249,7 @@ async def test_window(session, test_db, tmp_path) -> None:
 
 
 async def test_prints_result(session, test_db, tmp_path, capsys) -> None:
-    """[platform/bench-collection] 평가 장서 가상 대출 / 결과 출력"""
+    """[platform/bench-collection] 평가용 도서 가상 대출 / 결과 출력"""
     await library(session, "L1")
     assert await run(session, test_db, tmp_path) == EXIT_OK
     out = capsys.readouterr().out

@@ -31,7 +31,7 @@
 | `external/yes24/parsing.py` | 응답 상품을 `Yes24Item`으로 변환 |
 | `external/yes24/goods.py` | GOODS API 역할 함수 |
 | `list_prices.py` | 구매 요청서의 정가 조회 접점 `ListPriceLookup`, YES24 구현 `Yes24ListPrices`(같은 ISBN13 상품의 정가만), 키가 없을 때의 `UnconfiguredListPrices`, 사유만 담은 `PriceLookupUnavailable` |
-| `external/yes24/category.py` | CATEGORY API 역할 함수 `steady_sellers`(실험 장서 받기 전용) |
+| `external/yes24/category.py` | CATEGORY API 역할 함수 `steady_sellers`(실험용 도서 받기 전용) |
 | `external/yes24/contributors.py` | YES24 저자 원문 해석 `parse_yes24_author` |
 | `embedding.py` | 인코더 접점 `Embedder`(`encode_documents`, `encode_queries`, `check`, `name`, `dim`), `EmbeddingError`, 두 층의 배치 흐름 `run_layer`·`EmbeddingLayer`·`EmbeddingRun`, 서비스 중 질의 인코더 `GuardedEmbedder` |
 | `embedding_text.py` | 공식 서지 벡터의 텍스트 `official_embedding_text`(공식 값만, 조립 규칙은 `app/core/embedding_text.py`) |
@@ -72,7 +72,7 @@
 
 - 도서별 이용 분석(`usageAnalysisList`)에서 함께 대출된 책·마니아 추천·다독자 추천의 ISBN 순위(최근 36개월, 최대 10권씩)와 기준 책 대출 수를, 인기대출도서(`loanItemSrch`)에서 연령 묶음(`AGE_GROUPS`: 전체, 어린이 `0;6;8`, 청소년, 성인)과 기간마다 순위 순서의 ISBN과 대출 수를 읽는다.
 - ISBN은 13자리로 정리하고(10자리는 바꾼다), 정리할 수 없으면 버리며, 같은 ISBN은 처음 순위만 둔다. 서명·저자·표지·키워드·이용자 그룹은 읽지 않는다.
-- 전국 공공도서관 기준이다. 기관이 가진 책만 남기는 것은 기관 공통(`app/library/recommendation/related.py`의 `held_ranking`)이 한다. 지금은 실험 장서 파일(`evals/collection/loans.py`)에만 받아 두고, 운영자 층 테이블은 정보나루 약관을 확인한 뒤 `add-loan-signal-store`에서 만든다.
+- 전국 공공도서관 기준이다. 기관이 가진 책만 남기는 것은 기관 공통(`app/library/recommendation/related.py`의 `held_ranking`)이 한다. 지금은 실험용 도서 파일(`evals/collection/loans.py`)에만 받아 두고, 운영자 층 테이블은 정보나루 약관을 확인한 뒤 `add-loan-signal-store`에서 만든다.
 
 ### 출처별 이용 조건과 키
 
@@ -91,7 +91,7 @@
 ## 기여자
 
 - 저자 원문(`Book.author`)은 그대로 두고 표시와 서명·저자 찾기에 쓴다. 기여자는 원문을 역할별 사람으로 푼 파생 값이고, 추천의 "같은 저자" 신호와 역할 표시에 쓴다.
-- **외부 응답으로 공식 서지를 만드는 경로는 `official_books.create_official`을 부른다**: 채움(`enrichment.py`)과 실험 장서 적재(`app/seed/experiment.py`). 외부 값만 쓰고, 이미 있는 공식 서지는 고치지 않고, 기여자(`sync_contributors`)와 시리즈 키를 함께 만든다. 시드(`app/seed/catalog.py`)와 평가 표본 적재(`evals/librarian/catalog.py`)는 응답 상품이 없어 `sync_contributors`만 부른다. 새 경로를 만들면 함께 부른다. 같은 값이면 쓰지 않는다.
+- **외부 응답으로 공식 서지를 만드는 경로는 `official_books.create_official`을 부른다**: 채움(`enrichment.py`)과 실험용 도서 적재(`app/seed/experiment.py`). 외부 값만 쓰고, 이미 있는 공식 서지는 고치지 않고, 기여자(`sync_contributors`)와 시리즈 키를 함께 만든다. 시드(`app/seed/catalog.py`)와 평가 표본 적재(`evals/librarian/catalog.py`)는 응답 상품이 없어 `sync_contributors`만 부른다. 새 경로를 만들면 함께 부른다. 같은 값이면 쓰지 않는다.
 - **시리즈 키**(`books.series_keys`): 시리즈 목록(`OfficialValues.series_names`, YES24 응답에만 있다)에서 시리즈마다 `match_key`를 계산한다. 빈 키와 중복은 빼고 순서는 지킨다. 표시용 `series_name`(이은 문자열)에서는 만들지 않는다. 시리즈명에 쉼표가 들 수 있어서다. 그래서 다시 계산할 수 없고, `rebuild_contributors.py --check`가 "시리즈 키가 빈 시리즈 있는 공식 서지" 건수를 함께 보고한다. 시드와 평가 표본, YES24에 없는 책은 빈 목록이다(정보나루·카카오는 시리즈를 주지 않는다).
 - 역할 표와 기관 파일 해석기는 `app/core/contributors.py`에 있다(운영자 층과 기관 공통이 함께 쓴다). 역할은 일곱(`author`, `illustrator`, `translator`, `editor`, `supervisor`, `original`, `other`)이다.
 - 역할 표나 이름 맞춤 규칙(`app/core/text.py`의 `match_key`)을 고치면 `uv run python scripts/rebuild_contributors.py`로 다시 맞춘다. `--check`는 차이만 센다.
@@ -169,8 +169,8 @@ YES24는 세 출처 중 하나로 채움에 쓴다(소개, 목차, 시리즈, �
 - 예외: 구매 요청서 항목의 ISBN은 소장하지 않은 책이어도 상품 상세로 조회한다(`list_prices.py`). 정가(`shopPrice`)만 읽고, 요청서 상세 응답에만 쓰며, 승인할 때 확정본 항목의 단가·금액·총액으로만 기록한다. 공식 서지에 쓰지 않는다. 판매가·판매 상태·응답 원본은 읽지도 내보내지도 않는다.
 - 도서 정보를 받아 두는 예외는 둘이고 둘 다 한 번만 받아 저장소 밖 파일(`.gitignore`)에 둔다. 서비스 경로에서 부르지 않는다.
   - 상품 검색 `search_items`: 평가 표본 약 100권(`evals/librarian/fetch_sample.py`). 테스트 DB 트랜잭션에서만 쓴다.
-  - 카테고리 스테디셀러 `category.steady_sellers`: 실험 장서 약 500권(`evals/collection/fetch.py`). 개발 DB의 가상 기관에만 넣는다(`scripts/seed_experiment.py`). 파일이 있으면 받기가 멈춘다. `add-bibliographic-sources`에서도 지우지 않고, 정보나루·카카오 값은 따로 받은 파일(`evals/collection/sources.py`)에 둔다.
-- 벤치 평가 장서(`evals/bench/enrich.py`, `prepare-bench-eval-collections`): 벤치용 DB의 작은도서관 셋이 소장한 공식 서지(약 26,630종)를 상품 상세와 카카오 ISBN 검색으로 한 번씩 채운다. 실제 도서관 규모의 에이전트 평가용이고 서비스 경로가 아니다. 값은 벤치용 DB(내 PC)에만 있다(`docs/data-sources.md`).
+  - 카테고리 스테디셀러 `category.steady_sellers`: 실험용 도서 약 500권(`evals/collection/fetch.py`). 개발 DB의 가상 기관에만 넣는다(`scripts/seed_experiment.py`). 파일이 있으면 받기가 멈춘다. `add-bibliographic-sources`에서도 지우지 않고, 정보나루·카카오 값은 따로 받은 파일(`evals/collection/sources.py`)에 둔다.
+- 벤치 평가용 도서(`evals/bench/enrich.py`, `prepare-bench-eval-collections`): 벤치용 DB의 작은도서관 셋이 소장한 공식 서지(약 26,630종)를 상품 상세와 카카오 ISBN 검색으로 한 번씩 채운다. 실제 도서관 규모의 에이전트 평가용이고 서비스 경로가 아니다. 값은 벤치용 DB(내 PC)에만 있다(`docs/data-sources.md`).
 - 판매가, 판매 상태, 포인트, 판매지수, 평점은 저장하지 않는다. 받은 원본 파일에도 넣지 않는다(키 목록은 `definitions.py`의 `VOLATILE_ITEM_KEYS`).
 - 표지는 원본 URL만 저장하고, 조회 응답에 출처와 상품 링크를 함께 돌려준다.
 - 키는 `.env`의 `YES24_API_KEY`에서만 읽고 `X-Api-Key` 헤더로만 보낸다. 출력과 로그에 남기지 않는다.

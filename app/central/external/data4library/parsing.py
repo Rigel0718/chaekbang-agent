@@ -207,7 +207,7 @@ def parse_popular(data: dict[str, Any]) -> PopularLoans:
     return PopularLoans(tuple(isbns), tuple(counts))
 
 
-# --- 벤치 장서 (`add-bench-collection`) ---
+# --- 벤치용 도서 (`add-bench-collection`) ---
 
 
 @dataclass(frozen=True)
@@ -255,7 +255,7 @@ def _item(doc: dict[str, Any]) -> dict[str, Any]:
 
 
 def parse_items(data: dict[str, Any]) -> ItemPage:
-    """장서 조회 한 쪽. 한 줄이 책 한 종이고 그 안의 청구기호 목록이 사본이다."""
+    """소장 도서 조회 한 쪽. 한 줄이 책 한 종이고 그 안의 청구기호 목록이 사본이다."""
     items = tuple(_item(doc) for doc in _entries(data.get(ITEM_DOCS_KEY) or [], ITEM_DOC_KEY))
     return ItemPage(_total(data, len(items)), items)
 

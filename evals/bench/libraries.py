@@ -1,6 +1,6 @@
 """공개 도서관 목록을 받는다: uv run python -m evals.bench.libraries [--dry-run]
 
-정보나루의 정보공개 도서관 목록을 끝까지 받아 도서관마다 코드, 이름, 장서 수를 파일 하나로
+정보나루의 정보공개 도서관 목록을 끝까지 받아 도서관마다 코드, 이름, 소장 권수를 파일 하나로
 남긴다(받은 날짜와 전체 도서관 수 포함). **한 번만 받는다.** 파일이 있으면 외부를 부르지 않는다.
 종료 코드: 0 완료, 1 전제 조건(키 없음, 파일 있음), 2 외부 장애로 중단(파일을 쓰지 않는다).
 """
@@ -72,7 +72,7 @@ async def fetch_libraries(
     )
     without = sum(1 for row in rows if row.book_count is None)
     print(f"도서관 {len(rows)}곳(외부가 알려 준 전체 {total}곳), 호출 {calls}회.")
-    print(f"장서 수가 없는 도서관 {without}곳(고르기에서 빠집니다).")
+    print(f"소장 권수가 없는 도서관 {without}곳(고르기에서 빠집니다).")
     print(f"저장했습니다: {path}")
     return EXIT_OK
 

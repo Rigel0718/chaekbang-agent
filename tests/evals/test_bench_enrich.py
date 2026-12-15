@@ -1,7 +1,7 @@
-"""[platform/bench-collection] 평가 장서 소개 채우기.
+"""[platform/bench-collection] 평가용 도서 소개 채우기.
 
 허용 이름을 테스트 DB로 넘겨 돈다. YES24·카카오는 가짜 서버(네트워크 없음)다. 벤치 공식 서지는
-정보나루 장서 목록으로 실은 것처럼 만든다(출처 `data4library`, 소개 없음).
+정보나루 도서 목록으로 실은 것처럼 만든다(출처 `data4library`, 소개 없음).
 """
 
 import json
@@ -46,7 +46,7 @@ def sources() -> tuple[FakeYes24, FakeKakao]:
 
 
 async def bench_book(session: AsyncSession, isbn: str, **overrides: Any) -> Book:
-    """정보나루 장서 목록으로 실은 벤치 공식 서지."""
+    """정보나루 도서 목록으로 실은 벤치 공식 서지."""
     values = {
         "isbn": isbn,
         "title": "벤치 서명",
@@ -143,11 +143,11 @@ def state_lines(data_dir: Path) -> list[dict]:
     return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
 
 
-# --- 평가 장서 소개 채우기 ---
+# --- 평가용 도서 소개 채우기 ---
 
 
 async def test_description_prefers_yes24(session, test_db, tmp_path, sources) -> None:
-    """[platform/bench-collection] 평가 장서 소개 채우기 / 소개는 YES24가 먼저"""
+    """[platform/bench-collection] 평가용 도서 소개 채우기 / 소개는 YES24가 먼저"""
     await make_eval(session, {"L1": [A]})
     sources[1].responses[A] = kakao_ok(kakao_document(A, contents="카카오 소개"))
     assert await run(session, test_db, tmp_path, sources) == EXIT_OK
@@ -157,7 +157,7 @@ async def test_description_prefers_yes24(session, test_db, tmp_path, sources) ->
 
 
 async def test_description_from_kakao_without_yes24(session, test_db, tmp_path, sources) -> None:
-    """[platform/bench-collection] 평가 장서 소개 채우기 / YES24에 없으면 카카오 소개"""
+    """[platform/bench-collection] 평가용 도서 소개 채우기 / YES24에 없으면 카카오 소개"""
     await make_eval(session, {"L1": [A]})
     sources[0].responses[A] = ok()
     sources[1].responses[A] = kakao_ok(kakao_document(A, contents="카카오 소개"))
@@ -170,7 +170,7 @@ async def test_description_from_kakao_without_yes24(session, test_db, tmp_path, 
 
 
 async def test_data4library_values_kept(session, test_db, tmp_path, sources) -> None:
-    """[platform/bench-collection] 평가 장서 소개 채우기 / 정보나루에서 온 값은 남는다"""
+    """[platform/bench-collection] 평가용 도서 소개 채우기 / 정보나루에서 온 값은 남는다"""
     await make_eval(session, {"L1": [A]})
     assert await run(session, test_db, tmp_path, sources) == EXIT_OK
     book = await official(session, A)
@@ -180,7 +180,7 @@ async def test_data4library_values_kept(session, test_db, tmp_path, sources) -> 
 
 
 async def test_title_author_prefer_yes24(session, test_db, tmp_path, sources) -> None:
-    """[platform/bench-collection] 평가 장서 소개 채우기 / 서명·저자는 YES24가 먼저"""
+    """[platform/bench-collection] 평가용 도서 소개 채우기 / 서명·저자는 YES24가 먼저"""
     await make_eval(session, {"L1": [A]})
     assert await run(session, test_db, tmp_path, sources) == EXIT_OK
     book = await official(session, A)
@@ -189,7 +189,7 @@ async def test_title_author_prefer_yes24(session, test_db, tmp_path, sources) ->
 
 
 async def test_same_values_as_service_enrichment(session, test_db, tmp_path, sources) -> None:
-    """[platform/bench-collection] 평가 장서 소개 채우기 / 서비스 채움과 같은 값"""
+    """[platform/bench-collection] 평가용 도서 소개 채우기 / 서비스 채움과 같은 값"""
     await make_eval(session, {"L1": [A]})
     record = enrich.bench_record(await official(session, A))
     yes24, kakao = sources
@@ -219,7 +219,7 @@ async def test_same_values_as_service_enrichment(session, test_db, tmp_path, sou
 
 
 async def test_book_id_kept(session, test_db, tmp_path, sources) -> None:
-    """[platform/bench-collection] 평가 장서 소개 채우기 / id가 그대로다"""
+    """[platform/bench-collection] 평가용 도서 소개 채우기 / id가 그대로다"""
     libraries = await make_eval(session, {"L1": [A]})
     before = (await official(session, A)).id
     await session.execute(
@@ -240,7 +240,7 @@ async def test_book_id_kept(session, test_db, tmp_path, sources) -> None:
 
 
 async def test_volatile_values_not_stored(session, test_db, tmp_path, sources) -> None:
-    """[platform/bench-collection] 평가 장서 소개 채우기 / 저장하지 않는 값"""
+    """[platform/bench-collection] 평가용 도서 소개 채우기 / 저장하지 않는 값"""
     await make_eval(session, {"L1": [A]})
     sources[0].responses[A] = ok(item(A, salePrice=11111, itemStatus="판매중지"))
     sources[1].responses[A] = kakao_ok(kakao_document(A, sale_price=22222, status="절판"))

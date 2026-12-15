@@ -1,4 +1,4 @@
-"""YES24 실험 장서를 받는다: uv run python -m evals.collection.fetch [--dry-run]
+"""YES24 실험용 도서를 받는다: uv run python -m evals.collection.fetch [--dry-run]
 
 분야 구성(`plan.py`)대로 카테고리 스테디셀러를 받아 원본 상품을 파일 하나로 남긴다. 받은 날짜,
 분야마다의 카테고리·목표·받은 권수·거른 건수, 책마다 어느 분야에서 왔는지를 함께 적는다.
@@ -10,7 +10,7 @@
 종료 코드: 0 완료, 1 전제 조건(키 없음, 파일 있음), 2 외부 장애로 중단(파일을 쓰지 않는다).
 
 받은 기록: 2026-11-15, 카테고리 스테디셀러(`detail=Y`, 분야마다 1쪽, 호출 19회), 525권. 다시 받지
-않는 이유는 둘이다. 이용 조건의 예외를 한 번으로 묶어 두고, 같은 날 같은 방식으로 받은 장서여야
+않는 이유는 둘이다. 이용 조건의 예외를 한 번으로 묶어 두고, 같은 날 같은 방식으로 받은 소장 도서여야
 실험끼리 비교된다. `add-bibliographic-sources`(2026-11-16)에서도 지우지 않는다. 같은 ISBN의
 정보나루·카카오 값은 `evals/collection/sources.py`가 따로 받아 둔다.
 """
@@ -211,7 +211,7 @@ async def fetch(client: Yes24Client, path: Path = DATA_FILE) -> int:
 
 
 async def run(argv: list[str]) -> int:
-    parser = argparse.ArgumentParser(description="YES24 실험 장서를 분야 구성대로 한 번 받는다")
+    parser = argparse.ArgumentParser(description="YES24 실험용 도서를 분야 구성대로 한 번 받는다")
     parser.add_argument("--dry-run", action="store_true", help="목표와 예상 호출 수만 출력")
     args = parser.parse_args(argv)
     if args.dry_run:

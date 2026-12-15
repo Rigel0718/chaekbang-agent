@@ -1,4 +1,4 @@
-"""[platform/experiment-collection] 실험 장서의 정보나루·카카오 값 받기. 가짜 출처로 돈다."""
+"""[platform/experiment-collection] 실험용 도서의 정보나루·카카오 값 받기. 가짜 출처로 돈다."""
 
 import json
 from pathlib import Path

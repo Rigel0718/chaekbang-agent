@@ -77,7 +77,7 @@ export class ApiError extends Error {
     // 409·429의 서버 문구는 대화에서 그대로 보인다. 입력칸(actions.js)은 404 문구도 보인다.
     // 422는 형식 오류라 보이지 않는다.
     this.detail = typeof detail === "string" ? detail : null;
-    // 응답 본문 전체. 장서 가져오기의 422는 못 찾은 열(missing)과 파일의 머리글(headers)을 함께 싣는다.
+    // 응답 본문 전체. 도서 목록 가져오기의 422는 못 찾은 열(missing)과 파일의 머리글(headers)을 함께 싣는다.
     this.body = body && typeof body === "object" ? body : null;
   }
 }
@@ -115,7 +115,7 @@ function query(path, q, signal, scope) {
   return request(`${path}?q=${encodeURIComponent(q)}${extra}`, { signal }).then((r) => r.json());
 }
 
-// 장서 가져오기 올리기 본문: 파일과, 고른 열이 있으면 {표준 열: 파일의 머리글} JSON.
+// 도서 목록 가져오기 올리기 본문: 파일과, 고른 열이 있으면 {표준 열: 파일의 머리글} JSON.
 function importForm(file, mapping) {
   const form = new FormData();
   form.append("file", file);
@@ -244,7 +244,7 @@ export const api = {
       r.json(),
     ),
   importApply: (id) => request(`/holding-imports/${id}/apply`, { method: "POST" }).then((r) => r.json()),
-  // 장서: 사본 찾기·상태 바꾸기, 책 등록. 반납은 위 returnBook을 같이 쓴다.
+  // 소장 도서: 사본 찾기·상태 바꾸기, 책 등록. 반납은 위 returnBook을 같이 쓴다.
   // 사본 찾기(holdings)는 이용자 화면의 [대출·반납] 창도 등록번호로 부른다(서명·등록번호·상태만 쓴다).
   holdings: (q, offset, limit) => request(`/holdings?${listQuery({ q, offset, limit })}`).then((r) => r.json()),
   holdingGet: (id) => request(`/holdings/${id}`).then((r) => r.json()),

@@ -1,4 +1,4 @@
-"""파일 등록(장서 가져오기) service: 미리 보기, 적용, 기록 조회, 미리 보기 삭제.
+"""파일 등록(도서 목록 가져오기) service: 미리 보기, 적용, 기록 조회, 미리 보기 삭제.
 
 엑셀·CSV 목록으로 도서 여러 권을 한 번에 등록한다.
 파일의 행 중 그 기관에 아직 없는 등록번호만 새 사본(대출 가능)으로 등록하고, 이미 있는
@@ -47,7 +47,7 @@ class Outcome(StrEnum):
 
 @dataclass
 class Snapshot:
-    """비교에 쓰는 현재 장서. 적용 중에 만든 도서도 여기에 더해 같은 파일의 뒤 행이 다시 쓴다."""
+    """비교에 쓰는 현재 소장 도서. 적용 중에 만든 도서도 더해 같은 파일의 뒤 행이 다시 쓴다."""
 
     holdings: dict[str, Holding]
     books_by_isbn: dict[str, LibraryBook]  # 기관 도서
@@ -156,7 +156,7 @@ async def create_preview(
     content: bytes,
     column_overrides: dict[str, str] | None = None,
 ) -> HoldingImport:
-    """파일을 해석해 미리 보기를 저장한다. 장서는 바꾸지 않는다."""
+    """파일을 해석해 미리 보기를 저장한다. 소장 도서는 바꾸지 않는다."""
     try:
         table = read_table(filename, content)
         match = find_header(table, column_overrides)
@@ -239,7 +239,7 @@ async def _notify(
 
 
 async def apply_import(session: AsyncSession, library_id: int, import_id: int) -> HoldingImport:
-    """저장된 행을 지금 장서와 다시 비교해 새로 등록할 행만 한 트랜잭션으로 등록한다."""
+    """저장된 행을 지금 소장 도서와 다시 비교해 새로 등록할 행만 한 트랜잭션으로 등록한다."""
     await _lock_library(session, library_id)
     record = await get_owned(session, HoldingImport, library_id, import_id, label=LABEL)
     await session.refresh(record)  # 기관 행을 잠근 뒤의 상태로 판단한다
@@ -272,7 +272,7 @@ async def apply_import(session: AsyncSession, library_id: int, import_id: int) -
 
 
 async def delete_preview(session: AsyncSession, library_id: int, import_id: int) -> None:
-    """적용 전 기록을 지운다. 미리 보기는 장서를 바꾸지 않았다. 적용한 기록은 이력이라 남긴다."""
+    """적용 전 기록을 지운다. 미리 보기는 소장 도서를 바꾸지 않았다. 적용한 기록은 이력으로 둔다."""
     await _lock_library(session, library_id)  # 적용과 겹치지 않게 한다
     record = await get_owned(session, HoldingImport, library_id, import_id, label=LABEL)
     await session.refresh(record)  # 기관 행을 잠근 뒤의 상태로 판단한다

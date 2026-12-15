@@ -1,6 +1,6 @@
 """[platform/recommendation-experiments] 대출 신호 파일, 신호 건수와 소장 겹침, 남겨 둔 분야 세트.
 
-`add-loan-signals`. 테스트 DB의 작은 장서와 가짜 인코더로 돌고 외부 호출이 없다.
+`add-loan-signals`. 테스트 DB의 작은 도서 묶음과 가짜 인코더로 돌고 외부 호출이 없다.
 """
 
 import argparse

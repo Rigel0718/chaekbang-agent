@@ -241,7 +241,7 @@ async def test_field_figures(
     library_a: Tenant,
     library_b: Tenant,
 ) -> None:
-    """[library/purchase-requests] 대출 수 인기 후보 / 분야별 장서 권수와 권당 대출"""
+    """[library/purchase-requests] 대출 수 인기 후보 / 분야별 소장 권수와 권당 대출"""
     (member,) = await _members(session, library_a.id, 1)
     await _loaned_book(session, library_a.id, member, isbn=VALID_ISBN, loans=4, kdc="813.7")
     await add_held_book(
