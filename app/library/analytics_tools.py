@@ -9,7 +9,7 @@
 tool 선택을 판정한다. 결과는 service 스키마를 그대로 JSON으로 낸다.
 
 화면용 변환(`present_*`)은 그 입력과 결과(지금 분석 결과 모델)만 읽어 표(`TableResult`)를 만든다.
-DB를 읽지 않는다. 묶지 않은 장서·대출은 표를 내지 않는다(답 문장에 있다). 열 이름은 허용 목록
+DB를 읽지 않는다. 묶지 않은 도서·대출은 표를 내지 않는다(답 문장에 있다). 열 이름은 허용 목록
 테스트(`tests/library/test_admin_results_privacy.py`)가 고정한다.
 """
 
@@ -127,7 +127,7 @@ def present_collection(axes: Sequence[AnalysisAxis]):
             return None
         header = _group_header(result.group_by)
         return TableResult(
-            title=f"{header}별 장서",
+            title=f"{header}별 도서",
             caption=_caption(_filter_text(data, axes)),
             columns=[header, *COLLECTION_COLUMNS],
             rows=[[g.label, g.copies, g.titles] for g in result.groups],
@@ -236,8 +236,8 @@ def _collection_tool(axes: Sequence[AnalysisAxis]) -> Tool:
 
     return Tool(
         GET_COLLECTION_STATUS,
-        "장서 현황: 사본 수와 서명 수. 제적 사본은 빼고 withdrawn_copies로 따로 센다. 분실·훼손·"
-        "대출 중은 센다. 묶으면 그룹마다 센다(값이 0인 그룹 포함).",
+        "소장 도서 현황: 사본 수와 서명 수. 제적 사본은 빼고 withdrawn_copies로 따로 센다. "
+        "분실·훼손·대출 중은 센다. 묶으면 그룹마다 센다(값이 0인 그룹 포함).",
         model,
         handler,
         "책 수를 세고 있어요",

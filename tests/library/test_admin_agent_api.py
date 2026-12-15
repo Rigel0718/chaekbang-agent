@@ -97,7 +97,7 @@ async def test_event_order_with_result(
     events = await talk(admin_client, "분야별로 책이 몇 권씩 있어?")
     assert [e.name for e in events] == ["session", "status", "result", "answer", "done"]
     table = event(events, "result")
-    assert (table["kind"], table["title"], table["bar_column"]) == ("table", "분야별 장서", 1)
+    assert (table["kind"], table["title"], table["bar_column"]) == ("table", "분야별 도서", 1)
     assert ["문학", 1, 1] in table["rows"]
 
 

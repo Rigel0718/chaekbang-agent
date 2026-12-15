@@ -100,9 +100,9 @@ AGE_TEEN = AgeGroup("teen", "14")
 AGE_ADULT = AgeGroup("adult", "20;30;40;50;60")
 AGE_GROUPS = (AGE_ALL, AGE_CHILDREN, AGE_TEEN, AGE_ADULT)
 
-# --- 벤치 장서 (`add-bench-collection`) ---
+# --- 벤치용 도서 (`add-bench-collection`) ---
 # 서비스 코드는 이 둘을 부르지 않는다. `evals/bench/`만 쓴다.
-# 정보공개 도서관 조회(1번)와 도서관별 장서 조회(2번, `type=ALL`)
+# 정보공개 도서관 조회(1번)와 도서관별 소장 도서 조회(2번, `type=ALL`)
 LIBRARY_LIST = Endpoint("/libSrch")
 LIBRARY_ITEMS = Endpoint("/itemSrch")
 
@@ -110,10 +110,10 @@ PAGE_NO_PARAM = "pageNo"
 LIBRARY_CODE_PARAM = "libCode"
 ITEM_TYPE_PARAM = "type"
 ITEM_TYPE_ALL = "ALL"
-# 한 번에 받는 건수. 장서 조회는 500까지 확인했다(2026-12-08: 1,000과 10,000은 빈 응답)
+# 한 번에 받는 건수. 소장 도서 조회는 500까지 확인했다(2026-12-08: 1,000과 10,000은 빈 응답)
 LIBRARY_PAGE_SIZE = 500
 ITEM_PAGE_SIZE = 500
-# 장서 조회는 쪽이 커서 길게 둔다(500건이 0.8초, 느릴 때 5초)
+# 소장 도서 조회는 쪽이 커서 길게 둔다(500건이 0.8초, 느릴 때 5초)
 ITEM_REQUEST_TIMEOUT_SECONDS = 30.0
 
 TOTAL_KEY = "numFound"

@@ -96,7 +96,7 @@ docker compose -f deploy/docker-compose.yml exec app python scripts/create_libra
 - 운영 시간은 처음 값(화–토 10:00–18:00, 공휴일 휴관)이다. 고치거나 대표 연락처·이용 안내를 넣으려면 `<접두어>-admin`으로 관리자 화면에 로그인해 [도서관 안내] 탭에서 고치고 [저장]한다(양식 전체가 저장된다).
 - 도서관 PC의 크롬에서는 "비밀번호 저장 제안"을 꺼 둔다.
 
-## 7. 장서 넣기
+## 7. 도서 넣기
 
 책은 한 권씩 또는 엑셀·CSV 파일로 등록한다. 여기서는 파일로 넣는 순서를 적는다.
 
@@ -142,7 +142,7 @@ docker compose -f deploy/docker-compose.yml up -d --build
 
 ## 9. 백업
 
-자동 백업은 없다. 업데이트 전과, 장서를 크게 바꾼 뒤에 받는다.
+자동 백업은 없다. 업데이트 전과, 소장 도서를 크게 바꾼 뒤에 받는다.
 
 ```bash
 mkdir -p ~/backups && chmod 700 ~/backups && docker compose -f deploy/docker-compose.yml exec -T db sh -c 'pg_dump -Fc -U "$POSTGRES_USER" "$POSTGRES_DB"' > ~/backups/chaekbang-$(date +%Y%m%d-%H%M).dump && ls -lh ~/backups

@@ -55,7 +55,7 @@ async def library(session: AsyncSession) -> tuple[int, dict[str, int]]:
 
 
 async def test_same_seed_books(session: AsyncSession) -> None:
-    """같은 기준 책: 같은 씨앗 값과 장서면 기준 책과 문장이 같다."""
+    """같은 기준 책: 같은 씨앗 값과 소장 도서면 기준 책과 문장이 같다."""
     library_id, _ = await library(session)
     bench = await load_bench_catalog(session, library_id)
     first = chat.build_items("11134717", bench, BASIS.seed)

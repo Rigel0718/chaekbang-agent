@@ -1,4 +1,4 @@
-"""[platform/experiment-collection] 실험 장서 적재.
+"""[platform/experiment-collection] 실험용 도서 적재.
 
 테스트 안에서 만든 작은 문서(지어낸 서지)로 돈다. 저장소에 YES24 값을 넣지 않는다.
 
@@ -169,7 +169,7 @@ async def test_existing_official_kept(session: AsyncSession) -> None:
 
 
 async def test_layout_mix(session: AsyncSession) -> None:
-    """[platform/experiment-collection] 실제 장서를 닮은 구성 / 상태 구성"""
+    """[platform/experiment-collection] 실제 도서관을 닮은 구성 / 상태 구성"""
     await _seed(session, _rows(40))
     result = await session.execute(
         text(
@@ -191,14 +191,14 @@ async def test_layout_mix(session: AsyncSession) -> None:
 
 
 async def test_layout_is_deterministic() -> None:
-    """[platform/experiment-collection] 실제 장서를 닮은 구성 (ISBN 순서로 정하고 난수 없음)"""
+    """[platform/experiment-collection] 실제 도서관을 닮은 구성 (ISBN 순서로 정하고 난수 없음)"""
     first = [layout(i) for i in range(200)]
     assert first == [layout(i) for i in range(200)]
     assert sum(not shape.with_isbn for shape in first) == 20  # 10%
 
 
 async def test_book_without_isbn_values(session: AsyncSession) -> None:
-    """[platform/experiment-collection] 실제 장서를 닮은 구성 / ISBN 없는 책의 값"""
+    """[platform/experiment-collection] 실제 도서관을 닮은 구성 / ISBN 없는 책의 값"""
     author = "작가삼 글/화가삼 그림"
     await _seed(session, _rows(4, overrides={3: {"author": author}}))
     row = (await _library_books(session))[3]
@@ -214,7 +214,7 @@ async def test_book_without_isbn_values(session: AsyncSession) -> None:
 
 
 async def test_purchase_price_from_list_price(session: AsyncSession) -> None:
-    """[platform/experiment-collection] 실제 장서를 닮은 구성 (매입 사본의 구입가 = 정가의 90%)"""
+    """[platform/experiment-collection] 실제 도서관을 닮은 구성 (매입 사본의 구입가 = 정가의 90%)"""
     await _seed(session, _rows(2, overrides={1: {"shopPrice": 13999}}))
     second = (await _library_books(session))[1]
     row = (
@@ -241,7 +241,7 @@ async def _children(session: AsyncSession) -> dict[str, str]:
 
 
 async def test_children_from_category(session: AsyncSession) -> None:
-    """[platform/experiment-collection] 실제 장서를 닮은 구성 / 어린이 구분"""
+    """[platform/experiment-collection] 실제 도서관을 닮은 구성 / 어린이 구분"""
     await _seed(
         session,
         _rows(
@@ -256,7 +256,7 @@ async def test_children_from_category(session: AsyncSession) -> None:
 
 
 async def test_children_without_isbn_from_shelf(session: AsyncSession) -> None:
-    """[platform/experiment-collection] 실제 장서를 닮은 구성 / ISBN 없는 어린이 책"""
+    """[platform/experiment-collection] 실제 도서관을 닮은 구성 / ISBN 없는 어린이 책"""
     await _seed(
         session, _rows(4, overrides={3: {"goodsSortNm": "국내도서-유아", "field": "toddler"}})
     )
@@ -289,7 +289,7 @@ async def test_other_libraries_untouched(
     session: AsyncSession, library_a: Tenant, library_b: Tenant
 ) -> None:
     """[platform/experiment-collection] 반복 실행과 다른 데이터 보호 / 다른 기관은 그대로"""
-    shared_isbn = make_isbn(100)  # 실험 장서의 첫 책과 같은 ISBN을 시드 기관도 가진다
+    shared_isbn = make_isbn(100)  # 실험용 도서의 첫 책과 같은 ISBN을 시드 기관도 가진다
     held = await add_held_book(session, library_a.id, isbn=shared_isbn, title="A의 책")
     holding = await add_holding(session, library_a.id, held["id"], "A-0001")
     member = await add_member(session, library_a.id, "M-1")
@@ -542,7 +542,7 @@ async def test_book_keys_same_as_yes24_only(session: AsyncSession) -> None:
 
 
 async def test_book_without_isbn_merged_values(session: AsyncSession) -> None:
-    """[platform/experiment-collection] 실제 장서를 닮은 구성 / ISBN 없는 책의 값 (합친 값)"""
+    """[platform/experiment-collection] 실제 도서관을 닮은 구성 / ISBN 없는 책의 값 (합친 값)"""
     rows = _rows(4)
     sources = _sources(rows, d4l={3: {"authors": "작가삼 지음 ;화가삼 그림"}})
     await _seed_sources(session, rows, sources, frozenset({"data4library", "kakao"}))
@@ -555,7 +555,7 @@ async def test_book_without_isbn_merged_values(session: AsyncSession) -> None:
 
 
 async def test_children_from_category_or_addition_symbol(session: AsyncSession) -> None:
-    """[platform/experiment-collection] 실제 장서를 닮은 구성 / 어린이 구분 (세 출처)"""
+    """[platform/experiment-collection] 실제 도서관을 닮은 구성 / 어린이 구분 (세 출처)"""
     rows = _rows(
         3,
         overrides={
@@ -629,13 +629,13 @@ async def test_two_paths_same_official_three_sources(
     assert enriched == loaded
 
 
-# --- 실험 장서 지우기 ---
+# --- 실험용 도서 지우기 ---
 
 
 async def test_purge_only_experiment(
     session: AsyncSession, library_a: Tenant, library_b: Tenant
 ) -> None:
-    """[platform/experiment-collection] 실험 장서 지우기 / 실험 장서만 지움"""
+    """[platform/experiment-collection] 실험용 도서 지우기 / 실험용 도서만 지움"""
     held = await add_held_book(session, library_a.id, title="A의 책")
     holding = await add_holding(session, library_a.id, held["id"], "A-0001")
     member = await add_member(session, library_a.id, "M-1")
@@ -669,7 +669,7 @@ async def test_purge_only_experiment(
 
 
 async def test_purge_keeps_shared_official(session: AsyncSession, library_a: Tenant) -> None:
-    """[platform/experiment-collection] 실험 장서 지우기 / 함께 쓰는 공식 서지"""
+    """[platform/experiment-collection] 실험용 도서 지우기 / 함께 쓰는 공식 서지"""
     rows = _rows(3)
     await _seed(session, rows)
     shared = make_isbn(100)
@@ -692,7 +692,7 @@ async def test_purge_keeps_shared_official(session: AsyncSession, library_a: Ten
 async def test_purge_without_library(
     session: AsyncSession, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """[platform/experiment-collection] 실험 장서 지우기 / 가상 기관이 없음"""
+    """[platform/experiment-collection] 실험용 도서 지우기 / 가상 기관이 없음"""
     assert await purge_experiment(session) == {}
     assert await script.purge(session) == script.EXIT_OK
     assert "지운 것이 없습니다" in capsys.readouterr().out

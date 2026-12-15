@@ -1,4 +1,4 @@
-"""[platform/experiment-collection] 실험 장서 받기. 가짜 YES24(`httpx.MockTransport`)로 돈다."""
+"""[platform/experiment-collection] 실험용 도서 받기. 가짜 YES24(`httpx.MockTransport`)로 돈다."""
 
 import json
 from collections.abc import Callable

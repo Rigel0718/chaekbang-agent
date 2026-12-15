@@ -1,4 +1,4 @@
-"""실험 장서 파일 전체 확인(`evals/collection/data/yes24_collection.json`). 파일이 없으면 건너뛴다.
+"""실험용 도서 파일 전체 확인(`evals/collection/data/yes24_collection.json`). 없으면 건너뛴다.
 
 역할별 건수는 고정하지 않는다(87권 표본 테스트가 고정한다).
 남는 역할 표기가 있으면 역할 표에 더한다.
@@ -14,7 +14,7 @@ from app.core.contributors import ROLE_WORDS
 from app.core.text import match_key
 from evals.collection.fetch import DATA_FILE, skip_reason
 
-pytestmark = pytest.mark.skipif(not DATA_FILE.exists(), reason=f"실험 장서가 없습니다: {DATA_FILE}")
+pytestmark = pytest.mark.skipif(not DATA_FILE.exists(), reason=f"실험용 도서 없음: {DATA_FILE}")
 
 
 @pytest.fixture(scope="module")
@@ -36,7 +36,7 @@ def test_every_item_is_a_book(items: list[dict]) -> None:
 
 
 def test_every_book_has_contributor(items: list[dict]) -> None:
-    """[catalog/book-contributors] YES24 저자 표기 해석 (실험 장서 전체)"""
+    """[catalog/book-contributors] YES24 저자 표기 해석 (실험용 도서 전체)"""
     empty = [item["author"] for item in items if not parse_yes24_author(item["author"])]
     assert empty == []
 
@@ -44,7 +44,7 @@ def test_every_book_has_contributor(items: list[dict]) -> None:
 def test_no_role_mark_left_in_names(items: list[dict]) -> None:
     """[catalog/book-contributors] YES24 저자 표기 해석
 
-    실험 장서: 이름에 붙어 남은 역할 표기가 없다.
+    실험용 도서: 이름에 붙어 남은 역할 표기가 없다.
     """
     left = []
     for item in items:

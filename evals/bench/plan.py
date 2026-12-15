@@ -1,10 +1,10 @@
 """받을 도서관을 고른다: uv run python -m evals.bench.plan [--stage s] [--seed N]
 
-받아 둔 도서관 목록에서 단계마다 정해 둔 장서 수 묶음대로 고른다. 묶음 안에서는 도서관 코드로
+받아 둔 도서관 목록에서 단계마다 정해 둔 소장 권수 묶음대로 고른다. 묶음 안에서는 도서관 코드로
 줄 세운 뒤 씨앗 값으로 섞어 앞에서부터 고른다(같은 입력이면 같은 결과). 외부를 부르지 않는다.
 고른 결과는 `data/plan_<단계>.json`에 남긴다. 종료 코드: 0 완료, 1 전제 조건(목록 파일 없음).
 
-예상 호출 수는 장서 수(권)를 쪽 크기로 나눠 올린 값의 합이라 위쪽 어림이다. 실제 쪽 수는 장서
+예상 호출 수는 소장 권수를 쪽 크기로 나눠 올린 값의 합이라 위쪽 어림이다. 실제 쪽 수는 소장 도서
 조회가 알려 주는 전체 건수(종)가 정한다.
 """
 
@@ -33,7 +33,7 @@ DEFAULT_SEED = 20261208
 
 @dataclass(frozen=True)
 class Bucket:
-    """장서 수 묶음: `low` 이상 `high` 미만인 도서관에서 `count`곳."""
+    """소장 권수 묶음: `low` 이상 `high` 미만인 도서관에서 `count`곳."""
 
     key: str
     low: int
@@ -63,7 +63,7 @@ STAGES: dict[str, tuple[Bucket, ...]] = {
 def choose(
     libraries: list[dict[str, Any]], buckets: tuple[Bucket, ...], seed: int
 ) -> tuple[list[dict[str, Any]], dict[str, int]]:
-    """(고른 도서관, 묶음마다 모자란 수). 장서 수가 없는 도서관은 대상이 아니다."""
+    """(고른 도서관, 묶음마다 모자란 수). 소장 권수가 없는 도서관은 대상이 아니다."""
     chosen: list[dict[str, Any]] = []
     taken: set[str] = set()
     shortages: dict[str, int] = {}
@@ -121,7 +121,7 @@ def run_plan(
             print(f"  {row['code']} {row['name']} ({row['book_count']:,}권)")
     books = sum(row["book_count"] for row in chosen)
     print(
-        f"단계 {stage}, 씨앗 값 {seed}: 도서관 {len(chosen)}곳, 장서 수 합 {books:,}권. "
+        f"단계 {stage}, 씨앗 값 {seed}: 도서관 {len(chosen)}곳, 소장 권수 합 {books:,}권. "
         f"예상 호출 {calls}회 (쪽 크기 {page_size}, 위쪽 어림). 외부 호출 없음."
     )
     write_json(
@@ -140,7 +140,7 @@ def run_plan(
 
 
 def main(argv: list[str]) -> int:
-    parser = argparse.ArgumentParser(description="장서 수 묶음과 씨앗 값으로 받을 도서관을 고른다")
+    parser = argparse.ArgumentParser(description="소장 권수 묶음과 씨앗 값으로 받을 도서관 고르기")
     parser.add_argument("--stage", choices=sorted(STAGES), default=DEFAULT_STAGE)
     parser.add_argument("--seed", type=int, default=DEFAULT_SEED)
     parser.add_argument("--page-size", type=int, default=ITEM_PAGE_SIZE)

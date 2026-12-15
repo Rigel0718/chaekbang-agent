@@ -14,7 +14,7 @@ from app.library.schemas.admin_results import (
 
 def _table(**values) -> TableResult:
     base = {
-        "title": "묶음별 장서",
+        "title": "묶음별 도서",
         "caption": None,
         "columns": ["분야", "사본"],
         "rows": [["문학", 3], ["분류 없음", None]],

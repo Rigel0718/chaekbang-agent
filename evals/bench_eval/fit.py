@@ -11,7 +11,7 @@
   낱말로 일반 책(어린이 도서가 아닌 책) 안에서만 다시 찾은 상위 10권을 더한다. 시스템이 낸 책에만
   라벨을 달면 밀려난 좋은 책이 보이지 않기 때문이다.
 - DB가 필요한 단계는 `pool`뿐이다. 뒤 단계는 실행 폴더의 `pool.json`과 라벨 파일만 읽고, 책은
-  ISBN 키로 가리킨다(장서를 다시 실으면 책 id가 바뀐다).
+  ISBN 키로 가리킨다(소장 도서를 다시 실으면 책 id가 바뀐다).
 - 라벨은 `data/labels/chat.json`(저장소 밖). 다시 만들 수 없으니 따로 백업한다.
 - 일반 요청에 나온 어린이 도서는 2가 될 수 없다(`apply`와 검수 화면이 막는다).
 """
@@ -82,13 +82,13 @@ def read_run(folder: Path) -> list[dict[str, Any]]:
 def _check_titles(
     record: Mapping[str, Any], titles: Mapping[int, str], keys: Mapping[int, str]
 ) -> None:
-    """저장된 책이 지금 장서의 그 책인지 본다. 장서를 다시 실으면 id가 다른 책을 가리킨다."""
+    """저장된 책이 지금 그 책인지 본다. 소장 도서를 다시 실으면 id가 다른 책을 가리킨다."""
     saved = {b["library_book_id"]: b["title"] for b in (*record["cards"], *record["picks"])}
     for book_id, title in saved.items():
         if titles.get(book_id) != title:
             raise BenchEvalError(
-                f"{record['id']}: 저장된 책 {book_id} '{title}'이 지금 장서와 다릅니다"
-                f"({titles.get(book_id)!r}). 장서를 다시 실은 뒤면 chat 평가부터 다시 돌려야 합니다"
+                f"{record['id']}: 저장된 책 {book_id} '{title}'이 지금 소장 도서와 다릅니다"
+                f"({titles.get(book_id)!r}). 소장 도서를 다시 실은 뒤면 chat 평가부터 돌려야 합니다"
             )
     tool_books = {i for call in record["calls"] for i in call["books"]}
     gone = sorted((tool_books | set(saved)) - set(keys))

@@ -10,7 +10,7 @@ uv run python -m evals.recommendation.draft dump topic --pool <실행>   # 라�
 uv run python -m evals.recommendation topic --keywords-from <실행> --split all --variants hybrid-k60,hybrid-best   # 실제 LLM 낱말로
 ```
 
-- **장서**: 실험 장서 525권을 개발 DB와 같은 적재 코드(`seed_experiment`)로 **테스트 DB**(`TEST_DATABASE_URL`)의 트랜잭션 안에 넣고, 끝나면 모두 되돌린다. 개발 DB는 쓰지 않는다. 책 키(`isbn:`/`acc:`)가 개발 DB 실험 장서와 같아 추천 실험의 라벨을 그대로 쓴다. 평가가 도는 동안 pytest를 돌리지 않는다.
+- **소장 도서**: 실험용 도서 525권을 개발 DB와 같은 적재 코드(`seed_experiment`)로 **테스트 DB**(`TEST_DATABASE_URL`)의 트랜잭션 안에 넣고, 끝나면 모두 되돌린다. 개발 DB는 쓰지 않는다. 책 키(`isbn:`/`acc:`)가 개발 DB 실험용 도서와 같아 추천 실험의 라벨을 그대로 쓴다. 평가가 도는 동안 pytest를 돌리지 않는다.
 - **벡터**: 두 층을 운영자 실행과 같은 코드로 넣는다. 문서 벡터는 `data/doc_vectors.json`에 캐시해 처음 한 번만 인코딩한다(525권 약 12분). 질의는 LLM 낱말이 실행마다 달라 임베딩 서버가 필요하고, 같은 질의는 `data/query_vectors.json`에서 꺼낸다.
 - **세트 → 대화**: 주제(`topic` 30)는 이용자 문장 한 턴이다. 비슷한 책(`similar` 20)은 기준 책을 고른 턴(LLM 없음) 뒤 `이 책이랑 비슷한 책 있어요?`다. 최근 기록(`history` 10)은 기록의 책을 차례로 고른 턴 뒤 `아무거나 추천해 줘`다. 기준 책·기록의 책이 모두 어린이 도서면 어린이 요청 문장을 쓴다.
 - **채점**: 카드(최대 5권)와, 처음 부른 책 tool 결과의 앞 5권을 Hit@5·Recall@5(분모 min(R, 5))·nDCG@5로 잰다. 묶음은 주제어, 상황, 어린이, 비슷한 책, 아무거나다. 라벨 없는 책은 0으로 세고, 있으면 요약 첫머리에 "라벨 보충 전"이 붙는다.
@@ -27,4 +27,4 @@ uv run python -m evals.recommendation topic --keywords-from <실행> --split all
 | `data/doc_vectors.json`, `data/query_vectors.json` | 문서·질의 벡터 캐시 | 뺀다 |
 | `data/runs/<시각>-<모델>/` | 항목별 JSON, `items.json`(비교용), `results-<세트>.json`(보충 도구 형식, 변형 `chat`), `summary.md`, `compare-<기준>.md` | 뺀다 |
 
-결과에는 실험 장서 서지와 책 키가 들어 있어 저장소에 넣지 않는다. 장서는 YES24 스테디셀러이고 기관·사본은 가상이다. 라벨은 Claude 초안에 사람이 표본만 검수한 것이라, 수치는 같은 라벨에서 버전끼리 비교할 때만 쓴다.
+결과에는 실험용 도서 서지와 책 키가 들어 있어 저장소에 넣지 않는다. 소장 도서는 YES24 스테디셀러이고 기관·사본은 가상이다. 라벨은 Claude 초안에 사람이 표본만 검수한 것이라, 수치는 같은 라벨에서 버전끼리 비교할 때만 쓴다.

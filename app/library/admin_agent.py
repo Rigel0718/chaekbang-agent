@@ -1,6 +1,6 @@
 """운영 에이전트 프로필. 답 구조, 프롬프트, 프로필 하나.
 
-관리 담당자의 장서·대출 질문에 정해진 분석 tool(`analytics_tools.py`)의 결과로 답하고, 맞는 tool이
+관리 담당자의 도서·대출 질문에 정해진 분석 tool(`analytics_tools.py`)의 결과로 답하고, 맞는 tool이
 없는 집계(회원 집계, 요일별 대출 등)만 분석 SQL(`sql_tools.py`, 검사·실행은 `sql_analytics/`)로
 센다. 주제 큐레이션을 요청하면 소장 도서 검색(AI 사서와 같은 tool)으로 찾은 책으로 초안을 만들어
 승인 대기로 올린다(`curation_tools.py`). 연체 목록을 본다(`overdue_tools.py`). 연체 안내 양식은
@@ -55,7 +55,8 @@ PROFILE_NAME = "admin"
 # 질문, ISBN 직접 입력 안내 뺌 (improve-admin-analytics)
 # v12: 분석 SQL(run_analytics_query)과 view 목록, 정해진 분석 먼저, 회원은 집계만, 가장 많이 빌린
 # 회원은 patron_info, 요일은 SQL로(time_of_day는 시간대만) (add-admin-sql-analytics)
-PROFILE_VERSION = "v12"
+# v13: "장서"를 "소장 도서"·"소장 권수"로 바꿔 씀. 규칙은 그대로다
+PROFILE_VERSION = "v13"
 MESSAGE_LIMIT = 600
 
 FALLBACK_MESSAGE = "지금은 분석 결과를 드리기 어려워요. 잠시 뒤에 다시 물어봐 주세요."

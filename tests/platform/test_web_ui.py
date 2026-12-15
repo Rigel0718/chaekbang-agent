@@ -1264,7 +1264,7 @@ def test_import_delete_button_only_on_preview():
     assert code.count("api.importDelete(") == 1
 
 
-# 장서 화면
+# 도서 목록 화면
 
 
 def _function(code: str, name: str) -> str:
@@ -2285,7 +2285,7 @@ def test_empty_state_toggled_in_two_places():
 
 
 def test_chat_column_one_width():
-    """[web-ui] 가운데 대화 칸 / 한 폭 값: 대화 칸·말풍선·입력칸 줄만 --chat-w(720px) 하나.
+    """[web-ui] 가운데 대화 칸 / 한 폭 값: 세 칸 배치 밖은 모두 --chat-w(720px).
 
     폭 값은 공통 CSS에 하나뿐이고(polish-ui-dialogs) 다른 영역에는 고정 최대 폭이 없다.
     """
@@ -2298,6 +2298,8 @@ def test_chat_column_one_width():
             widths.append((selector, value.strip()))
     chat = [(s, v) for s, v in widths if v == "var(--chat-w)"]
     assert sorted(s for s, _ in chat) == [".bubble", ".composer"], chat
+    wide = [(s, v) for s, v in widths if v == "var(--composer-w)"]
+    assert [s for s, _ in wide] == [".composer"], wide
     # 글 폭은 대화 칸의 안쪽 여백 값 하나가 --chat-w로 정한다(polish-screens-feedback)
     chat_rule = next(body for s, body in _css_rules(LIBRARIAN_CSS) if s == ".chat-col")
     inset = re.search(r"--chat-inset:\s*([^;]+);", chat_rule).group(1)
@@ -2313,15 +2315,19 @@ def test_chat_column_one_width():
 def test_wide_screen_chat_fills_middle():
     """[web-ui] 가운데 대화 칸 / 세 칸 배치의 넓은 대화 칸: 글 폭을 풀어 양옆 여백만 둔다.
 
-    말풍선과 입력칸 줄은 어느 배치에서나 --chat-w다.
+    말풍선은 어느 배치에서나 --chat-w이고, 입력칸 줄은 세 칸 배치에서만 --composer-w(960px)다.
     """
     css = _css(LIBRARIAN_CSS)
     wide = _media_blocks(css, "(min-width: 1440px) and (orientation: landscape)")[0]
     assert re.search(r"\.chat-col\s*\{[^}]*--chat-inset:\s*var\(--s-5\)", wide)
-    assert "composer" not in wide or "--chat-w" in wide
+    assert re.search(r"\.composer\s*\{[^}]*max-width:\s*var\(--composer-w\)", wide)
+    assert ".bubble" not in wide
     outside = css.replace(wide, "")
     assert re.search(r"\.bubble\s*\{[^}]*max-width:\s*var\(--chat-w\)", outside)
     assert re.search(r"\.composer\s*\{[^}]*max-width:\s*var\(--chat-w\)", outside)
+    assert "--composer-w" not in outside
+    assert len(re.findall(r"--composer-w:\s*960px", _css(BASE_CSS))) == 1
+    assert "--composer-w" not in _css(ADMIN_CSS)
 
 
 def test_chat_scrollbar_at_column_edge():
@@ -3273,7 +3279,7 @@ def test_chat_row_inset():
         (LIBRARIAN_CSS, ".composer", ".field"),
         (ADMIN_CSS, ".chat-form", ".chat-field"),
     ):
-        rules = dict(_css_rules(path))
+        rules = dict(reversed(_css_rules(path)))  # 같은 선택자는 @media 밖의 기본 규칙
         assert re.search(r"padding-inline:\s*var\(--s-\d\)", rules[row]), (path.name, row)
         assert re.search(r"max-width:\s*var\(--chat-w\)", rules[row]), (path.name, row)
         assert re.search(r"margin-inline:\s*auto", rules[row]), (path.name, row)
@@ -3282,6 +3288,40 @@ def test_chat_row_inset():
         assert re.search(r"padding-right:", rules[f"{field} input"]), (path.name, field)
         icon = rules[f"{field} .send-icon"]
         assert "position: absolute" in icon, (path.name, icon)
+
+
+def test_empty_blocks_keep_side_inset():
+    """[web-ui] 가운데 대화 칸 / 스크롤 막대 자리: 시작 거리와 대화 줄의 글은 안쪽 여백으로 모은다.
+
+    뒤에 오는 규칙이 `padding` 한 줄로 양옆까지 다시 정하면 여백(--chat-inset)이 사라진다.
+    """
+    for block in (".empty-title", ".empty-more", ".thread"):
+        bodies = [
+            body
+            for selectors, body in _css_rules(LIBRARIAN_CSS)
+            if block in [part.strip() for part in selectors.split(",")]
+        ]
+        assert any("padding-inline: var(--chat-inset)" in body for body in bodies), block
+        for body in bodies:
+            assert not re.search(r"(?<![\w-])padding(-left|-right)?:", body), (block, body)
+
+
+def test_librarian_input_height():
+    """[web-ui] 채팅 입력칸의 보내기 아이콘 / 이용자 화면 입력칸의 높이: 56px, 안의 버튼 44px.
+
+    관리자 화면의 입력칸(40px 값)과 보내기 버튼(36px)은 그대로다.
+    """
+    base = dict(reversed(_css_rules(BASE_CSS)))  # 값은 첫 :root에 있다
+    assert re.search(r"--h-send:\s*56px", base[":root"])
+    assert re.search(r"--h-send-btn:\s*44px", base[":root"])
+    assert re.search(r"--h-send:\s*40px", base[".admin"])
+    rules = dict(_css_rules(LIBRARIAN_CSS))
+    assert "min-height: var(--h-send)" in rules[".field input"]
+    for selector in (".field .send-icon", ".scope-toggle"):
+        assert "width: var(--h-send-btn)" in rules[selector], selector
+        assert "height: var(--h-send-btn)" in rules[selector], selector
+    admin = dict(_css_rules(ADMIN_CSS))[".chat-field .send-icon"]
+    assert "width: 36px" in admin and "--h-send-btn" not in _css(ADMIN_CSS)
 
 
 def test_staff_login_card():
@@ -3619,12 +3659,53 @@ def test_scope_toggle_is_memory_only_and_accessible():
     code = _code(SCOPE_JS)
     assert not re.search(r"localStorage|sessionStorage|indexedDB|document\.cookie", code)
     assert 'setAttribute("aria-pressed"' in code
-    css = (PUBLIC / "librarian" / "librarian.css").read_text(encoding="utf-8")
-    assert re.search(r'\.scope-toggle\[aria-pressed="true"\] \.scope-check', css)
+    # 켜지면 선이 초록으로 바뀌고 굵어진다(색만으로 나타내지 않는다). 채움과 바탕색은 없다
+    rules = dict(_css_rules(LIBRARIAN_CSS))
+    off, on = rules[".scope-toggle svg"], rules['.scope-toggle[aria-pressed="true"] svg']
+    width = re.compile(r"stroke-width:\s*([\d.]+)")
+    assert float(width.search(on).group(1)) > float(width.search(off).group(1))
+    assert "color: var(--muted)" in rules[".scope-toggle"]
+    pressed = rules['.scope-toggle[aria-pressed="true"]']
+    assert "color: var(--accent)" in pressed and "background" not in pressed
+    assert "fill:" not in on
     assert 'export const SCOPE_NAME = "children";' in code
     assert "turnOn: () => set(true, false)" in code
     assert "apply: (name) => set(name === SCOPE_NAME, true)" in code
     assert "scope: ui.scope.name, scope_auto: ui.scope.auto" in _code(SCOPE_CHAT_JS)
+
+
+def test_scope_toggle_is_icon_in_field():
+    """[web-ui] 어린이 책 토글 / 입력칸 안의 아이콘 버튼: 보내기 앞, 이름 "어린이", 체크 없음."""
+    html = INDEX.read_text(encoding="utf-8")
+    field = _block_of(html, "composer-field")
+    assert field.index('id="input"') < field.index('id="scope-toggle"') < field.index('id="send"')
+    assert 'aria-label="어린이"' in _tag(html, "scope-toggle")
+    block = _block_of(html, "scope-toggle")
+    svg = re.search(r"<svg\b[^>]*>", block)
+    assert svg and 'aria-hidden="true"' in svg.group(0) and 'fill="none"' in svg.group(0)
+    assert "currentColor" in block and "http" not in block and "✓" not in block
+    # 입력칸 아래 줄에는 개인정보 안내만 있다
+    below = _block_of(html, "composer").split(field)[1]
+    assert _text_of(below) == "이름, 전화번호 같은 개인정보는 적지 마세요."
+    assert "<button" not in below
+
+
+def test_scope_toggle_tooltip():
+    """[web-ui] 어린이 책 토글 / 이름표: 마우스나 키보드 초점에서만 보이고 두 번 읽지 않는다."""
+    html = INDEX.read_text(encoding="utf-8")
+    block = _block_of(html, "scope-toggle")
+    assert re.search(r'<span class="scope-tip" aria-hidden="true">어린이</span>', block)
+    assert "title=" not in block
+    rules = dict(_css_rules(LIBRARIAN_CSS))
+    assert "visibility: hidden" in rules[".scope-tip"]
+    assert "transition" not in rules[".scope-tip"]
+    # 버튼이 자동완성 목록보다 위에 있어야 그 안의 이름표가 가려지지 않는다
+    layer = re.compile(r"z-index:\s*(\d+)")
+    over, under = (int(layer.search(rules[s]).group(1)) for s in (".scope-toggle", ".suggest"))
+    assert over > under
+    shown = next(b for s, b in rules.items() if ".scope-toggle:hover .scope-tip" in s)
+    assert "visibility: visible" in shown
+    assert any(".scope-toggle:focus-visible .scope-tip" in s for s in rules)
 
 
 def test_scope_event_updates_toggle_with_notice():

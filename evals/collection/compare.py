@@ -1,4 +1,4 @@
-"""실험 장서의 출처끼리 같은 ISBN의 값을 비교한다: uv run python -m evals.collection.compare
+"""실험용 도서의 출처끼리 같은 ISBN의 값을 비교한다: uv run python -m evals.collection.compare
 
 YES24 원본 파일과 새 출처 파일(`sources.py`)을 읽어 건수만 출력한다. 서명·소개 같은 값은 출력하지
 않는다. DB와 외부 호출이 없다.

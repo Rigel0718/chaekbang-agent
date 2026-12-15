@@ -1,4 +1,4 @@
-"""받은 장서를 벤치용 DB에 싣는다: uv run python -m evals.bench.load [--init]
+"""받은 소장 도서를 벤치용 DB에 싣는다: uv run python -m evals.bench.load [--init]
 
 다 받은 도서관(`data/items/<코드>.state.json`의 `done`)마다 기관 하나를 만들고, 받은 책을 공식
 서지(`books`), 기관 도서(`library_books`), 사본(`holdings`)으로 싣는다. 서비스의 가져오기와 채움을
@@ -285,7 +285,7 @@ async def execute(session: AsyncSession, items_dir: Path, *, allowed: str = BENC
         return EXIT_PRECONDITION
     if not read_states(items_dir):
         print(
-            f"받은 장서가 없습니다: {items_dir}. 먼저 `uv run python -m evals.bench.fetch`로 "
+            f"받은 소장 도서가 없습니다: {items_dir}. 먼저 `uv run python -m evals.bench.fetch`로 "
             "받으세요.",
             file=sys.stderr,
         )
@@ -346,7 +346,7 @@ async def run(items_dir: Path) -> int:
 
 
 def main(argv: list[str]) -> int:
-    parser = argparse.ArgumentParser(description="받은 장서를 벤치용 DB에 싣는다")
+    parser = argparse.ArgumentParser(description="받은 소장 도서를 벤치용 DB에 싣는다")
     parser.add_argument("--init", action="store_true", help="벤치용 DB를 만들고 마이그레이션")
     args = parser.parse_args(argv)
     if args.init:

@@ -3,7 +3,7 @@
     uv run python -m evals.conversation [--model gpt-6-luna] [--sets topic,similar,history]
                                         [--only t01,s01] [--out DIR]
 
-실험 장서(525권)를 테스트 DB(TEST_DATABASE_URL)의 트랜잭션 안에 넣고, 추천 실험의 세 세트 항목을
+실험용 도서(525권)를 테스트 DB(TEST_DATABASE_URL)의 트랜잭션 안에 넣고, 추천 실험의 세 세트 항목을
 대화로 돌린 뒤 모두 되돌린다. 개발 DB는 쓰지 않는다. 카드를 추천 실험의 라벨(같은 항목 id × 책 키)로
 채점한다. 임베딩 서버가 실행 동안 필요하다(질의 인코딩. 문서 벡터는 `data/doc_vectors.json` 캐시).
 
@@ -172,7 +172,7 @@ async def evaluate(
                 f"벡터 {catalog.vectors}개(문서 캐시 적중 {encoder.cached_documents}, "
                 f"새로 인코딩 {encoder.encoded_documents}), 인코더 {encoder.name}"
             )
-            print(f"모델: {llm.model}, 장서 {len(catalog.keys)}권, {vectors}", flush=True)
+            print(f"모델: {llm.model}, 소장 도서 {len(catalog.keys)}권, {vectors}", flush=True)
             queries = GuardedEmbedder(
                 encoder,
                 timeout=settings.embedding_query_timeout_seconds,

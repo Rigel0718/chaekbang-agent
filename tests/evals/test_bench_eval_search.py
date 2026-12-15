@@ -19,7 +19,7 @@ def books(n: int = 40) -> list[Book]:
 
 
 def test_same_sample() -> None:
-    """같은 표본: 같은 씨앗 값과 장서면 표본 책과 질의가 같다."""
+    """같은 표본: 같은 씨앗 값과 소장 도서면 표본 책과 질의가 같다."""
     first = search.pick_sample(books(), 10, 20261211, "11134717")
     second = search.pick_sample(list(reversed(books())), 10, 20261211, "11134717")
     assert first == second and len(first.books) == 10

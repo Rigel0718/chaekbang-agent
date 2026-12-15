@@ -1,4 +1,4 @@
-"""실험 장서: 받은 파일을 개발 DB의 공식 서지와 가상 기관으로 넣는다.
+"""실험용 도서: 받은 파일을 개발 DB의 공식 서지와 가상 기관으로 넣는다.
 
 파일은 둘이다. YES24 원본(`evals/collection/fetch.py`가 한 번 받아 둔 525권)과 같은 ISBN의
 정보나루·카카오 값(`evals/collection/sources.py`). 새 출처 파일이 있으면 세 출처를 채움과 같은 규칙
@@ -105,7 +105,7 @@ def layout(i: int) -> Layout:
 def load_collection(path: Path, shelves: dict[str, str]) -> Collection:
     """받은 파일을 읽는다. shelves는 분야 key → 서가 위치(`evals/collection/plan.py`)."""
     if not path.exists():
-        raise CollectionMissingError(f"실험 장서 파일이 없습니다: {path}")
+        raise CollectionMissingError(f"실험용 도서 파일이 없습니다: {path}")
     document = json.loads(path.read_text(encoding="utf-8"))
     return Collection(document["fetched_on"], shelves, document["books"])
 
@@ -232,7 +232,7 @@ async def _library_book(
 async def seed_experiment(
     session: AsyncSession, collection: Collection, admin_password: str, kiosk_password: str
 ) -> Report:
-    """가상 기관과 실험 장서를 넣는다. 커밋은 부르는 쪽이 한다."""
+    """가상 기관과 실험용 도서를 넣는다. 커밋은 부르는 쪽이 한다."""
     report: Report = {}
     library_id = await _library(session, admin_password, kiosk_password, report)
     rows = sorted(

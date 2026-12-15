@@ -42,12 +42,12 @@ async def _present(session: AsyncSession, library_id: int, name: str, **inputs: 
 
 
 async def test_collection_by_field(session: AsyncSession, library_a) -> None:
-    """[agent/admin] 장서·대출 묶음 표 / 분야별 장서"""
+    """[agent/admin] 도서·대출 묶음 표 / 분야별 도서"""
     await book(session, library_a.id, "available", "available", kdc="813")
     await book(session, library_a.id, kdc=None)
     table = await _present(session, library_a.id, GET_COLLECTION_STATUS, group_by="field")
     assert isinstance(table, TableResult)
-    assert table.title == "분야별 장서"
+    assert table.title == "분야별 도서"
     assert table.columns == ["분야", "권수", "종수"]
     assert table.bar_column == 1
     rows = {row[0]: row[1:] for row in table.rows}
@@ -58,7 +58,7 @@ async def test_collection_by_field(session: AsyncSession, library_a) -> None:
 
 
 async def test_totals_only_have_no_table(session: AsyncSession, library_a) -> None:
-    """[agent/admin] 장서·대출 묶음 표 / 합계만"""
+    """[agent/admin] 도서·대출 묶음 표 / 합계만"""
     await book(session, library_a.id, kdc="813")
     assert await _present(session, library_a.id, GET_COLLECTION_STATUS, group_by=None) is None
     loans = await _present(
@@ -73,7 +73,7 @@ async def test_totals_only_have_no_table(session: AsyncSession, library_a) -> No
 
 
 async def test_loans_by_field(session: AsyncSession, library_a) -> None:
-    """[agent/admin] 장서·대출 묶음 표 / 분야별 대출"""
+    """[agent/admin] 도서·대출 묶음 표 / 분야별 대출"""
     _, holdings = await book(session, library_a.id, "available", "available", kdc="400")
     who = await member(session, library_a.id)
     for day in (2, 3, 4):
@@ -94,7 +94,7 @@ async def test_loans_by_field(session: AsyncSession, library_a) -> None:
 
 
 async def test_loans_by_axis_have_no_copy_columns(session: AsyncSession, library_a) -> None:
-    """[agent/admin] 장서·대출 묶음 표 / 분야별 대출 (분야가 아닌 묶기는 대출 열만)"""
+    """[agent/admin] 도서·대출 묶음 표 / 분야별 대출 (분야가 아닌 묶기는 대출 열만)"""
     await book(session, library_a.id, kdc="400")
     table = await _present(
         session,
@@ -111,7 +111,7 @@ async def test_loans_by_axis_have_no_copy_columns(session: AsyncSession, library
 
 
 async def test_top_books(session: AsyncSession, library_a) -> None:
-    """[agent/admin] 장서·대출 묶음 표 / 많이 빌린 책"""
+    """[agent/admin] 도서·대출 묶음 표 / 많이 빌린 책"""
     who = await member(session, library_a.id)
     for n in range(3):
         _, holdings = await book(session, library_a.id, title=f"순위 책 {n}")
@@ -134,7 +134,7 @@ async def test_top_books(session: AsyncSession, library_a) -> None:
 
 
 async def test_filter_caption(session: AsyncSession, library_a) -> None:
-    """[agent/admin] 장서·대출 묶음 표 / 분야로 거른 결과"""
+    """[agent/admin] 도서·대출 묶음 표 / 분야로 거른 결과"""
     await book(session, library_a.id, kdc="400")
     table = await _present(
         session,
@@ -144,7 +144,7 @@ async def test_filter_caption(session: AsyncSession, library_a) -> None:
         fields=["자연과학"],
         audience="children",
     )
-    assert table.title == "입수 구분별 장서"
+    assert table.title == "입수 구분별 도서"
     assert table.caption == "자연과학, 어린이 기준"
 
 

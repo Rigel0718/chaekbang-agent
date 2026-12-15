@@ -9,7 +9,7 @@ uv run python -m evals.catalog_search --sweep    # 문턱을 바꿔 가며
 
 - YES24 표본(`evals/librarian/data/yes24_sample.json`, 저장소 밖)을 테스트 DB(`TEST_DATABASE_URL`)의 트랜잭션 안에서 가상 기관에 넣고 돌린 뒤 되돌린다. 개발 DB는 쓰지 않는다.
 - 결과는 `evals/catalog_search/data/runs/<시각>/`에 쓴다(`summary.md`, 놓친 질의 `misses-*.json`). 질의에 표본 서명이 들어 있어 저장소에서 뺀 폴더다.
-- 기관과 사본 상태는 가상이고 표본은 작은도서관 장서와 다르다. 수치를 실제 서비스 성능으로 쓰지 않는다.
+- 기관과 사본 상태는 가상이고 표본은 작은도서관 소장 도서와 다르다. 수치를 실제 서비스 성능으로 쓰지 않는다.
 
 ## 질의
 

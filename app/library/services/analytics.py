@@ -1,8 +1,8 @@
-"""장서·대출 분석 service. 운영 에이전트 tool이 부르고, 나중에 REST도 같은 함수를 부른다.
+"""도서·대출 분석 service. 운영 에이전트 tool이 부르고, 나중에 REST도 같은 함수를 부른다.
 
 숫자는 모두 여기서 센다. 규칙(design `add-admin-agent` 결정 3·5·6·7):
 - 분야는 `analytics/fields.py`가 정한다. 그룹에는 값이 0인 분야도 늘 넣어 합이 전체와 같다.
-- 장서 수는 제적 사본을 빼고 따로 센다. 분실·훼손·대출 중은 센다.
+- 소장 권수는 제적 사본을 빼고 따로 센다. 분실·훼손·대출 중은 센다.
 - 대출은 빌린 날(`loaned_on`)이 기간 안이면 센다. 제적된 사본의 대출도 센다.
 - 지금 대출 중·연체 중은 기간과 상관없이 오늘 기준이다. 책 필터는 건다.
 - 목록과 순위는 전체 수와 잘림을 함께 낸다. 같은 수는 건수 → 서명 가나다순 → id다.
@@ -98,7 +98,7 @@ async def collection_status(
     axes: Sequence[AnalysisAxis] = (),
 ) -> CollectionStatus:
     if group_by == BOOK:
-        raise InvalidRequestError("장서 현황은 책으로 묶지 않습니다")
+        raise InvalidRequestError("소장 도서 현황은 책으로 묶지 않습니다")
     _check_axes(book_filter, group_by, axes)
     facts = book_facts(library_id, axes)
     base = and_(

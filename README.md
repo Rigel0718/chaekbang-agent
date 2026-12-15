@@ -1,6 +1,6 @@
 # chaekbang-agent
 
-사서가 없는 작은도서관을 위한 AI 사서 웹 서비스의 백엔드. 도서관 PC에 켜 둔 화면에서 이용자는 AI 사서에게 추천을 받고 대출하며, 관리자는 운영 에이전트로 장서·대출 현황을 다룬다. 배경과 전체 설계는 [docs/design.md](docs/design.md), change 순서와 상태는 [docs/roadmap.md](docs/roadmap.md), 코딩 규칙은 [CLAUDE.md](CLAUDE.md)를 참고한다.
+사서가 없는 작은도서관을 위한 AI 사서 웹 서비스의 백엔드. 도서관 PC에 켜 둔 화면에서 이용자는 AI 사서에게 추천을 받고 대출하며, 관리자는 운영 에이전트로 도서·대출 현황을 다룬다. 배경과 전체 설계는 [docs/design.md](docs/design.md), change 순서와 상태는 [docs/roadmap.md](docs/roadmap.md), 코딩 규칙은 [CLAUDE.md](CLAUDE.md)를 참고한다.
 
 클라우드 VM에 띄우고 운영하는 방법은 [deploy/README.md](deploy/README.md), 데모 기관을 준비하고 보여 주는 순서는 [docs/demo.md](docs/demo.md)에 있다. 아래는 개발 PC에서 돌리는 방법이다.
 
@@ -9,7 +9,7 @@
 | 구분 | 테이블 | API |
 | --- | --- | --- |
 | 기관과 인증 | libraries, staff_users, staff_sessions | `/auth`, `/library`, `/staff` |
-| 장서 | books(공식 서지, 기관 공통), library_books(기관 도서), holdings(소장 사본), holding_imports(가져오기 기록) | `/library-books`, `/holdings`, `/holding-imports`, `/book-enrichment` |
+| 소장 도서 | books(공식 서지, 기관 공통), library_books(기관 도서), holdings(소장 사본), holding_imports(가져오기 기록) | `/library-books`, `/holdings`, `/holding-imports`, `/book-enrichment` |
 | 어린이 구분 (기관 개별 기능) | library_book_audiences | `/children` |
 | 대출 | members, loans | `/members`, `/loans` |
 | AI 사서 | agent_runs, agent_steps(실행 기록), chat_sessions, chat_messages(진행 중 대화), recommendation_events(추천 노출) | `/librarian` |
@@ -82,11 +82,11 @@ uv run alembic downgrade base
 
 이미 새 코드로 바꿨다면 DB 볼륨을 지우고 다시 만드는 편이 간단하다 (`docker compose down -v` 후 `docker compose up -d db`). 로컬 데이터가 모두 지워진다.
 
-## 장서 가져오기
+## 도서 목록 가져오기
 
 엑셀(xlsx)·CSV 목록으로 도서 여러 권을 등록한다(기존 대출 프로그램의 내보내기도 된다). 관리자만 쓸 수 있다.
 
-1. `POST /holding-imports`에 파일을 올린다 (multipart `file`). 장서는 바뀌지 않고 미리 보기가 만들어진다.
+1. `POST /holding-imports`에 파일을 올린다 (multipart `file`). 소장 도서는 바뀌지 않고 미리 보기가 만들어진다.
 2. 응답의 `summary`(새 사본, 바뀐 사본, 건너뛴 행, 표기, 파일에서 빠진 사본 수)와 `GET /holding-imports/{id}/rows`를 확인한다.
 3. `POST /holding-imports/{id}/apply`로 적용한다.
 

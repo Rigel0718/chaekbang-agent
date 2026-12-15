@@ -1,4 +1,4 @@
-"""장서 가져오기 화면 확인용 견본 파일: uv run python scripts/make_import_samples.py [폴더]
+"""도서 목록 가져오기 화면 확인용 견본 파일: uv run python scripts/make_import_samples.py [폴더]
 
 고정된 가상 값만 쓰고 DB를 읽지 않는다.
 폴더를 주지 않으면 저장소의 `import-samples/`에 쓴다(git 제외).

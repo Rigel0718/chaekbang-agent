@@ -39,7 +39,7 @@ async def test_kiosk_rejected(kiosk_client_b: AsyncClient) -> None:
 async def test_preview_does_not_change_holdings(
     admin_client_b: AsyncClient, session: AsyncSession
 ) -> None:
-    """[catalog/holdings-import] 미리 보기와 적용 / 미리 보기는 장서를 바꾸지 않음"""
+    """[catalog/holdings-import] 미리 보기와 적용 / 미리 보기는 소장 도서를 바꾸지 않음"""
     res = await upload(
         admin_client_b,
         [*HEADER, "ISBN"],

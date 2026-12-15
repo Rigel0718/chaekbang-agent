@@ -55,11 +55,14 @@
   --t-panel: 200ms;
   /* 대화 폭: 두 화면의 말풍선·입력칸 줄(이용자 화면은 위 띠·세로 배치의 대화 칸도) */
   --chat-w: 720px;
+  /* 이용자 화면 세 칸 배치의 입력칸 줄 폭 */
+  --composer-w: 960px;
 
   /* 버튼 높이 */
   --h-btn: 56px;
   --h-btn-card: 48px;
-  --h-send: 72px;
+  --h-send: 56px;
+  --h-send-btn: 44px; /* 이용자 화면 입력칸 안의 버튼 */
 
   --font: "Pretendard", "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
 }

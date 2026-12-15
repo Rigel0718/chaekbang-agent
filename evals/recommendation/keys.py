@@ -1,8 +1,8 @@
 """책 키와 분야. 라벨·기준 책·최근 기록이 책을 가리키는 방법이다.
 
 - 키: `isbn:<13자리>`, ISBN이 없으면 `acc:<그 책 사본 중 가장 앞선 등록번호>`.
-  DB의 id는 실험 장서를 다시 넣으면 바뀌지만, ISBN과 등록번호(적재가 ISBN 순서로 붙인다)는 같다.
-- 분야: DB에는 없고 실험 장서 파일에만 있다. 적재와 같은 순서 번호로 등록번호에 맞춘다.
+  DB의 id는 실험용 도서를 다시 넣으면 바뀌지만, ISBN과 등록번호(적재가 ISBN 순서로 붙인다)는 같다.
+- 분야: DB에는 없고 실험용 도서 파일에만 있다. 적재와 같은 순서 번호로 등록번호에 맞춘다.
 """
 
 from collections.abc import Mapping, Sequence
@@ -51,7 +51,7 @@ async def library_keys(session: AsyncSession, library_id: int) -> dict[str, int]
 
 
 def fields_of(books: Sequence[Mapping[str, Any]]) -> dict[str, str]:
-    """실험 장서 파일의 책 목록(`{"field", "item"}`) → 책 키별 분야.
+    """실험용 도서 파일의 책 목록(`{"field", "item"}`) → 책 키별 분야.
 
     적재(`app/seed/experiment.py`)와 같은 규칙이다: ISBN 순서 번호 i로 ISBN 없는 책과 등록번호를
     정한다.
@@ -68,5 +68,5 @@ def fields_of(books: Sequence[Mapping[str, Any]]) -> dict[str, str]:
 
 
 def load_fields(path: Path) -> dict[str, str]:
-    """실험 장서 파일에서 책 키별 분야를 읽는다. 파일이 없으면 `CollectionMissingError`다."""
+    """실험용 도서 파일에서 책 키별 분야를 읽는다. 파일이 없으면 `CollectionMissingError`다."""
     return fields_of(load_collection(path, {}).books)

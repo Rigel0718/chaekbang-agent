@@ -1,6 +1,6 @@
 """[platform/conversation-recommendation-evals] 대화 추천 평가. 가짜 LLM·가짜 인코더로 돈다.
 
-실험 장서는 테스트 안에서 만든 작은 문서(지어낸 서지)다. 저장소에 YES24 값을 넣지 않는다.
+실험용 도서는 테스트 안에서 만든 작은 문서(지어낸 서지)다. 저장소에 YES24 값을 넣지 않는다.
 """
 
 import json
@@ -102,11 +102,11 @@ async def _load(session: AsyncSession, tmp_path: Path, inner: FakeEmbedder | Non
     )
 
 
-# --- 실험 장서로 평가 ---
+# --- 실험용 도서로 평가 ---
 
 
 async def test_same_book_keys(session: AsyncSession, tmp_path: Path) -> None:
-    """[platform/conversation-recommendation-evals] 실험 장서로 평가 / 같은 책 키"""
+    """[platform/conversation-recommendation-evals] 실험용 도서로 평가 / 같은 책 키"""
     catalog = await _load(session, tmp_path)
     expected = set(fields_of(_rows()))
     assert set(catalog.keys) == expected
@@ -115,7 +115,7 @@ async def test_same_book_keys(session: AsyncSession, tmp_path: Path) -> None:
 
 
 async def test_doc_vector_cache(session: AsyncSession, tmp_path: Path) -> None:
-    """[platform/conversation-recommendation-evals] 실험 장서로 평가 / 문서 벡터 캐시"""
+    """[platform/conversation-recommendation-evals] 실험용 도서로 평가 / 문서 벡터 캐시"""
     first = await _load(session, tmp_path)
     await session.rollback()
     again = FakeEmbedder()
@@ -125,7 +125,7 @@ async def test_doc_vector_cache(session: AsyncSession, tmp_path: Path) -> None:
 
 
 async def test_rollback_leaves_nothing(tmp_path: Path) -> None:
-    """[platform/conversation-recommendation-evals] 실험 장서로 평가 / 되돌림"""
+    """[platform/conversation-recommendation-evals] 실험용 도서로 평가 / 되돌림"""
     url = get_settings().test_database_url
     assert url
     async with rollback_session(url) as s:

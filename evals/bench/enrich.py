@@ -1,4 +1,4 @@
-"""평가 장서의 공식 서지를 YES24·카카오로 채운다.
+"""평가용 도서의 공식 서지를 YES24·카카오로 채운다.
 
     uv run python -m evals.bench.enrich --dry-run
     uv run python -m evals.bench.enrich --max-calls N
@@ -6,13 +6,13 @@
 실제 도서관 평가(`prepare-bench-eval-collections`)의 첫 걸음이다. 평가 기관 셋이 소장한
 공식 서지마다 YES24 상품 상세와 카카오 ISBN 검색을 한 번씩 부르고, 서비스 채움의 합치기
 (`sources.merge`)로 고른 값을 벤치 공식 서지에 덮어쓴다. 정보나루는 부르지 않고, 그 자리에는
-벤치 공식 서지에 이미 있는 값(정보나루 장서 목록에서 온 값)을 넣는다. 그래서 필드별 우선순위가
+벤치 공식 서지에 이미 있는 값(정보나루 도서 목록에서 온 값)을 넣는다. 그래서 필드별 우선순위가
 서비스와 같고 소개는 YES24 → 카카오다.
 
 - **벤치용 데이터베이스(`chaekbang_bench`)에만 쓴다.** 서비스 채움은 이미 있는 공식 서지를
   고치지 않으므로 이 실행은 서비스 경로가 아니다. 공식 서지의 id는 그대로이고 기여자와 시리즈
   키를 다시 만든다.
-- 장서가 작은 기관부터, 기관 안에서는 ISBN 순서로 간다. 앞 기관에서 처리한 ISBN은 다시
+- 소장 도서가 적은 기관부터, 기관 안에서는 ISBN 순서로 간다. 앞 기관에서 처리한 ISBN은 다시
   부르지 않는다.
 - ISBN마다 처리 결과를 공식 서지 커밋 뒤에 상태 파일(`data/enrich/state.jsonl`)에 붙인다.
   다시 돌리면 처리한 ISBN을 건너뛴다. 받은 서지 값은 파일에 남기지 않는다.
@@ -63,7 +63,7 @@ from evals.bench.common import DATA_DIR, EXIT_OK, EXIT_PRECONDITION, EXIT_STOPPE
 from evals.bench.embed import bench_libraries
 from evals.bench.load import BENCH_DATABASE, DB_HINT, WrongDatabaseError, bench_url, check_database
 
-# 평가 기관(도서관 정보나루 코드). 실행이 장서가 작은 기관부터 줄 세운다.
+# 평가 기관(도서관 정보나루 코드). 실행이 소장 도서가 적은 기관부터 줄 세운다.
 EVAL_CODES = ("11134717", "148075", "711318")
 STATE_NAME = "enrich/state.jsonl"
 CALLS_PER_ISBN = 2  # YES24 하나, 카카오 하나
@@ -109,7 +109,7 @@ class EnrichReport:
 
 
 async def eval_targets(session: AsyncSession, codes: Sequence[str], done: set[str]) -> list[Target]:
-    """평가 기관마다 처리할 ISBN. 장서(기관 도서 수)가 작은 기관부터, 기관 안에서는 ISBN 순서."""
+    """평가 기관마다 처리할 ISBN. 기관 도서 수가 적은 기관부터, 기관 안에서는 ISBN 순서."""
     known = await bench_libraries(session)
     missing = [code for code in codes if code not in known]
     if missing:
@@ -167,7 +167,7 @@ def append_state(path: Path, isbn: str, outcome: Outcome, *, yes24: bool, kakao:
 
 
 def bench_record(book: Book) -> Data4LibraryRecord:
-    """벤치 공식 서지에 있는 값(정보나루 장서 목록에서 왔다)을 정보나루 자리에 넣을 레코드로."""
+    """벤치 공식 서지에 있는 값(정보나루 도서 목록에서 왔다)을 정보나루 자리에 넣을 레코드로."""
     return Data4LibraryRecord(
         isbn13=book.isbn,
         title=book.title,
@@ -338,7 +338,7 @@ async def real_clients(
 
 def print_preview(report: EnrichReport) -> None:
     left = report.left
-    print("평가 장서 채우기 미리 보기 (외부 호출 없음)")
+    print("평가용 도서 채우기 미리 보기 (외부 호출 없음)")
     for code, count in report.remaining.items():
         print(f"- {code}: 남은 ISBN {count:,}")
     print(f"남은 ISBN {left:,} → 예상 호출 YES24 {left:,}, 카카오 {left:,} (합 {left * 2:,})")
@@ -425,7 +425,7 @@ async def run(args: argparse.Namespace) -> int:
 
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="평가 장서의 공식 서지를 YES24·카카오로 채운다")
+    parser = argparse.ArgumentParser(description="평가용 도서의 공식 서지를 YES24·카카오로 채운다")
     parser.add_argument("--data-dir", type=Path, default=DATA_DIR, help="상태 파일 폴더")
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument(
