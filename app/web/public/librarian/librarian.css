@@ -44,7 +44,7 @@ body { overflow: hidden; }
 /* 가운데 대화 칸: 알림·시작 거리·대화 줄·입력칸이 모두 이 칸 안에 있다.
    칸 자체는 남은 자리를 다 채워 대화 줄·시작 거리의 스크롤 막대가 칸 오른쪽 끝(담은 책 칸 바로 앞)에 온다.
    글은 안쪽 여백(--chat-inset)으로 가운데에 모은다: 위 띠·세로 배치는 폭 값 하나(--chat-w),
-   세 칸 배치는 가운데 칸을 채운다(말풍선·입력칸 줄만 --chat-w까지, 값은 base.css). change polish-screens-feedback */
+   세 칸 배치는 가운데 칸을 채운다(말풍선은 --chat-w, 입력칸 줄은 --composer-w까지, 값은 base.css). change polish-librarian-composer */
 .chat-col {
   grid-area: chat; display: flex; flex-direction: column; min-height: 0; width: 100%;
   padding: var(--s-4) 0 0;
@@ -106,7 +106,7 @@ body { overflow: hidden; }
 .two-step-ask { margin: 14px 0 6px; }
 
 /* 입력칸과 개인정보 안내: 대화 칸 맨 아래에 늘 있다 */
-/* 보내기는 입력칸 오른쪽 끝 안의 종이비행기 아이콘(읽기 이름 "보내기"). 글이 아이콘 밑으로 가지 않게 오른쪽 여백을 둔다 */
+/* 입력칸 오른쪽 끝 안에 어린이 토글과 보내기 아이콘이 있다. 글이 아이콘 밑으로 가지 않게 오른쪽 여백을 둔다 */
 .field { display: flex; position: relative; }
 .field input {
   flex: 1;
@@ -114,7 +114,7 @@ body { overflow: hidden; }
   font: inherit;
   min-height: var(--h-send);
   padding: 0 var(--s-5);
-  padding-right: calc(var(--h-btn) + var(--s-4));
+  padding-right: calc(var(--h-send-btn) * 2 + var(--s-5));
   border: 2px solid var(--line);
   border-radius: var(--r-btn);
   background: var(--card);
@@ -127,20 +127,30 @@ body { overflow: hidden; }
 }
 .send:active:not(:disabled) { transform: translateY(1px); }
 .field .send-icon {
-  position: absolute; top: 50%; right: var(--s-2); transform: translateY(-50%);
-  width: var(--h-btn); height: var(--h-btn); display: grid; place-items: center; padding: 0;
+  position: absolute; top: 50%; right: 6px; transform: translateY(-50%);
+  width: var(--h-send-btn); height: var(--h-send-btn); display: grid; place-items: center; padding: 0;
   border: 0; border-radius: var(--r-btn); background: var(--accent); color: var(--on-accent);
   transition: background-color var(--t-press);
 }
-.field .send-icon svg { width: 26px; height: 26px; }
-.privacy { margin: 0 4px; color: var(--muted); font-size: var(--t-xs); }
+.field .send-icon svg { width: 22px; height: 22px; }
+.privacy { margin: var(--s-2) 4px 0; color: var(--muted); font-size: var(--t-xs); }
 
-/* 입력칸 아래 줄: [어린이 책] 토글과 개인정보 안내. 켜짐은 바탕색과 ✓로 함께 나타낸다 */
-.composer-options { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); margin-top: var(--s-2); }
-.scope-toggle { min-height: 48px; }
-.scope-toggle[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); font-weight: 600; }
-.scope-check { display: none; margin-right: var(--s-1); }
-.scope-toggle[aria-pressed="true"] .scope-check { display: inline; }
+/* 어린이 토글: 보내기 왼쪽의 얼굴 아이콘. 켜지면 선이 초록으로 바뀌고 굵어진다. 이름표는 마우스나 키보드 초점에서만 */
+.scope-toggle {
+  position: absolute; top: 50%; right: calc(var(--h-send-btn) + 10px); transform: translateY(-50%);
+  z-index: 6; /* 이름표가 자동완성 목록(5)에 가려지지 않게 */
+  width: var(--h-send-btn); height: var(--h-send-btn); display: grid; place-items: center; padding: 0;
+  border: 0; border-radius: var(--r-btn); background: none; color: var(--muted);
+}
+.scope-toggle svg { width: 28px; height: 28px; stroke-width: 1.8; }
+.scope-toggle[aria-pressed="true"] { color: var(--accent); }
+.scope-toggle[aria-pressed="true"] svg { stroke-width: 2.5; }
+.scope-tip {
+  position: absolute; bottom: calc(100% + var(--s-2)); left: 50%; transform: translateX(-50%);
+  padding: var(--s-1) var(--s-3); border-radius: var(--r-sm); background: var(--ink); color: var(--card);
+  font-size: var(--t-xs); white-space: nowrap; pointer-events: none; visibility: hidden;
+}
+.scope-toggle:hover .scope-tip, .scope-toggle:focus-visible .scope-tip { visibility: visible; }
 
 /* 자동완성: 대화 중에는 입력칸 위로, 빈 대화에서는 제목을 덮지 않게 아래로 펼친다 */
 .suggest {
@@ -240,6 +250,7 @@ body { overflow: hidden; }
     background: var(--alt); border: 0; border-left: 1px solid var(--line); border-radius: 0;
   }
   .chat-col { padding-top: var(--s-5); --chat-inset: var(--s-5); }
+  .composer { max-width: var(--composer-w); }
 }
 
 /* 세로 화면과 좁은 화면: 한 칸. 담은 책은 위 띠 [담은 책]으로 대화 칸 위에 펼친다 */
