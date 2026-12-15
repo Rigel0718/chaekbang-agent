@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from evals.bench_eval import search
 from evals.bench_eval.common import Basis
+from evals.catalog_search.metrics import answer_set, summarize, title_keys
 from evals.catalog_search.queries import Book, make_queries
 from tests.helpers import add_holding, add_library, add_library_book
 
@@ -58,7 +59,7 @@ async def test_queries_reuse_catalog_search(session: AsyncSession) -> None:
 
 
 async def test_table_per_library(session: AsyncSession, tmp_path: Path) -> None:
-    """기관별 표: 기관마다 표 하나, 질의 종류마다 줄, unrelated 줄은 오탐 비율."""
+    """기관별 표: 기관마다 종류별 표와 오타 표 하나씩, unrelated 줄은 오탐 비율."""
     library_id = await _library(session)
     reports = [
         await search.evaluate_library(session, code, library_id, size=300, seed=BASIS.seed)
@@ -66,11 +67,13 @@ async def test_table_per_library(session: AsyncSession, tmp_path: Path) -> None:
     ]
     lines = search.summary_lines(BASIS, reports, 1.0)
     assert sum(line.startswith("### ") for line in lines) == 2
-    kinds = {q.kind for q in reports[0].queries}
-    rows = [
-        line for line in lines if line.startswith("| ") and not line.startswith(("| 종류", "| ---"))
-    ]
-    assert {row.split(" | ")[0][2:] for row in rows} == kinds
+    assert sum(line.startswith("| 종류") for line in lines) == 2
+    assert sum(line.startswith("| 오타 질의") for line in lines) == 2
+    kinds = [s.kind for s in summarize(reports[0].new)]
+    start = next(i for i, line in enumerate(lines) if line.startswith("| 종류")) + 2
+    rows = lines[start : lines.index("", start)]
+    assert [row.split(" | ")[0][2:] for row in rows] == kinds
+    assert set(kinds) == {q.kind for q in reports[0].queries}
     unrelated = next(row for row in rows if row.startswith("| unrelated"))
     assert "0.0%" in unrelated
 
@@ -82,4 +85,29 @@ async def test_runs_without_llm(session: AsyncSession, tmp_path: Path) -> None:
     text = search.write_report(tmp_path, BASIS, [report], 0.5)
     assert (tmp_path / "summary.md").read_text(encoding="utf-8") == text
     assert (tmp_path / "misses-11134717.json").exists()
+    assert (tmp_path / "typo-misses-11134717.json").exists()
     assert "LLM·외부 API 호출 없음" in text and "표본 3권" in text
+
+
+async def test_answers_cover_the_whole_library(session: AsyncSession) -> None:
+    """표본 밖의 책, 저자에만 든 낱말, 다른 기관의 책: 이 기관의 서명만, 표본에 없어도 정답이다."""
+    library_id = await _library(session)
+    other_id = (await add_library(session, name="검색 [벤치 148075]"))["id"]
+    ids = {}
+    for name, owner, title, author in (
+        ("same_word", library_id, "달빛 편지", "누구"),
+        ("author_only", library_id, "조용한 오후", "달빛 저"),
+        ("other_library", other_id, "달빛 산책", "누구"),
+    ):
+        item = await add_library_book(session, owner, None, title=title, author=author)
+        await add_holding(session, owner, item["id"], f"A-{name}")
+        ids[name] = item["id"]
+    report = await search.evaluate_library(session, "11134717", library_id, size=1, seed=1)
+    sampled = {b.library_book_id for b in report.sample.books}
+    assert len(sampled) == 1
+    answers = answer_set("달빛", title_keys(report.titles))
+    assert {report.titles[i] for i in answers} == {"달빛 정원", "달빛 편지"}
+    assert answers - sampled
+    assert ids["same_word"] in answers
+    assert ids["author_only"] in report.titles and ids["author_only"] not in answers
+    assert ids["other_library"] not in report.titles
