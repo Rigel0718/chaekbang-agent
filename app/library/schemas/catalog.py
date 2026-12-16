@@ -203,6 +203,12 @@ class BookSummary(BaseModel):
     product_url: str | None  # 출처의 상품 링크
 
 
+class FoundBook(BookSummary):
+    """서명·저자 찾기 결과. 오타 유사로만 맞았으면 비슷한 말이 있다."""
+
+    similar_text: str | None  # 질의와 가장 비슷한 서명·저자 부분. 그대로 맞았으면 null
+
+
 class RelatedBook(BookSummary):
     """관련 책 결과. 근거는 코드가 신호에서 만든다."""
 

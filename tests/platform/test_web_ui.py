@@ -25,6 +25,7 @@ from app.library.schemas.admin_results import ActionLink, DraftKind, DraftLink, 
 from app.library.schemas.book_request import BookRequestAdminRead
 from app.library.schemas.catalog import (
     BookSummary,
+    FoundBook,
     HoldingCreate,
     HoldingRead,
     LibraryBookCreate,
@@ -1104,7 +1105,7 @@ def test_two_step_enter_flow_and_no_session():
     end = chat.index("function reset()")
     flow = chat[start:end]
     # 찾기 → 주제 검색 순서, 0권·실패는 대화, 401은 로그인 화면
-    assert flow.index("api.search(") < flow.index("showTwoStep(text, found)")
+    assert flow.index("api.search(") < flow.index("showTwoStep(block, text, found)")
     assert "return sendText(text)" in flow
     assert "ui.onUnauthorized()" in flow
     # 아래 단은 위 단의 책을 빼고, 비거나 실패하면 제목째 지운다
@@ -1117,6 +1118,56 @@ def test_two_step_enter_flow_and_no_session():
     assert "sessionId" not in flow and "openMessages" not in flow and "endSession" not in flow
     # 찾는 중의 Enter는 무시한다
     assert "chat.busy || chat.searching" in _code(LIBRARIAN_MAIN)
+
+
+# 검색어와 비슷한 말 표시(show-search-query)
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node가 없으면 건너뜀")
+def test_search_title_and_similar_note():
+    """[web-ui] 검색어와 비슷한 말 표시 / 그대로 맞은 검색어, 오타, 받침 있는 비슷한 말"""
+    script = (
+        f"import {{ searchTitle, similarNote }} from {json.dumps(CHAT_JS.as_uri())};"
+        "const note = (text) => similarNote([{ similar_text: text }, { similar_text: '둘째' }]);"
+        "console.log(JSON.stringify([searchTitle('소년이 온대'), note('소년이 온다'),"
+        " note('데미안'), note('나의 서울'), note('1984'), note(null), similarNote([])]));"
+    )
+    done = subprocess.run(
+        ["node", "--input-type=module", "-e", script], capture_output=True, text=True, check=True
+    )
+    assert json.loads(done.stdout) == [
+        "'소년이 온대' 검색 결과",
+        "비슷한 '소년이 온다'로 찾았어요.",
+        "비슷한 '데미안'으로 찾았어요.",
+        "비슷한 '나의 서울'로 찾았어요.",
+        "비슷한 '1984'로 찾았어요.",
+        None,
+        None,
+    ]
+
+
+def test_search_title_shown_while_waiting():
+    """[web-ui] 검색어와 비슷한 말 표시 / 기다리는 동안의 제목, 모두 찾기의 비슷한 말"""
+    chat = _code(CHAT_JS)
+    maker = chat[chat.index("function searchBlock(") :].split("\n}\n")[0]
+    assert "searchTitle(query)" in maker
+    submit = chat[chat.index("async function submitText(") :].split("\n  }\n")[0]
+    assert submit.index("searchBlock(text)") < submit.index("api.search(")
+    every = chat[chat.index("async function showSearch(") :].split("\n  }\n")[0]
+    assert every.index("searchBlock(query)") < every.index("api.search(")
+    two = chat[chat.index("function showTwoStep(") :].split("\n  }\n")[0]
+    # 비슷한 말 줄은 제목 바로 아래, 카드보다 앞이다
+    assert two.index("addSimilarNote(block, found)") < two.index("cards(top")
+    assert every.index("addSimilarNote(block, books)") < every.index("cards(books")
+
+
+def test_similar_text_is_only_shown():
+    """[web-ui] 검색어와 비슷한 말 표시 / 친 말로 찾는 관련된 책: 비슷한 말은 요청에 쓰지 않는다."""
+    assert "similar_text" in FoundBook.model_fields
+    chat = _code(CHAT_JS)
+    assert chat.count("similar_text") == 1  # 문구를 만드는 곳 하나
+    two = chat[chat.index("function showTwoStep(") :].split("\n  }\n")[0]
+    assert "fillLower(lower, query," in two and "sendText(query)" in two
 
 
 # 담은 책 칸
@@ -2494,8 +2545,9 @@ def test_search_waiting_skeletons():
         body = chat[chat.index(name) :].split("\n  }\n")[0]
         assert "skeletons()" in body, name
     submit = chat[chat.index("async function submitText(") :].split("\n  }\n")[0]
-    # 0권·실패로 대화로 넘어가거나 401이면 뼈대를 지운다
-    assert submit.index("waiting.remove()") < submit.index("return sendText(text)")
+    # 0권·실패로 대화로 넘어가거나 401이면 제목과 뼈대를 함께 지운다
+    assert submit.index("block.remove()") < submit.index("ui.onUnauthorized()")
+    assert submit.rindex("block.remove()") < submit.index("return sendText(text)")
 
 
 def test_empty_result_buttons():
