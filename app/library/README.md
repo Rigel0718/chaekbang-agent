@@ -84,6 +84,7 @@
 - 표시 값은 `LibraryBook.shown`으로 읽는다. 공식 값이 먼저이고, 비어 있으면 기관 값이다.
 - 공식 서지에 연결된 기관 도서는 ISBN만 고칠 수 있다.
 - 사본 찾기 `GET /holdings?q=`(관리자 화면 [도서 목록])는 등록번호가 같거나 서명·저자(기관 값과 공식 서지 값 중 하나라도)에 글자가 든 사본이다. 대소문자 무시, `%`·`_`는 글자 그대로, 오타 허용 없음. `q`만 있으면 제적까지 모든 상태를 돌려준다(분실·제적을 되돌리려고 찾기 때문). `/catalog/search`는 추천 가능한 책만 찾으므로 관리용으로 쓰지 않는다.
+- 서명·저자 찾기 `GET /catalog/search`의 `similar_text`는 오타 유사로만 맞은 책에서 질의와 가장 비슷한 서명·저자 부분이다(`lookup.similar_text`). 화면에 알리는 값이고 찾는 책과 순서에는 쓰지 않는다. 그대로 맞은 책은 null.
 - 저자 키(`library_books.author_keys`)는 저자를 쓸 때 모델(`LibraryBook._set_author_keys`)이 함께 정한다. 등록, 수정, 파일 등록이 모두 ORM이라 따로 부르지 않는다. Core `insert`로 기관 도서를 넣는 곳(시드)은 `app/core/contributors.py`의 `author_keys`로 값을 넣어야 하고, 빠뜨리면 DB가 거부한다(기본값 없음). Core `update`로 저자를 바꾸지 않는다(`tests/catalog/test_library_book_author_keys.py`가 소스를 검사한다).
 - 분류기호(`kdc`)는 쓸 때 KDC 숫자 문자열로 맞춘다(`813.7`). 읽을 수 없는 값은 공백만 정리해 둔다. 이미 저장된 행은 바꾸지 않는다.
 - 키워드 검색의 비교용 값 열(`books`의 `title_compact`·`subtitle_compact`·`series_name_compact`·`author_compact`·`description_compact`, `library_books`의 `title_compact`·`author_compact`·`description_compact`)은 DB가 SQL 함수 `ko_compact`로 계산하는 생성 열이다. 코드에서 쓰지 않고, 원래 값이 NULL이면 NULL이다. 규칙은 `app/core/text.py`의 `compact`이고 `compact_sql`도 같은 함수를 부른다. 규칙을 바꾸면 함수만 바꿔서는 저장된 값이 그대로라 새 리비전에서 열을 지우고 다시 만든다.

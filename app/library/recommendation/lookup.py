@@ -56,6 +56,7 @@ class Found:
     candidate: Candidate
     stage: int
     score: float
+    similar_text: str | None = None  # 오타 유사로 맞은 책에서 질의와 가장 비슷한 부분
 
 
 @dataclass(frozen=True)
@@ -138,11 +139,58 @@ def _any_prefix(starts: ColumnElement, pattern: str) -> ColumnElement:
     return select(each.c.s).select_from(each).where(each.c.s.like(pattern, escape="\\")).exists()
 
 
+def _prefix_distances(query: str, target: str) -> list[int]:
+    """`target`의 앞부분 길이(0부터)마다 질의와의 편집 거리."""
+    previous = list(range(len(target) + 1))
+    for i, q in enumerate(query, 1):
+        current = [i]
+        for j, t in enumerate(target, 1):
+            current.append(min(previous[j] + 1, current[-1] + 1, previous[j - 1] + (q != t)))
+        previous = current
+    return previous
+
+
+def similar_text(query: str, title: str, author: str) -> str | None:
+    """비슷한 말: 서명이나 저자의 낱말 첫머리부터 이어지는 부분 중 질의와 자모 차이가 가장 작은 것.
+
+    글자와 띄어쓰기는 표시 값 그대로이고 판본 표기는 뺀다. 차이가 같으면 서명, 앞쪽, 짧은 쪽이
+    먼저다. 이미 고른 책에만 부른다. 찾는 책과 순서는 바꾸지 않는다.
+    """
+    q = jamo(strip_edition(query))
+    best: tuple[int, str] | None = None
+    for field in (title, author):
+        text = strip_edition(field)
+        for start in range(len(text)):
+            if text[start] == " " or (start > 0 and text[start - 1] != " "):
+                continue
+            # 질의 길이의 두 배를 넘는 앞부분은 빈 글자보다 멀다
+            distances = _prefix_distances(q, jamo(text[start:])[: len(q) * 2])
+            length = 0
+            for end in range(start, len(text)):
+                length += len(jamo(text[end]))
+                if length >= len(distances):
+                    break
+                if text[end] != " " and (best is None or distances[length] < best[0]):
+                    best = (distances[length], text[start : end + 1])
+    return best[1] if best else None
+
+
 async def _with_candidates(
-    session: AsyncSession, library_id: int, rows: Sequence[tuple[int, int, float]]
+    session: AsyncSession, library_id: int, query: str, rows: Sequence[tuple[int, int, float]]
 ) -> list[Found]:
     candidates = await get_candidates(session, library_id, [r[0] for r in rows])
-    return [Found(candidates[i], stage, score) for i, stage, score in rows if i in candidates]
+    found = []
+    for i, stage, score in rows:
+        if i not in candidates:
+            continue
+        book = candidates[i].library_book
+        similar = (
+            similar_text(query, book.shown("title"), book.shown("author"))
+            if stage == Stage.FUZZY
+            else None
+        )
+        found.append(Found(candidates[i], stage, score, similar))
+    return found
 
 
 async def find_books(
@@ -201,7 +249,7 @@ async def find_books(
             .limit(limit - len(rows))
         )
         rows += [(i, s, sc) for i, s, sc in (await session.execute(similar)).all()]
-    return await _with_candidates(session, library_id, rows)
+    return await _with_candidates(session, library_id, query, rows)
 
 
 async def suggest_books(

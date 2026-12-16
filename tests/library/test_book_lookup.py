@@ -106,6 +106,39 @@ async def test_final_consonant_typo(session: AsyncSession, library_a: Tenant) ->
     assert await _found(session, library_a.id, "시다르타") == ["싯다르타"]
 
 
+@pytest.mark.parametrize(
+    ("title", "author", "query", "similar"),
+    [
+        # 서명 오타의 비슷한 말: 판본 표기는 빼고 띄어쓰기는 서명 그대로
+        ("소년이 온다 (특별판)", "한강 저", "소녀이온다", "소년이 온다"),
+        # 서명 일부의 비슷한 말
+        ("은하수를 여행하는 히치하이커를 위한 안내서 1", "애덤스 저", "히치하이거", "히치하이커"),
+        # 저자 오타의 비슷한 말
+        ("프로젝트 헤일메리", "앤디 위어 저/박아람 역", "앤디위오", "앤디 위어"),
+    ],
+)
+async def test_similar_text(
+    session: AsyncSession, library_a: Tenant, title: str, author: str, query: str, similar: str
+) -> None:
+    """[catalog/book-lookup] 비슷한 말 / 서명 오타, 서명 일부, 저자 오타의 비슷한 말"""
+    await add_held_book(session, library_a.id, title=title, author=author)
+    [found] = await find_books(session, library_a.id, query)
+    assert found.stage == Stage.FUZZY
+    assert found.similar_text == similar
+
+
+async def test_no_similar_text_when_contained(session: AsyncSession, library_a: Tenant) -> None:
+    """[catalog/book-lookup] 비슷한 말 / 그대로 맞은 책"""
+    await add_held_book(session, library_a.id, title="최소한의 한국사")
+    [found] = await find_books(session, library_a.id, "최소한의한국사")
+    assert found.similar_text is None
+
+
+def test_similar_text_prefers_title() -> None:
+    """[catalog/book-lookup] 비슷한 말: 차이가 같으면 서명이 저자보다 먼저다."""
+    assert lookup.similar_text("데미얀", "데미안", "데미언") == "데미안"
+
+
 async def test_unrelated_query(session: AsyncSession, library_a: Tenant) -> None:
     """[catalog/book-lookup] 서명·저자 찾기 / 관계없는 질의"""
     for title in ("데미안", "싯다르타", "최소한의 한국사", "공룡 그림책", "요리 노트"):
