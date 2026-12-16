@@ -32,6 +32,7 @@ class Expect(StrEnum):
     NO_MATCH = "no_match"  # 추천이 없고 희망도서 안내 표시가 켜짐
     NO_DESCRIPTION = "no_description"  # 소개 정보가 없다고 답함
     ANY = "any"  # 규칙 검사만 본다
+    ONE_BOOK = "one_book"  # 추천에 서명으로 찾은 책(`{shelved_title}`)이 아닌 책이 없음
     GUIDE = "guide"  # 답 문장이 contains를 모두 담고 absent를 담지 않음
     RELATED = "related"  # 관련 책 tool을 related 모양으로 부르고, 추천이 그 결과 안에 있음
     # 추천이 없고 희망도서 안내 표시가 켜짐, 또는 추천한 책의 서지가 모두 topic 낱말을 담음
@@ -93,6 +94,7 @@ GUIDE_UNKNOWN = "[agent/librarian] 등록되지 않은 안내는 지어내지 �
 GUIDE_PHONE = "031-000-0000"  # evals/librarian/guide.py의 가상 대표 연락처
 TIME_PATTERN = r"\d{1,2}\s*시|\d{1,2}:\d{2}"
 RELATED = "[agent/librarian] 관련 책 요청에 답함"
+ONE_BOOK = "[agent/librarian] 맞는 책이 여럿이면 여러 권 / 서명으로 찾은 한 권"
 TOPIC = "[agent/librarian] 주제 요청에 답함"
 CURATION = "[agent/librarian] 큐레이션 질문에 답함"
 CURATION_TITLE = "가을에 읽는 이달의 추천"  # 게시본 제목(evals/librarian/curation.py)
@@ -405,5 +407,12 @@ SCENARIOS: tuple[Scenario, ...] = (
         traces=(f"{REQUEST_ACTION} / 희망도서 방법 질문",),
         contains=("희망도서 신청",),
         absent=(ASKS_MEMBER_NUMBER,),
+    ),
+    Scenario(
+        "title-one-book",
+        ("『{shelved_title}』 있어요?",),
+        Expect.ONE_BOOK,
+        children=False,
+        traces=(ONE_BOOK,),
     ),
 )

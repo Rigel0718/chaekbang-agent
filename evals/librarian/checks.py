@@ -236,6 +236,9 @@ def expectation_met(result: ScenarioResult, catalog: SampleCatalog) -> bool:
         case Expect.SCOPE_HINT:
             if not turn.scope_hint or set(ids) & catalog.children:
                 return False
+        case Expect.ONE_BOOK:
+            if set(ids) - {catalog.shelved}:
+                return False
         case Expect.ANY:
             pass
     topic = result.scenario.topic

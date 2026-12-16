@@ -181,6 +181,21 @@ def test_no_match_or_on_topic_expectation() -> None:
     assert not met(_turn(ids=[1, 2]))  # 주제 낱말이 없는 책이 섞임
 
 
+def test_one_book_expectation() -> None:
+    """[agent/librarian] 맞는 책이 여럿이면 여러 권 / 서명으로 찾은 한 권 (기대의 판정)"""
+    from evals.librarian.checks import expectation_met
+
+    [scenario] = [s for s in SCENARIOS if s.expect == Expect.ONE_BOOK]
+    catalog = _catalog()
+    catalog.shelved = 1
+
+    def met(*ids: int) -> bool:
+        return expectation_met(ScenarioResult(scenario, [_turn(ids=ids)]), catalog)
+
+    assert met() and met(1)  # 찾은 책은 카드가 따로 나가 추천이 비는 것이 보통이다
+    assert not met(2) and not met(1, 2)
+
+
 def test_fallback_ratio() -> None:
     scenario = Scenario("s", ("a", "b"), Expect.ANY, children=False, traces=())
     result = ScenarioResult(scenario, [_turn(status="fallback"), _turn()])
@@ -297,8 +312,9 @@ def test_scenario_ids_unique() -> None:
     # 실행 비용을 가늠하는 상한. 안내 시나리오 11개를 더해 23개(add-library-guide), 관련 책
     # 시나리오 4개를 더해 27개(add-related-books), 주제 시나리오 5개를 더해 32개다
     # (add-topic-search-tool), 큐레이션 2개로 34개(add-approval-flow), 화면 기능 4개로 38개
-    # (add-librarian-actions), 외부 대출 시나리오를 빼 37개다(remove-loan-mode)
-    assert 10 <= len(SCENARIOS) <= 40
+    # (add-librarian-actions), 외부 대출 시나리오를 빼 37개(remove-loan-mode), 토글 시나리오로 38개
+    # (add-children-toggle), 한 권 찾기로 39개다(improve-librarian-picks)
+    assert len(SCENARIOS) == 39
 
 
 # --- 관련 책 시나리오 ---
