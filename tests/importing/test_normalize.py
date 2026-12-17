@@ -16,31 +16,31 @@ from app.library.models.catalog import AcquisitionType
 
 def test_isbn10() -> None:
     """[catalog/holdings-import] ISBN 정규화 / ISBN-10"""
-    assert normalize_cell_isbn("0-8044-2957-X") == ("9780804429573", False)
-    assert normalize_cell_isbn("0804429 57x") == ("9780804429573", False)
+    assert normalize_cell_isbn("0-8044-2957-X") == "9780804429573"
+    assert normalize_cell_isbn("0804429 57x") == "9780804429573"
 
 
 @pytest.mark.parametrize("value", [9780306406157, 9780306406157.0, "9780306406157.0"])
 def test_excel_number_cell(value) -> None:
     """[catalog/holdings-import] ISBN 정규화 / 엑셀 숫자 셀"""
-    assert normalize_cell_isbn(value) == ("9780306406157", False)
+    assert normalize_cell_isbn(value) == "9780306406157"
 
 
 def test_hyphens() -> None:
     """[catalog/holdings-import] ISBN 정규화 (하이픈)"""
-    assert normalize_cell_isbn("978-0-306-40615-7") == ("9780306406157", False)
+    assert normalize_cell_isbn("978-0-306-40615-7") == "9780306406157"
 
 
 @pytest.mark.parametrize("value", ["9780306406158", "0804429571", "12345", "9.78E+12", "없음"])
 def test_invalid_isbn(value: str) -> None:
     """[catalog/holdings-import] ISBN 정규화 / 잘못된 ISBN"""
-    assert normalize_cell_isbn(value) == (None, True)
+    assert normalize_cell_isbn(value) is None
 
 
 @pytest.mark.parametrize("value", [None, "", "   "])
 def test_empty_isbn(value) -> None:
     """[catalog/holdings-import] ISBN 정규화 (빈 칸은 잘못된 값이 아님)"""
-    assert normalize_cell_isbn(value) == (None, False)
+    assert normalize_cell_isbn(value) is None
 
 
 @pytest.mark.parametrize(

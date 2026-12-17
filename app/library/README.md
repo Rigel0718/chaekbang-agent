@@ -7,7 +7,7 @@
 - 기관, 직원, 인증
 - 기관 도서(`library_books`): 이 도서관의 그 책. 파일·입력 값과 ISBN 없는 책이 여기 있다.
 - 사본(`holdings`), 회원, 대출, 희망도서 신청
-- 엑셀·CSV 목록으로 도서 여러 권 등록(파일 등록). 아직 없는 등록번호만 새 사본(대출 가능)으로 더하고, 이미 있는 사본·파일에 없는 사본·파일의 대출 상태는 건드리지 않는다(`services/holding_imports.py`, 코드 이름은 예전 그대로 가져오기)
+- 도서 등록: 한 권 또는 엑셀·CSV 파일로 등록 후보를 모아 확인한 뒤 등록. 아직 없는 등록번호만 새 사본(대출 가능)으로 더하고, 이미 있는 사본·파일에 없는 사본·파일의 대출 상태는 건드리지 않는다(`services/registration.py`, `services/book_registration.py`)
 - 서지 채움 처리 현황
 - 서명·저자 찾기와 자동완성(LLM 없음)
 - 도서관 안내: 대표 연락처, 운영 시간, 휴관일, 이용 규칙, 자유 항목, 개관 여부와 반납 예정일 계산
@@ -24,13 +24,15 @@
 | --- | --- |
 | `api/` | 라우터. 로직을 넣지 않는다 |
 | `services/` | 비즈니스 로직. REST API와 이후 에이전트 tool이 함께 쓴다 |
-| `models/` | `library`(기관·직원·세션, 연체 안내 양식 칸), `catalog`(기관 도서·사본·파일 등록 기록), `circulation`(회원·회원 세션·대출), `book_request`(희망도서 신청), `guide`(안내), `curation`(큐레이션), `purchase_request`(구매 요청서와 항목), `action`(작업 요청), `overdue_message`(연체 문자 묶음과 건별 기록) |
+| `models/` | `library`(기관·직원·세션, 연체 안내 양식 칸), `catalog`(기관 도서·사본), `registration`(등록 후보), `circulation`(회원·회원 세션·대출), `book_request`(희망도서 신청), `guide`(안내), `curation`(큐레이션), `purchase_request`(구매 요청서와 항목), `action`(작업 요청), `overdue_message`(연체 문자 묶음과 건별 기록) |
 | `schemas/` | Pydantic 스키마 |
 | `importing/` | 파일 읽기, 머리글 인식, 정규화. DB와 HTTP를 모른다 |
 | `deps.py` | 현재 직원·기관, 역할, 현재 회원(`current_member`, 회원 세션) |
 | `services/auth.py`, `api/auth.py` | 직원 로그인·로그아웃·내 정보. 연속 실패 제한(같은 아이디 15분 안 5번이면 15분 429)은 `app/core/login_limit.py`의 직원 기록을 쓴다 |
 | `services/member_auth.py`, `api/auth.py` | 회원 로그인(휴대폰 번호)·로그아웃 `POST /auth/member-login`·`/auth/member-logout`(키오스크·관리자), 회원 세션(`member_sessions`) |
 | `hooks.py` | 기관 개별 기능의 접점(사건, 관련 책 범위 제공자, 책 범위 `BookScope` 하나) |
+| `services/book_vectors.py`, `api/book_embeddings.py` | 벡터 준비: 벡터가 없는 책의 수 `count_without_vector`, 나눠 만들기 `build_vectors` |
+| `services/book_registration.py` | 행(`ParsedRow`)을 기관 도서와 사본으로 등록 `register_rows`: 도서 찾기(ISBN → 서명·저자, 그 기관 안에서만), 빈 칸 채우기, 기관 행 잠금 `lock_library`, 훅 알림 |
 | `services/registration.py`, `api/registration.py` | 등록 후보: 더하기·고치기·지우기, 묶음과 이유 계산, 도서 정보 확인 `look_up`, 책 고르기 `choose`, 등록 `register` |
 | `book_scope.py` | 한 턴의 책 범위 상태 `ScopeTurn`(토글을 켜고 끄는 규칙), 요청 이름 확인, 대화 밖의 조건 |
 | `enrichment_targets.py` | 운영자 층 접점 구현, 처리 현황 |
@@ -39,7 +41,7 @@
 | `api/guide.py`, `services/guide.py` | `GET/PUT /library/guide`, `/library/closures`. 개관 여부(`day_status`), 반납 예정일(`due_date`, `compute_due_date`) |
 | `recommendation/authors.py` | 같은 지은이의 책 `same_author_books`, 지은이 키 SQL 식 `writer_keys_sql` |
 | `services/author_keys.py` | 저자 키 다시 맞추기 `rebuild_author_keys`, 맞춰지지 않은 분류기호 세기 |
-| `recommendation/embedding_text.py` | 기관 도서 벡터의 텍스트 `library_embedding_text`(기관 값만, 조립 규칙은 `app/core/embedding_text.py`) |
+| `recommendation/embedding_text.py` | 기관 도서 벡터의 텍스트 `library_embedding_text`(표시 값, 조립 규칙은 `app/core/embedding_text.py`) |
 | `recommendation/embeddings.py` | 기관 도서 벡터 적재 `run_library_embedding`, 기관을 지정한 공식 서지 벡터 적재 조건 `held_official_ids`, 두 층 유사도 조회 `similar_books`(범위 조건, 종류별 가중 평균), 저장된 벡터로 이웃 조회 `neighbors_of`(인코딩 없음), 저장된 벡터 읽기 `book_vectors` |
 | `recommendation/ranking.py` | 순수 함수: 역순위 합 `fuse_rrf`, 시리즈 묶기 `cap_series`, 결과 다양화 `mmr`. DB를 모른다 |
 | `recommendation/topic.py` | 주제로 찾기 `find_by_topic`(키워드·벡터 순위를 합침), 깊은 키워드 순위 `keyword_ranking`, 설정 `TopicSettings` |
@@ -48,7 +50,7 @@
 | `recommendation/basis.py` | 관련 책의 근거 코드 `basis_codes`와 문구 `basis_texts`(순수 함수) |
 | `services/related.py` | 제품 경로: 비슷한 책 `similar_for_book`, 대화 세션의 책으로 최근 기록 `related_for_session`. REST와 tool이 이 함수만 부른다 |
 | `services/topic.py` | 제품 경로: 주제로 찾기 `search_by_topic`(기본 설정, 10권, 키워드 순위로 내려가기, 키워드 근거 없음), 질의 글을 낱말로 나눠 부르는 `search_topic_text`(REST용), 실행 값 이름 `QUERY_ENCODER`. 소장 도서 검색 tool이 이 함수만 부른다 |
-| `models/embedding.py` | `BookEmbedding`(공식 서지 없는 기관 도서·모델·텍스트 버전·종류마다 벡터 하나) |
+| `models/embedding.py` | `BookEmbedding`(기관 도서 층의 책·모델·텍스트 버전·종류마다 벡터 하나) |
 | `tools.py` | AI 사서의 조회 tool: `search_collection`(주제로 찾기), `find_book`(서명·저자 찾기), `find_related_books`(관련 책), `get_book_detail`, `get_library_guide`(안내), 범위를 좁힌 tool을 만드는 `search_tool`·`related_tool` |
 | `prompts/librarian.md`, `prompts/admin.md` | 두 에이전트의 프롬프트. **내용이 모두 LLM에 가므로 설명이나 주석을 넣지 않는다.** 항목 하나가 한 줄이다. 글자를 고치면 `PROFILE_VERSION`을 올리고 까닭을 그 위 주석에 적는다. 서버가 켜질 때 한 번 읽는다. 기능의 문구는 여기 넣지 않는다(어린이는 `app/features/children/prompts/`) |
 | `librarian.py` | 답 구조, 프로필 하나(`build_librarian_profile`), 정리 규칙, `LibrarianExtension` |
@@ -82,7 +84,7 @@
 - `app/features`를 import하지 않는다. 기능을 이름으로 부르지 않고 훅으로 사건만 알린다.
 - `app/central`은 import해도 된다. 공식 서지는 읽기만 하고, 기관의 값을 `books`에 쓰지 않는다.
 - 기관은 요청 값이 아니라 인증 토큰으로 정한다. 다른 기관의 데이터는 404다 (`app/core/tenancy.py`의 `get_owned`).
-- 표시 값은 `LibraryBook.shown`으로 읽는다. 공식 값이 먼저이고, 비어 있으면 기관 값이다.
+- 표시 값은 `LibraryBook.shown`으로 읽는다. 공식 값이 먼저이고, 비어 있으면 기관 값이다. **소개만 반대로** 기관 값이 먼저다(`OWN_FIRST_FIELDS`). 관리자가 등록할 때 고친 소개를 쓰기 위해서이고, 다른 기관에는 보이지 않는다.
 - 공식 서지에 연결된 기관 도서는 ISBN만 고칠 수 있다.
 - 사본 찾기 `GET /holdings?q=`(관리자 화면 [도서 목록])는 등록번호가 같거나 서명·저자(기관 값과 공식 서지 값 중 하나라도)에 글자가 든 사본이다. 대소문자 무시, `%`·`_`는 글자 그대로, 오타 허용 없음. `q`만 있으면 제적까지 모든 상태를 돌려준다(분실·제적을 되돌리려고 찾기 때문). `/catalog/search`는 추천 가능한 책만 찾으므로 관리용으로 쓰지 않는다.
 - 서명·저자 찾기 `GET /catalog/search`의 `similar_text`는 오타 유사로만 맞은 책에서 질의와 가장 비슷한 서명·저자 부분이다(`lookup.similar_text`). 화면에 알리는 값이고 찾는 책과 순서에는 쓰지 않는다. 그대로 맞은 책은 null.
@@ -90,7 +92,7 @@
   - 포함: 온 글자로, 낱말 첫머리(다음 낱말로 이어져도 된다)나 한 낱말 안에서 맞아야 한다. 한 글자는 낱말 첫머리만 본다(`꿈`은 `달러구트 꿈 백화점`에 맞고 `별`은 `특별한`에 맞지 않는다). `마`는 `만복이네`에, `사과`는 `한국사 과학`에 맞지 않는다. 글자 끝은 자모 키에 `app/core/text.py`의 정규식을 써서 본다(저장한 키는 그대로).
   - 오타 유사: 두 글자에만 쓰고 낱말의 첫 두 글자끼리 비교한다. 질의로 시작하는 낱말이 그 기관에 있으면 바르게 친 것으로 보고 더하지 않는다. 순서는 자모 차이 → 서명 → 서명에 그 낱말이 든 책 수다. `similar_text`는 이 순서를 정한 낱말이다.
   - 정규식은 느리므로 `LIKE`와 자모 거리로 먼저 거른 낱말에만 쓴다.
-- 저자 키(`library_books.author_keys`)는 저자를 쓸 때 모델(`LibraryBook._set_author_keys`)이 함께 정한다. 등록, 수정, 파일 등록이 모두 ORM이라 따로 부르지 않는다. Core `insert`로 기관 도서를 넣는 곳(시드)은 `app/core/contributors.py`의 `author_keys`로 값을 넣어야 하고, 빠뜨리면 DB가 거부한다(기본값 없음). Core `update`로 저자를 바꾸지 않는다(`tests/catalog/test_library_book_author_keys.py`가 소스를 검사한다).
+- 저자 키(`library_books.author_keys`)는 저자를 쓸 때 모델(`LibraryBook._set_author_keys`)이 함께 정한다. 등록과 수정이 모두 ORM이라 따로 부르지 않는다. Core `insert`로 기관 도서를 넣는 곳(시드)은 `app/core/contributors.py`의 `author_keys`로 값을 넣어야 하고, 빠뜨리면 DB가 거부한다(기본값 없음). Core `update`로 저자를 바꾸지 않는다(`tests/catalog/test_library_book_author_keys.py`가 소스를 검사한다).
 - 분류기호(`kdc`)는 쓸 때 KDC 숫자 문자열로 맞춘다(`813.7`). 읽을 수 없는 값은 공백만 정리해 둔다. 이미 저장된 행은 바꾸지 않는다.
 - 키워드 검색의 비교용 값 열(`books`의 `title_compact`·`subtitle_compact`·`series_name_compact`·`author_compact`·`description_compact`, `library_books`의 `title_compact`·`author_compact`·`description_compact`)은 DB가 SQL 함수 `ko_compact`로 계산하는 생성 열이다. 코드에서 쓰지 않고, 원래 값이 NULL이면 NULL이다. 규칙은 `app/core/text.py`의 `compact`이고 `compact_sql`도 같은 함수를 부른다. 규칙을 바꾸면 함수만 바꿔서는 저장된 값이 그대로라 새 리비전에서 열을 지우고 다시 만든다.
 - 서명·저자 찾기 키(`title_jamo_starts`, `author_jamo_starts`)는 DB가 계산하는 생성 열이다. 코드에서 쓰지 않는다. 규칙은 `app/core/text.py`의 `jamo_starts`이고 SQL 함수 `ko_jamo_starts`와 같아야 한다. SQL 함수 안에서 우리 함수는 `public.ko_jamo`처럼 스키마 이름을 붙여 부른다(`pg_restore`는 `search_path`를 비워 복원하므로, 빠지면 백업이 복원되지 않는다. `test_lookup_keys_with_empty_search_path`).
@@ -111,8 +113,13 @@
 - **도서 정보 확인**(`look_up`)은 기관 API에서 외부 도서 API를 부르는 유일한 채움 경로다. 요청 하나에 10권이고 화면이 이어서 부른다. 외부 호출 동안 트랜잭션을 잡지 않고 책마다 커밋한다. 조회하는 사이 도서명·저자·ISBN이 바뀐 책은 결과를 버린다.
 - **등록번호가 비면 등록할 때 매긴다**(`_expected_numbers`). 그 기관의 사본과 후보에 적힌 번호 중 끝 숫자가 가장 큰 번호의 다음이고, 하나도 없으면 `B00001`부터다. 저장하지 않고 읽을 때 계산하며, 화면에 흐리게 보이는 번호(`expected_accession_number`)와 등록하는 번호가 같은 함수에서 나온다. 사본의 등록일은 등록한 시각(`created_at`)이다.
 - **공식 서지가 이미 있으면 호출하지 않는다.** 찾은 값은 후보(`found`)에 두고 등록할 때만 공식 서지로 만든다. 이미 있는 공식 서지는 고치지 않는다.
+- **소개 고치기**(`description`, `finish-registration-review`): 후보에는 고친 소개만 두고 찾은 소개는 `found`에 남는다. 비었거나 찾은 소개와 같으면 고치지 않은 것(NULL)이다. 800자(`DESCRIPTION_MAX`)는 관리자가 적은 소개에만 걸고 찾은 소개는 자르지 않는다. 등록할 때 기관 도서의 소개로 쓰며(이미 소장한 책이면 바꾼다) 공식 서지에는 쓰지 않는다. 찾은 정보를 지울 때는 그것을 보고 고친 소개도 지운다.
+- **입력한 정보로 등록**(`choose`에 ISBN 없이): 확인 전 책도 된다. 외부 출처가 멈춰도 등록할 수 있게 하기 위해서이고, 적은 ISBN은 남아 운영자 채움이 나중에 연결한다.
+- **이미 있는 책**(`_use_held`): 더하거나 도서명·저자·ISBN을 고칠 때 그 기관이 가진 책이면 외부 확인 없이 기존 정보로 정한다. ISBN이 같은 책(적은 도서명이 다르면 확인에 맡긴다), ISBN이 비었으면 도서명·저자가 같은 책이 하나뿐일 때 그 책이다. 공식 서지가 있으면 `found`, 없으면 `input_only`다. 응답의 `held`(그 책과 지금 권수)는 저장하지 않고 등록의 도서 찾기와 같은 규칙으로 계산한다. 규칙을 바꾸면 `_held_by_isbn`·`_held_by_title`과 `book_registration._find_book`을 함께 고친다.
+- **권수**(`copies`, 1~99): 등록하면 그 수만큼 사본을 만들고 번호를 이어 매긴다. 2 이상이면 등록번호는 비어 있어야 한다(DB 제약). `register`가 돌려주는 수는 후보가 아니라 사본의 수다.
+- **파일**(`importing/`): 도서명 열이나 ISBN 열 중 하나만 있으면 받는다. 머리글의 흔한 표기를 인식하고, 인식하지 못한 열과 원본 파일은 저장하지 않는다.
 - **고치기**: 도서명·저자·ISBN이 바뀌면 확인 전으로 돌아간다. 기증처는 받기만 하고 응답에는 있는지만 알린다.
-- **등록**(`register`)은 파일 등록과 같은 `holding_imports.register_rows`를 지난다. 한 트랜잭션이고, 기관 행을 잠근 뒤 등록번호를 다시 본다. 확인이 필요한 책은 남는다.
+- **등록**(`register`)은 `book_registration.register_rows`를 지난다. 한 트랜잭션이고, 기관 행을 잠근 뒤 등록번호를 다시 본다. 그사이 같은 등록번호의 사본이 생겼으면 409이고 후보는 남는다. 확인이 필요한 책은 남는다.
 - 조회기(`BookFinder`)는 서버가 처음 쓸 때 만든다(`get_book_finder`). 키가 없으면 확인만 503이고 입력과 등록은 된다. 테스트는 `get_book_finder`를 바꾸고(`tests/catalog/registration_helpers.py`) 외부 API를 부르지 않는다.
 
 ## 공식 서지 연결
@@ -120,7 +127,7 @@
 | 함수 | 쓰는 곳 | 기관 개별 기능에 알림 |
 | --- | --- | --- |
 | `link_official` | 등록, ISBN 수정 | 알림 |
-| `connect_official` | 파일 등록, 후보 등록, 운영자 실행 | 파일 등록과 후보 등록은 `_notify`가 알리고, 운영자 실행은 알리지 않음 |
+| `connect_official` | 후보 등록, 운영자 실행 | 후보 등록은 `_notify`가 알리고, 운영자 실행은 알리지 않음 |
 
 운영자 실행이 훅을 부르지 않는 것은 의도한 동작이다. 운영자 실행이 기관의 값을 바꾸면 안 되기 때문이다.
 
@@ -131,16 +138,16 @@
 | 사건 | 언제 |
 | --- | --- |
 | `official_changed` | 기관의 요청으로 공식 서지 연결이 정해졌을 때. 기관 도서는 저장돼 있다 |
-| `row_applied` | 파일 등록과 후보 등록에서 새로 등록한 행마다(이미 등록된 등록번호의 행은 부르지 않음). 행에 인식한 파일 값이 들어 있다 |
+| `row_applied` | 등록 후보를 등록할 때 책마다. 행에 파일에서 인식한 값(별치기호·자료실·부가기호)이 들어 있다 |
 
-파일 등록은 새 도서의 `official_changed`를 먼저, 행마다 `row_applied`를 그다음에 부른다. 파일 근거가 외부 근거 위에 놓이게 하는 순서다.
+후보 등록은 새 도서의 `official_changed`를 먼저, 행마다 `row_applied`를 그다음에 부른다. 파일 근거가 외부 근거 위에 놓이게 하는 순서다.
 
 훅은 `app/main.py`에서 등록한다. 서버를 거치지 않고 이 패키지의 service를 직접 부르는 코드를 새로 만들면 훅 등록을 함께 챙겨야 한다.
 
 ## AI 사서
 
 - 추천 가능한 책은 대출 가능이나 대출 중 사본이 있는 그 기관의 책이다(`recommendation/search.py`의 `recommendable_ids`). 검색과 소장 검사가 이 한 곳을 쓴다.
-- 키워드 검색은 표시 값의 서명(4), 부제·시리즈·저자(3), 소개(1)를 공백을 지운 부분 문자열로 찾고 가중치를 더한다. 최대 10권이다. 비교는 검색할 때 맞추지 않고 DB가 저장한 비교용 값 열(`<칸>_compact`, 공식 서지 5칸·기관 도서 3칸)을 칸마다 `coalesce(공식, 기관)`으로 읽는다(부제·시리즈는 공식만). 공식 값과 기관 값을 한 칸에 합치지 않는다. 49,940권 벤치 기관에서 키워드 순위 p50이 1,493 → 174ms였다(`add-compact-search-columns`). AI 사서의 소장 도서 검색 tool은 이 순위와 벡터 순위를 합친 주제로 찾기(`services/topic.py`)를 쓰고, 결과는 `{books, note}`다.
+- 키워드 검색은 표시 값의 서명(4), 부제·시리즈·저자(3), 소개(1)를 공백을 지운 부분 문자열로 찾고 가중치를 더한다. 최대 10권이다. 비교는 검색할 때 맞추지 않고 DB가 저장한 비교용 값 열(`<칸>_compact`, 공식 서지 5칸·기관 도서 3칸)을 칸마다 `coalesce(공식, 기관)`으로 읽는다(소개는 기관 먼저, 부제·시리즈는 공식만). 공식 값과 기관 값을 한 칸에 합치지 않는다. 49,940권 벤치 기관에서 키워드 순위 p50이 1,493 → 174ms였다(`add-compact-search-columns`). AI 사서의 소장 도서 검색 tool은 이 순위와 벡터 순위를 합친 주제로 찾기(`services/topic.py`)를 쓰고, 결과는 `{books, note}`다.
 - 기관 개별 기능은 `LibrarianExtension`(tool, 최종 검사, 프롬프트 문구)으로 끼운다. 이 패키지는 기능을 이름으로 부르지 않는다. 조립은 `app/main.py`가 하고, 평가도 같은 `build_librarian_profile`을 부른다.
 - 쓰기 tool은 없다. 회원 로그인·대출·반납·희망도서 신청은 이용자 화면의 입력칸이 REST(`/auth/member-login`, `POST /loans`, `/loans/return`, `/book-requests`)로 바로 처리하고, 프롬프트는 화면의 [대출·반납]·[희망도서 신청]과 로그인 필요를 안내만 한다. 회원번호·휴대폰 번호·회원 토큰이 LLM·대화 기록·실행 기록에 들어갈 길을 만들지 않기 위해서다.
 - `chat_messages`에는 가린 이용자 문장과 최종 답만 둔다. 최종 답에는 코드가 `[추천한 책: #id 서명]`을 덧붙인다. 끝난 세션은 `lifespan`의 작업이 1분마다 지운다.
@@ -159,17 +166,19 @@
 
 ## 도서 임베딩
 
-- **벡터는 두 층이다.** 책 하나는 한 층에만 속하고, 연결 여부(`library_books.book_id`)가 층을 정한다.
-  - 공식 서지에 연결된 책: 공식 서지 벡터(`official_book_embeddings`, 운영자 층, 기관 공통 테이블). 공식 서지마다 하나라 여러 기관이 함께 쓴다. 텍스트는 공식 값만이다(`app/central/embedding_text.py`).
-  - 연결되지 않은 책(ISBN 없음, 못 찾음): 기관 도서 벡터(`book_embeddings`). 다른 기관 데이터 테이블처럼 `library_id`와 복합 외래 키로 나눈다. 기관 도서를 지우면 벡터도 지워진다(다시 만들 수 있는 값).
-- 기관 도서 벡터의 대상은 연결되지 않은 추천 가능한 책이다(`search.py`의 추천 가능 조건). 제적·분실·파손 사본만 남은 책은 인코딩하지 않는다. 나중에 연결된 책의 기관 도서 벡터는 지우지 않고 조회가 쓰지 않는다.
-- 임베딩 텍스트의 조립 규칙은 `app/core/embedding_text.py` 한 곳이다. 서명(: 부제), 분류, 소개 순이고 빈 값은 건너뛴다. **저자는 넣지 않는다**(텍스트 버전 2). 같은 저자는 기여자·저자 키, 저자 이름 질의는 서명·저자 찾기가 맡는다. 소개가 마지막인 것은 입력 한도에서 잘릴 때 앞의 값이 남게 하기 위해서다. **규칙을 바꾸면 `TEXT_VERSION`을 올린다.** 기관 도서 텍스트(`library_embedding_text`)는 기관 값만 쓰고 `shown`을 쓰지 않는다.
+- **벡터는 두 층이다.** 책 하나는 한 층에만 속한다. 층은 `recommendation/embeddings.py`의 `IN_LIBRARY_LAYER`(연결되지 않았거나 기관 소개가 있음) 하나가 정하고, 적재·조회·현황판·벡터 준비가 함께 쓴다.
+  - 공식 서지에 연결되고 기관 소개가 없는 책: 공식 서지 벡터(`official_book_embeddings`, 운영자 층, 기관 공통 테이블). 공식 서지마다 하나라 여러 기관이 함께 쓴다. 텍스트는 공식 값만이다(`app/central/embedding_text.py`).
+  - 연결되지 않은 책(ISBN 없음, 못 찾음)과 기관 소개가 있는 책: 기관 도서 벡터(`book_embeddings`). 고친 소개는 그 기관만의 값이라 함께 쓰는 벡터에 넣을 수 없다. 다른 기관 데이터 테이블처럼 `library_id`와 복합 외래 키로 나눈다. 기관 도서를 지우면 벡터도 지워진다(다시 만들 수 있는 값).
+- 기관 도서 벡터의 대상은 그 층의 추천 가능한 책이다(`search.py`의 추천 가능 조건). 제적·분실·파손 사본만 남은 책은 인코딩하지 않는다. 나중에 연결된 책의 기관 도서 벡터는 지우지 않고 조회가 쓰지 않는다.
+- 임베딩 텍스트의 조립 규칙은 `app/core/embedding_text.py` 한 곳이다. 서명(: 부제), 분류, 소개 순이고 빈 값은 건너뛴다. **저자는 넣지 않는다**(텍스트 버전 2). 같은 저자는 기여자·저자 키, 저자 이름 질의는 서명·저자 찾기가 맡는다. 소개가 마지막인 것은 입력 한도에서 잘릴 때 앞의 값이 남게 하기 위해서다. **규칙을 바꾸면 `TEXT_VERSION`을 올린다.** 기관 도서 텍스트(`library_embedding_text`)는 표시 값을 쓴다(연결된 책은 공식 서명·부제·분류에 기관 소개). 소개를 고쳐 등록하면 그 책의 예전 기관 도서 벡터를 지운다.
 - 벡터마다 종류(`kind`, `TextKind`)가 있다. 지금은 책 한 권을 벡터 하나로 만드는 `full`뿐이다. 필드별 벡터는 종류를 더해 같은 테이블에 둔다(DB에는 값 목록 제약이 없다).
 - 텍스트 원문은 저장하지 않는다. 벡터, 모델 이름, 텍스트 버전, 종류, 텍스트의 SHA-256만 둔다.
 - 증분 적재는 현재 모델·텍스트 버전·종류의 벡터가 없거나 해시가 다른 대상만 인코딩한다. 공식 서지 채움으로 공식 서지가 생기면 다음 증분이 잡는다. 기관 값을 고쳐도 공식 서지 벡터는 바뀌지 않는다. 해시는 자르기 전 전체 텍스트의 값이라, `embedding_max_tokens`를 바꾼 뒤에는 `--full`로 다시 적재한다.
 - 배치 흐름(`app/central/embedding.py`의 `run_layer`)은 두 층이 같이 쓴다. 인코딩 호출 동안 트랜잭션을 잡지 않고 배치마다 커밋한다. 중간에 멈추면 끝난 배치는 남고 증분으로 이어 한다.
-- 적재는 운영자가 `scripts/embed_books.py`로 돌린다(공식 서지, 기관 도서 순서. `--layer`로 한 층만). 서버 실행 중 자동 적재는 없다. 파생 값만 쓰고 기관이 정한 값은 바꾸지 않으며 훅을 부르지 않는다.
-- `similar_books`는 그 기관의 추천 가능한 책을 기준으로 연결된 책은 공식 서지 벡터, 연결되지 않은 책은 기관 도서 벡터를 붙여 한 순위로 합친다(`UNION ALL`). 조회에 쓴 인코더의 모델 이름, 현재 텍스트 버전, 종류의 벡터만 비교한다. 공식 서지 벡터가 결과에 오르는 길은 이 기관의 추천 가능한 기관 도서가 그 공식 서지를 가리키는 것뿐이다. 주제로 찾기의 벡터 신호로 쓴다(AI 사서의 소장 도서 검색, `services/topic.py`).
+- 적재하는 길은 둘이고 같은 함수를 쓴다. 파생 값만 쓰고 기관이 정한 값은 바꾸지 않으며 훅을 부르지 않는다.
+  - **관리자의 벡터 준비**(`services/book_vectors.py`, `GET /book-embeddings/status`·`POST /book-embeddings/build`, 관리자만): 새로 등록한 책에 쓴다. 그 기관의 벡터가 없는 책을 요청 하나에 5권까지, 한 권씩 만들고 권마다 커밋한다. 화면이 등록 뒤 이어서 부른다. 임베딩 서버가 꺼져 있으면 오류가 아니라 중단 사유(`unavailable`, `wrong_model`)를 돌려주고 등록은 그대로다. 겹친 요청은 앱의 잠금 하나(`VectorBuilder`)로 줄을 세운다. 값이 바뀐 책은 찾지 않는다(해시를 비교하지 않는다).
+  - **운영자의 `scripts/embed_books.py`**(공식 서지, 기관 도서 순서. `--layer`로 한 층만): 책이 많을 때, 값이 바뀐 책을 다시 만들 때(`--incremental`), 모델이나 텍스트 규칙을 바꿨을 때(`--full`) 쓴다.
+- `similar_books`는 그 기관의 추천 가능한 책을 기준으로 책마다 속한 층의 벡터를 붙여 한 순위로 합친다(`UNION ALL`). 조회에 쓴 인코더의 모델 이름, 현재 텍스트 버전, 종류의 벡터만 비교한다. 공식 서지 벡터가 결과에 오르는 길은 이 기관의 추천 가능한 기관 도서가 그 공식 서지를 가리키는 것뿐이다. 주제로 찾기의 벡터 신호로 쓴다(AI 사서의 소장 도서 검색, `services/topic.py`).
 - `similar_books`의 `within`은 순위를 매기기 전에 거는 기관 도서 id 조건이다(어린이 도서처럼 뜻은 부르는 쪽만 안다). 뽑은 뒤 거르면 조건 밖의 책에 밀려 몇 권 안 남는다. `weights`는 종류별 가중치이고 점수는 그 책에 벡터가 있는 종류들의 유사도 가중 평균이다(필드별 벡터 `title`·`category`·`description`을 합칠 때 쓴다). 종류 하나면 이전과 같다.
 
 ## 주제로 찾기
@@ -202,7 +211,7 @@
 
 - `services/related.py`가 제품 경로다. 비슷한 책 API(`GET /catalog/books/{id}/similar`)와 AI 사서 tool이 이 함수만 부른다.
   - 추천 실험의 기본 설정(`SimilarSettings()`, `HistorySettings()`)을 그대로 쓴다. 여기서 설정을 다시 고르지 않는다.
-  - 저장된 벡터만 쓴다. 모델 이름은 설정의 `embedding_model`이고 임베딩 서버를 부르지 않는다. 적재 전인 책은 벡터 이웃이 비어 규칙 신호만 남는다(같은 세목은 서명 순). 새 책은 `scripts/embed_books.py --incremental`로 적재한다.
+  - 저장된 벡터만 쓴다. 모델 이름은 설정의 `embedding_model`이고 임베딩 서버를 부르지 않는다. 적재 전인 책은 벡터 이웃이 비어 규칙 신호만 남는다(같은 세목은 서명 순). 새로 등록한 책의 벡터는 관리자 화면이 등록 뒤에 준비한다.
   - 최근 기록이 모자라면 우리 도서관 인기, 그다음 저장된 전국 인기(`app/central/popular_loans.py`)로 채운다. 대출 행이 없는 기관의 "아무거나"는 전국 인기에서 나온다. 순위가 저장되지 않았으면 우리 도서관 인기에서 끝난다. 함께 대출 신호는 비어 있다(`add-loan-signal-store` 보류).
   - 전국 인기의 묶음은 부르는 쪽이 이름(`popular_group`)으로 넘긴다. 관련 책 tool은 켜진 책 범위(`BookScope.popular_group`)의 이름을, 아니면 전체를 넘긴다.
   - 전국 인기는 같은 책의 여러 권을 순위가 가장 높은 한 권만 둔다(`first_volumes`). 한 시리즈가 앞자리를 모두 차지하지 않게 한다.

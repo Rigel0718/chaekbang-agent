@@ -30,7 +30,7 @@ class LibraryBookHook(Protocol):
     async def row_applied(
         self, session: AsyncSession, library_book: LibraryBook, row: dict[str, Any]
     ) -> None:
-        """가져오기 행을 적용했다. 행에는 인식한 파일 값이 들어 있다."""
+        """등록 후보의 행을 등록했다. 행에는 입력한 값(파일에서 인식한 값)이 들어 있다."""
         ...
 
 

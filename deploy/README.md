@@ -100,7 +100,7 @@ docker compose -f deploy/docker-compose.yml exec app python scripts/create_libra
 
 책은 한 권씩 또는 엑셀·CSV 파일로 등록한다. 여기서는 파일로 넣는 순서를 적는다.
 
-1. **파일 등록**: 그 기관 관리자로 로그인해 [도서 목록] → [도서 등록] → "파일"에서 엑셀·CSV를 [올리기]하고 요약을 확인한 뒤 [등록]한다. 필수 열은 등록번호, 도서명, 저자다. 파일은 브라우저를 연 PC에 있으면 된다(VM에 올리지 않는다).
+1. **파일 올리기**: 그 기관 관리자로 로그인해 [도서 등록] 탭에서 엑셀·CSV를 [올리기]한다. 도서명 열이나 ISBN 열 중 하나는 있어야 하고 등록번호가 비면 등록할 때 매긴다. 파일은 브라우저를 연 PC에 있으면 된다(VM에 올리지 않는다). [도서 정보 확인]으로 책 정보를 찾고(책마다 외부 호출 1~3번) 확인이 필요한 책을 정리한 뒤 [등록]한다.
 2. **채움**: ISBN으로 세 출처(정보나루, 카카오, YES24)를 조회해 공식 서지를 만든다. ISBN 하나에 외부 호출이 최대 3번이다. 먼저 처리할 ISBN 수를 확인한다.
 
 ```bash
@@ -116,7 +116,7 @@ docker compose -f deploy/docker-compose.yml exec app python scripts/enrich_books
 - `--limit`은 이번에 처리할 ISBN 수다(기본 100). 중간에 멈추면 다시 실행하면 이어서 한다. 못 찾은 책까지 다시 조회하려면 `--retry-failed`.
 
 3. **도서 분류**: 그 기관 관리자로 로그인해 [도서 목록] 칸 머리의 [도서 분류]를 누른다(채운 서지로 어린이 도서 구분을 다시 맞춘다. 직접 정한 구분은 바뀌지 않는다).
-4. **임베딩**: 벡터가 없는 책만 만든다. CPU에서 한 권에 약 1.5초다. 새 책을 넣거나 등록할 때마다 채움 뒤에 다시 돌린다.
+4. **임베딩**: 새로 등록한 책의 벡터는 [도서 등록] 탭이 등록 뒤에 만든다(추천 준비, 한 권에 약 1.5초). 아래 명령은 처음에 책을 많이 넣었을 때, 채움으로 정보가 바뀐 책이 있을 때, 임베딩 모델을 바꿨을 때(`--full`) 쓴다. 벡터가 없거나 정보가 바뀐 책만 만든다.
 
 ```bash
 docker compose -f deploy/docker-compose.yml exec app python scripts/embed_books.py --incremental
@@ -144,6 +144,19 @@ docker compose -f deploy/docker-compose.yml exec app python scripts/refresh_popu
 보통은 버튼으로 배포한다(14번). 버튼 배포가 아래 순서(백업 → 받기 → 띄우기 → 확인)를 그대로 한다. 여기는 손으로 할 때의 순서다.
 
 항상 백업부터 한다(9번).
+
+**`finish-registration-review`가 든 버전으로 올릴 때 한 번만**: 마이그레이션이 예전 파일 등록 기록을 지운다. 등록한 책은 그대로다.
+
+1. 예전 [도서 등록] 창의 "파일"에 등록하지 않은 미리 보기가 있으면 먼저 [등록]하거나, 올린 뒤 [도서 등록] 탭에 파일을 다시 올린다.
+2. 공식 서지에 연결됐고 기관 소개가 있는 책을 센다. 이 책들은 이제 기관 소개가 보이고 새 벡터가 필요하다.
+
+```bash
+docker compose -f deploy/docker-compose.yml exec db psql -U chaekbang -d chaekbang -Atc "select count(*) from library_books where book_id is not null and description is not null"
+```
+
+3. 올린 뒤 [도서 등록] 탭에 추천 준비가 필요한 책이 보이면 [이어서 준비]를 누르거나, 많으면 7번의 임베딩 명령을 돌린다.
+
+받아서 띄운다.
 
 ```bash
 git pull

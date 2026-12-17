@@ -2,8 +2,12 @@
 
 import pytest
 from httpx import AsyncClient
+from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.library.models.catalog import LibraryBook
+from app.library.recommendation.search import get_candidate
+from app.library.tools import detail_result
 from tests.conftest import Tenant
 from tests.helpers import (
     VALID_ISBN,
@@ -312,6 +316,24 @@ async def test_holding_shows_official_title(
     book = await add_library_book(session, library_a.id, title="클린코드", book_id=official["id"])
     holding = await add_holding(session, library_a.id, book["id"], "A-1")
     assert (await admin_client.get(f"/holdings/{holding['id']}")).json()["title"] == "클린 코드"
+
+
+async def test_library_description_first(
+    admin_client: AsyncClient, session: AsyncSession, library_a: Tenant
+) -> None:
+    """[catalog/library-books] 표시 값 / 소개는 기관 값 먼저, 기관 소개가 없음"""
+    official = await add_book(session, description="공식 소개")
+    book = await add_library_book(
+        session, library_a.id, description="우리 도서관 소개", book_id=official["id"]
+    )
+    await add_holding(session, library_a.id, book["id"], "A-1")
+    url = f"/library-books/{book['id']}"
+    assert (await admin_client.get(url)).json()["description"] == "우리 도서관 소개"
+    candidate = await get_candidate(session, library_a.id, book["id"])
+    assert detail_result(candidate)["description"] == "우리 도서관 소개"
+
+    await session.execute(update(LibraryBook).values(description=None))
+    assert (await admin_client.get(url)).json()["description"] == "공식 소개"
 
 
 # --- 부분 수정 ---

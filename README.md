@@ -9,7 +9,7 @@
 | 구분 | 테이블 | API |
 | --- | --- | --- |
 | 기관과 인증 | libraries, staff_users, staff_sessions | `/auth`, `/library`, `/staff` |
-| 소장 도서 | books(공식 서지, 기관 공통), library_books(기관 도서), holdings(소장 사본), holding_imports(가져오기 기록) | `/library-books`, `/holdings`, `/holding-imports`, `/book-enrichment` |
+| 소장 도서 | books(공식 서지, 기관 공통), library_books(기관 도서), holdings(소장 사본), registration_candidates(등록 후보) | `/library-books`, `/holdings`, `/registration-candidates`, `/book-embeddings`, `/book-enrichment` |
 | 어린이 구분 (기관 개별 기능) | library_book_audiences | `/children` |
 | 대출 | members, loans | `/members`, `/loans` |
 | AI 사서 | agent_runs, agent_steps(실행 기록), chat_sessions, chat_messages(진행 중 대화), recommendation_events(추천 노출) | `/librarian` |
@@ -82,20 +82,20 @@ uv run alembic downgrade base
 
 이미 새 코드로 바꿨다면 DB 볼륨을 지우고 다시 만드는 편이 간단하다 (`docker compose down -v` 후 `docker compose up -d db`). 로컬 데이터가 모두 지워진다.
 
-## 도서 목록 가져오기
+## 도서 등록
 
-엑셀(xlsx)·CSV 목록으로 도서 여러 권을 등록한다(기존 대출 프로그램의 내보내기도 된다). 관리자만 쓸 수 있다.
+관리자 화면의 [도서 등록] 탭에서 한 권씩 또는 엑셀(xlsx)·CSV 목록으로 등록한다(기존 대출 프로그램의 내보내기도 된다). 관리자만 쓸 수 있다.
 
-1. `POST /holding-imports`에 파일을 올린다 (multipart `file`). 소장 도서는 바뀌지 않고 미리 보기가 만들어진다.
-2. 응답의 `summary`(새 사본, 바뀐 사본, 건너뛴 행, 표기, 파일에서 빠진 사본 수)와 `GET /holding-imports/{id}/rows`를 확인한다.
-3. `POST /holding-imports/{id}/apply`로 적용한다.
+1. 책을 더한다: 한 권은 `POST /registration-candidates`, 파일은 `POST /registration-candidates/file`(multipart `file`). 소장 도서는 바뀌지 않고 등록 후보가 된다.
+2. `POST /registration-candidates/lookup`으로 도서 정보를 확인한다(외부 도서 API, 요청 하나에 10권). 확인이 필요한 책은 고치거나 고른다. 확인하지 않고 입력한 정보로 정할 수도 있다(`POST /registration-candidates/{id}/choice`에 `{"isbn": null}`). 소개도 여기서 고친다(800자까지).
+3. `POST /registration-candidates/register`로 등록할 수 있는 책을 모두 등록한다.
+4. 화면이 이어서 `POST /book-embeddings/build`로 추천에 쓸 벡터를 만든다(임베딩 서버가 켜져 있을 때).
 
-- **필수 열은 등록번호, 서명, 저자 세 개다.** `자료번호`, `도서명`, `지은이`처럼 흔한 표기를 인식하고, 머리글 위의 제목 줄도 건너뛴다. 인식하지 못하면 `column_mapping`에 `{"author": "책임표시"}`처럼 지정한다.
-- 가져오기는 기관 도서와 사본만 쓴다. 공식 서지가 없어도 끝나고, ISBN이 같은 공식 서지가 있으면 연결한다. 같은 책 찾기는 그 기관 안에서만 한다.
-- 나머지 열(ISBN, 출판사, 청구기호, 별치기호, 자료실, 대출 상태, 수입구분, 가격, 기증처, 분류기호, 부가기호)은 있으면 쓴다. 파일에 없는 값은 기존 값을 유지한다.
+- **파일에는 도서명 열이나 ISBN 열 중 하나가 있어야 한다.** `자료번호`, `도서명`, `지은이`처럼 흔한 표기를 인식하고, 머리글 위의 제목 줄도 건너뛴다. 인식하지 못하면 파일의 머리글을 고쳐 다시 올린다.
+- 등록은 기관 도서와 사본을 쓴다. ISBN이 같은 공식 서지가 있으면 연결하고, 없으면 확인해 찾은 정보로 만든다. 같은 책 찾기는 그 기관 안에서만 한다.
+- 이미 있는 등록번호(제적 포함)의 행은 건너뛰고, 파일에 없는 사본과 파일의 대출 상태는 건드리지 않는다.
 - 인식하지 못한 열은 저장하지 않는다. 원본 파일도 보관하지 않는다.
-- 매입 사본에 ISBN이나 가격이 없으면 오류가 아니라 표기다. `GET /holdings?incomplete=true`로 모아 본다.
-- 다시 가져오면 파일에서 빠진 사본은 제적(`withdrawn`)되고, 다시 나타나면 복구된다. 빠진 사본이 절반 이상이면 `?confirm_withdraw=true`가 필요하다.
+- 파일로 들어온 매입 사본에 ISBN이나 가격이 없어도 등록된다. `GET /holdings?incomplete=true`로 모아 본다.
 - 별치기호(`아`, `아동`, `어린이`, `유`, `유아`, `j`)·자료실·부가기호(첫 자리 6, 7)로 그 기관의 어린이 도서를 분류한다. 관리자가 지정한 값이 우선한다.
 
 가상 내보내기 파일로 인식률을 재는 평가는 다음으로 실행한다.

@@ -79,6 +79,21 @@ async def test_library_vectors(
     assert _row(await _catalog(operator_client), library_a)["without_vector"] == 1
 
 
+async def test_edited_description_needs_library_vector(
+    operator_client: AsyncClient, session: AsyncSession, library_a: Tenant
+) -> None:
+    """[platform/operator-dashboard] 서지 현황 / 소개를 고친 책"""
+    official = await add_book(session, make_isbn(24))
+    await add_official_vector(session, official["id"])
+    book = await add_library_book(
+        session, library_a.id, make_isbn(24), book_id=official["id"], description="고친 소개"
+    )
+    await add_holding(session, library_a.id, book["id"], "R-1")
+    assert _row(await _catalog(operator_client), library_a)["without_vector"] == 1
+    await add_library_vector(session, library_a.id, book["id"])
+    assert _row(await _catalog(operator_client), library_a)["without_vector"] == 0
+
+
 async def test_not_recommendable_book_not_counted(
     operator_client: AsyncClient, session: AsyncSession, library_a: Tenant
 ) -> None:

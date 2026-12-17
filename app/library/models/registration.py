@@ -13,6 +13,7 @@ from sqlalchemy import (
     Index,
     Integer,
     String,
+    Text,
     text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
@@ -20,6 +21,10 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.model_base import ISBN_PATTERN, Base, TimestampMixin, str_enum
 from app.library.models.catalog import AcquisitionType
+
+# 관리자가 적는 소개의 상한. 잰 책 중 이 길이까지는 임베딩 입력 한도(512토큰)를 넘지 않았다
+DESCRIPTION_MAX = 800
+COPIES_MAX = 99  # 후보 하나로 한 번에 등록하는 권수의 상한
 
 
 class LookupStatus(StrEnum):
@@ -54,6 +59,12 @@ class RegistrationCandidate(TimestampMixin, Base):
         CheckConstraint(
             "(lookup_status = 'choose') = (choices IS NOT NULL)", name="choices_match_status"
         ),
+        CheckConstraint(
+            f"char_length(description) BETWEEN 1 AND {DESCRIPTION_MAX}", name="description_length"
+        ),
+        CheckConstraint(f"copies BETWEEN 1 AND {COPIES_MAX}", name="copies_range"),
+        # 여러 권이면 번호를 이어서 매긴다. 적은 번호의 다음 번호는 이미 쓰였을 수 있다
+        CheckConstraint("copies = 1 OR accession_number IS NULL", name="copies_unnumbered"),
         Index(
             "uq_registration_candidates_library_id_accession_number",
             "library_id",
@@ -83,6 +94,9 @@ class RegistrationCandidate(TimestampMixin, Base):
     )
     price: Mapped[int | None] = mapped_column(Integer)
     donor: Mapped[str | None] = mapped_column(String(200))  # 응답에는 있는지만 알린다
+    # 관리자가 고친 소개. 비면 고치지 않은 것이고, 찾은 소개는 `found`에 그대로 있다
+    description: Mapped[str | None] = mapped_column(Text)
+    copies: Mapped[int] = mapped_column(Integer, default=1, server_default="1")  # 등록할 권수
 
     lookup_status: Mapped[LookupStatus] = mapped_column(
         str_enum(LookupStatus, "lookup_status"), server_default=LookupStatus.WAITING.value

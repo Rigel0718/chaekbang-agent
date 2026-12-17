@@ -1,36 +1,19 @@
 """표준 열 정의와 머리글 인식.
 
-파일 등록의 필수 열은 등록번호, 서명, 저자뿐이고(`REQUIRED`), 등록 후보는 서명이나 ISBN 중 하나다
-(`TITLE_OR_ISBN`). 나머지는 있으면 쓰고 없으면 넘어간다.
-대출 상태 열은 읽지 않는다(파일 등록은 새 사본을 늘 대출 가능으로 만든다).
+서명이나 ISBN 열 하나는 있어야 한다(`TITLE_OR_ISBN`). 나머지는 있으면 쓰고 없으면 넘어간다.
+대출 상태 열은 읽지 않는다(새 사본은 늘 대출 가능이다).
 동의어는 정리한 머리글과 완전히 일치할 때만 인식한다. 부분 일치를 쓰면 `대출자`가
 `대출상태`로 잡히는 것처럼 개인정보 열이 들어올 수 있다.
 """
 
 import re
-from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
 from app.core.text import compact
 from app.library.importing.errors import ImportFileError
 
-
-@dataclass(frozen=True)
-class Required:
-    """꼭 있어야 하는 열과 값. `any_of`면 하나만 있어도 된다."""
-
-    fields: tuple[str, ...]
-    any_of: bool = False
-
-    def missing(self, has: Callable[[str], bool]) -> list[str]:
-        """빠진 필드. 조건을 채웠으면 빈 목록이다."""
-        absent = [field for field in self.fields if not has(field)]
-        return [] if self.any_of and len(absent) < len(self.fields) else absent
-
-
-REQUIRED = Required(("accession_number", "title", "author"))
-TITLE_OR_ISBN = Required(("title", "isbn"), any_of=True)
+TITLE_OR_ISBN = ("title", "isbn")  # 하나는 있어야 하는 열과 값
 
 LABELS = {
     "accession_number": "등록번호",
@@ -76,60 +59,37 @@ HEADER_SEARCH_ROWS = 20
 class HeaderMatch:
     row_index: int  # 0부터 센 머리글 행
     columns: dict[str, int]  # 표준 열 → 열 위치
-    mapping: dict[str, str]  # 표준 열 → 파일의 머리글 (기록용)
 
 
 def clean_header(value: Any) -> str:
     return compact(_HEADER_NOISE.sub("", str(value or "")))
 
 
-def _match(row: list[Any], overrides: dict[str, str]) -> tuple[dict[str, int], dict[str, str]]:
-    wanted = {clean_header(header): field for field, header in overrides.items()}
+def _match(row: list[Any]) -> dict[str, int]:
     columns: dict[str, int] = {}
-    mapping: dict[str, str] = {}
     for index, cell in enumerate(row):
-        if cell is None or str(cell).strip() == "":
-            continue
-        key = clean_header(cell)
-        field = wanted.get(key) or _BY_HEADER.get(key)
-        # 직접 지정한 필드는 자동 인식으로 덮어쓰지 않는다. 같은 열이 둘이면 앞의 것을 쓴다.
-        if field is None or field in columns:
-            continue
-        if field in overrides and key != clean_header(overrides[field]):
-            continue
-        columns[field] = index
-        mapping[field] = str(cell).strip()
-    return columns, mapping
+        field = _BY_HEADER.get(clean_header(cell))
+        if field is not None:
+            columns.setdefault(field, index)  # 같은 열이 둘이면 앞의 것을 쓴다
+    return columns
 
 
-def find_header(
-    table: list[list[Any]],
-    overrides: dict[str, str] | None = None,
-    required: Required = REQUIRED,
-) -> HeaderMatch:
-    """앞쪽 행에서 필수 열을 가장 많이 찾은 첫 행을 머리글로 쓴다.
+def find_header(table: list[list[Any]]) -> HeaderMatch:
+    """앞쪽 행에서 서명·ISBN 열을 가장 많이 찾은 첫 행을 머리글로 쓴다.
 
-    overrides는 {표준 열: 파일의 머리글}이고 자동 인식보다 우선한다.
-    필수 열을 다 찾지 못하면 ImportFileError (찾지 못한 열과 파일의 머리글을 담는다).
+    둘 다 없으면 ImportFileError (찾지 못한 열과 파일의 머리글을 담는다).
     """
-    overrides = overrides or {}
-    unknown = sorted(set(overrides) - set(SYNONYMS))
-    if unknown:
-        raise ImportFileError(f"모르는 표준 열이에요: {', '.join(unknown)}")
-
-    best: tuple[int, int, dict[str, int], dict[str, str]] | None = None
+    best: tuple[int, HeaderMatch] | None = None
     for index, row in enumerate(table[:HEADER_SEARCH_ROWS]):
-        columns, mapping = _match(row, overrides)
-        score = sum(field in columns for field in required.fields)
+        columns = _match(row)
+        score = sum(field in columns for field in TITLE_OR_ISBN)
         if score and (best is None or score > best[0]):
-            best = (score, index, columns, mapping)
+            best = (score, HeaderMatch(row_index=index, columns=columns))
+    if best is not None:
+        return best[1]
 
-    if best is not None and not required.missing(best[2].__contains__):
-        return HeaderMatch(row_index=best[1], columns=best[2], mapping=best[3])
-
-    found = best[2] if best else {}
-    missing = [LABELS[field] for field in required.missing(found.__contains__)]
-    source_row = table[best[1]] if best else next((r for r in table if any(r)), [])
+    missing = [LABELS[field] for field in TITLE_OR_ISBN]
+    source_row = next((r for r in table if any(r)), [])
     headers = [str(cell).strip() for cell in source_row if cell not in (None, "")]
     raise ImportFileError(
         f"필수 열을 찾지 못했어요: {', '.join(missing)}", missing=missing, headers=headers

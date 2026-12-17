@@ -78,12 +78,15 @@ async def list_candidates(
     views, total, counts = await svc.list_candidates(
         session, staff.library_id, limit=page.limit, offset=page.offset, group=group
     )
+    ready_copies, ready_held_copies = await svc.count_ready_copies(session, staff.library_id)
     return CandidatePage(
         items=[CandidateRead.of(view) for view in views],
         total=total,
         limit=page.limit,
         offset=page.offset,
         counts=CandidateCounts(**counts),
+        ready_copies=ready_copies,
+        ready_held_copies=ready_held_copies,
     )
 
 

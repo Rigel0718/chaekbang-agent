@@ -22,7 +22,7 @@ from app.library.recommendation.search import (
 )
 from app.library.recommendation.topic import keyword_ranking
 from tests.conftest import Tenant
-from tests.helpers import add_held_book, add_library_book
+from tests.helpers import add_held_book, add_holding, add_library_book
 
 
 async def _ids(session: AsyncSession, library_id: int, keywords, **kw) -> list[int]:
@@ -238,6 +238,8 @@ def _in_place_ranking(library_id: int, words: list[str]):
         for field, weight in WEIGHTS:
             if field in OFFICIAL_ONLY:
                 shown = getattr(Book, field)
+            elif field == "description":  # 소개만 기관 값이 먼저다
+                shown = func.coalesce(LibraryBook.description, Book.description)
             else:
                 shown = func.coalesce(getattr(Book, field), getattr(LibraryBook, field))
             terms.append(case((compact_sql(shown).like(pattern, escape="\\"), weight), else_=0))
@@ -277,7 +279,7 @@ async def test_same_as_in_place_compact(session: AsyncSession, library_a: Tenant
             library_a.id,
             *statuses,
             title=f"기관 서명 {i} 공룡",
-            description="기관 소개 이야기",
+            description="기관 소개 이야기" if i % 2 else None,
             official=values,
         )
     own_values = [
@@ -325,11 +327,29 @@ async def test_official_value_hides_library_value(session: AsyncSession, library
     await add_held_book(
         session,
         library_a.id,
-        title="밤의 박물관",
-        description="공룡 뼈가 살아나는 밤",
+        title="밤의 박물관 공룡",
         official={"title": "밤의 박물관", "description": "박물관의 밤"},
     )
     assert await _ids(session, library_a.id, ["공룡"]) == []
+
+
+async def test_library_description_is_compared(
+    session: AsyncSession, library_a: Tenant, library_b: Tenant
+) -> None:
+    """[catalog/collection-search] 키워드 비교 값 / 고친 소개로 찾기, 다른 기관의 고친 소개"""
+    book = await add_held_book(
+        session,
+        library_a.id,
+        title="밤의 박물관",
+        description="공룡 뼈가 살아나는 밤",
+        official={"title": "밤의 박물관", "description": "우주에서 온 밤"},
+    )
+    other = await add_library_book(session, library_b.id, book["isbn"], book_id=book["book_id"])
+    await add_holding(session, library_b.id, other["id"], "B-1")
+    assert await _ids(session, library_a.id, ["공룡"]) == [book["id"]]
+    assert await _ids(session, library_a.id, ["우주"]) == []
+    assert await _ids(session, library_b.id, ["공룡"]) == []
+    assert await _ids(session, library_b.id, ["우주"]) == [other["id"]]
 
 
 async def test_library_value_when_official_empty(session: AsyncSession, library_a: Tenant) -> None:

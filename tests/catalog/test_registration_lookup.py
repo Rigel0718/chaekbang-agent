@@ -99,6 +99,27 @@ async def test_edited_while_looking_up(
     assert (second["found"]["isbn"], second["call_number"]) == (VALID_ISBN_2, "813")
 
 
+async def test_decided_while_looking_up(
+    admin_client: AsyncClient, session: AsyncSession, library_a: Tenant, sources: Sources
+) -> None:
+    """[catalog/registration-candidates] 도서 정보 확인 / 조회 중에 입력한 정보로 정한 후보"""
+    created = await add(admin_client, title="강아지똥", author="권정생", isbn=VALID_ISBN)
+    finder = sources.finder()
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        res = await admin_client.post(f"{URL}/{created['id']}/choice", json={"isbn": None})
+        assert res.status_code == 200, res.text
+        return ok(item(VALID_ISBN))
+
+    finder.yes24._http = httpx.AsyncClient(
+        transport=httpx.MockTransport(handler), base_url="https://yes24.test/v1"
+    )
+    result = await svc.look_up(session, library_a.id, finder)
+    assert (result.processed, result.remaining) == (0, 0)
+    after = await get_one(admin_client, created["id"])
+    assert (after["lookup_status"], after["found"], after["group"]) == ("input_only", None, "ready")
+
+
 async def test_no_transaction_during_calls(
     admin_client: AsyncClient, session: AsyncSession, library_a: Tenant, sources: Sources
 ) -> None:

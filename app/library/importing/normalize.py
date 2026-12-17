@@ -33,20 +33,20 @@ def clean_text(value: Any) -> str | None:
     return text or None
 
 
-def normalize_cell_isbn(value: Any) -> tuple[str | None, bool]:
-    """(13자리 ISBN 또는 None, 값이 있는데 잘못됐는지)."""
+def normalize_cell_isbn(value: Any) -> str | None:
+    """13자리 ISBN. 비었거나 잘못된 값은 None이다."""
     text = clean_text(value)
     if text is None:
-        return None, False
+        return None
     if text.endswith(".0"):
         text = text[:-2]
     digits = re.sub(r"[\s\-]", "", text)
     try:
         if len(digits) == 10:
-            return isbn10_to_13(digits), False
-        return normalize_isbn(digits), False
+            return isbn10_to_13(digits)
+        return normalize_isbn(digits)
     except InvalidIsbnError:
-        return None, True
+        return None
 
 
 def parse_price(value: Any) -> int | None:

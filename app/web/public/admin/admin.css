@@ -107,8 +107,6 @@ table.items th, table.items td { border-bottom: 1px solid var(--line); padding: 
 .skeleton-row .skeleton-line:nth-child(2) { width: 40%; }
 .skeleton-table .skeleton-line { width: 60%; }
 
-.import-columns { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-.import-columns:not(:empty) { margin-top: 10px; }
 /* 파일 고르기: 기본 파일 칸은 숨기고 이름표 [파일 고르기], 고른 파일 이름, [올리기] */
 .pick { display: flex; align-items: center; gap: var(--s-3); flex-wrap: wrap; padding: var(--s-4); border: 1px dashed var(--line); border-radius: var(--r-md); background: var(--card); }
 .pick.has-file { border-style: solid; border-color: var(--accent); }
@@ -116,18 +114,6 @@ table.items th, table.items td { border-bottom: 1px solid var(--line); padding: 
 .file-name { flex: 1 1 240px; min-width: 0; }
 .file-name p { margin: 0; overflow-wrap: anywhere; }
 .file-name p:first-child { font-weight: 600; }
-.column-pick { display: flex; gap: 6px; align-items: center; }
-.column-pick select { min-height: var(--h-btn); font: inherit; line-height: 1.25; padding: 8px; border: 1px solid var(--line); border-radius: var(--r-sm); max-width: 220px; }
-.detail-box { padding: 12px 14px; }
-.detail-box p { margin: 4px 0; overflow-wrap: anywhere; }
-.detail-box .detail-actions { align-items: center; }
-
-/* 지난 파일 등록: 등록한 기록은 색을 채우고, 미리 보기는 점선이다. 연 기록은 테두리를 두껍게 한다. */
-.record-applied { background: var(--accent-soft); }
-.record-applied .status-badge { color: var(--ok); background: var(--ok-bg); }
-.record-preview { border-style: dashed; }
-.record-preview .status-badge { color: var(--wait); background: var(--wait-bg); }
-.row.is-open { border: 2px solid var(--accent); }
 
 /* 도서·회원·휴관일: 찾기 줄, 입력칸, 표. 좁은 창에서는 표만 가로로 스크롤한다. */
 .toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
@@ -138,19 +124,19 @@ table.items th, table.items td { border-bottom: 1px solid var(--line); padding: 
 .entry-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin-top: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--card); }
 .entry-form label { display: grid; gap: 4px; font-size: 0.9em; color: var(--muted); }
 .entry-form label input, .entry-form label select { color: var(--ink); width: 100%; }
+.entry-text { display: grid; gap: var(--s-1); }
+.entry-text textarea { width: 100%; min-height: 8em; resize: vertical; font: inherit; line-height: 1.5; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--card); color: var(--ink); }
+.entry-text-foot { display: flex; align-items: center; gap: var(--s-3); min-height: var(--h-btn); font-size: 0.9em; }
+.entry-text-foot .btn { margin-left: auto; }
+.entry-text-foot .over { color: var(--danger); font-weight: 600; }
 .entry-form .check { display: flex; align-items: center; gap: var(--s-2); color: var(--ink); }
 .entry-form .check input { width: auto; min-height: 0; }
 .entry-form[hidden], .entry-form [hidden] { display: none; }
 .entry-form p { margin: 0; }
 .entry-wide { grid-column: 1 / -1; }
-/* 작은 창 안([도서 등록]의 한 권·파일, [회원 등록]): 창이 테두리를 가지므로 입력칸 묶음은 테두리 없이 두 줄 */
+/* 작은 창 안(등록할 도서, [회원 등록]): 창이 테두리를 가지므로 입력칸 묶음은 테두리 없이 두 줄 */
 .dialog .entry-form { margin: 0; padding: 0; border: 0; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
 .dialog .detail-actions { justify-content: flex-end; }
-.dialog-sub { font-size: 1em; margin: var(--s-5) 0 var(--s-2); }
-/* [도서 등록] 창의 "한 권"·"파일" 고르기: 탭 줄과 같은 모양(밑줄), 창 머리 바로 아래 */
-.pick-tabs { display: flex; gap: var(--s-1); border-bottom: 1px solid var(--line); margin-bottom: var(--s-4); }
-.pick-tab { border: 0; background: transparent; padding: 8px 14px; min-height: 40px; border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--muted); }
-.pick-tab[aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 700; }
 .dialog .table-wrap { max-width: 100%; }
 .table-wrap { overflow-x: auto; margin-top: 12px; }
 table.grid { width: 100%; border-collapse: collapse; font-size: 0.9em; background: var(--card); }
@@ -244,7 +230,7 @@ table.grid input { min-width: 140px; }
 }
 
 /* [도서 등록]: 도서 추가, 표 셋(머리에 권수와 버튼), 등록 후보 창 */
-#candidate-form { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+#candidate-form { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
 #candidate-file-form { margin-top: var(--s-3); }
 .candidate-actions { align-items: center; margin-top: 0; }
 .group-head { display: flex; justify-content: space-between; align-items: center; gap: var(--s-3); margin-top: var(--s-6); min-height: var(--h-btn); }
@@ -252,12 +238,17 @@ table.grid input { min-width: 140px; }
 .group-head .muted { font-weight: 400; }
 #lookup-progress { margin: var(--s-2) 0 0; }
 #lookup-progress:empty { display: none; }
+/* 추천 준비: 남은 권수와 [이어서 준비] */
+.vector-box { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); flex-wrap: wrap; margin-top: var(--s-3); padding: var(--s-3) var(--s-4); border-radius: var(--r-sm); background: var(--alt); }
+.vector-box[hidden] { display: none; }
+.vector-box p { margin: 0; }
 .candidate-clear { justify-content: flex-end; margin-top: var(--s-5); }
 table.candidate-grid td { height: auto; min-height: 48px; padding: var(--s-2); white-space: normal; overflow-wrap: anywhere; }
 table.candidate-grid th:last-child, table.candidate-grid td:last-child { min-width: 7em; }
 .candidate-line { cursor: pointer; }
 .candidate-line:hover td, .candidate-line:focus-visible td { background: var(--alt); }
 .candidate-cover { width: 64px; }
+.held-mark { display: block; margin-top: var(--s-1); color: var(--muted); font-size: var(--t-sm); }
 .candidate-cover .cover { width: 48px; height: 69px; }
 .candidate-cover .cover-letter { font-size: var(--t-lg); }
 .cover-from { display: block; margin-top: 2px; color: var(--muted); font-size: var(--t-xs); white-space: nowrap; }

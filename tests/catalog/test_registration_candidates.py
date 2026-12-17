@@ -27,6 +27,7 @@ from tests.helpers import (
     insert,
     make_isbn,
 )
+from tests.yes24_helpers import error
 
 
 async def _count(session: AsyncSession, table: str) -> int:
@@ -61,6 +62,16 @@ async def test_title_or_isbn_required(session: AsyncSession, library_a: Tenant) 
     await assert_rejected(
         session, "registration_candidates", library_id=library_a.id, origin="manual", author="엔데"
     )
+
+
+async def test_description_length(session: AsyncSession, library_a: Tenant) -> None:
+    """[platform/database-schema] 마이그레이션으로 스키마 생성 / 등록 후보의 소개 칸"""
+    row = {"library_id": library_a.id, "origin": "manual", "title": "모모"}
+    table = "registration_candidates"
+    for value in (None, "가", "가" * 800):
+        await insert(session, table, description=value, **row)
+    for value in ("", "가" * 801):
+        await assert_rejected(session, table, description=value, **row)
 
 
 # --- 등록 후보 ---
@@ -338,8 +349,6 @@ async def test_input_only(admin_client: AsyncClient, sources: Sources) -> None:
     """[catalog/registration-candidates] 책 고르기 / 입력한 정보만 쓰기"""
     candidate = await add(admin_client, title="문집", author="책방", accession_number="R1")
     url = f"{URL}/{candidate['id']}/choice"
-    # 확인하기 전에는 정할 수 없다
-    assert (await admin_client.post(url, json={"isbn": None})).status_code == 409
     await look_up(admin_client)
     res = (await admin_client.post(url, json={"isbn": None})).json()
     assert (res["group"], res["lookup_status"], res["found"]) == ("ready", "input_only", None)
@@ -400,6 +409,86 @@ async def test_input_only_drops_wrong_isbn(
     assert (await admin_client.post(f"{URL}/register")).json() == {"registered": 1}
     row = (await session.execute(text("SELECT title, isbn, book_id FROM library_books"))).one()
     assert tuple(row) == ("아몬드", None, None)
+
+
+async def test_input_only_before_lookup(admin_client: AsyncClient, sources: Sources) -> None:
+    """[catalog/registration-candidates] 책 고르기 / 확인 전에 입력한 정보만 쓰기"""
+    candidate = await add(admin_client, title="문집", author="책방", isbn=VALID_ISBN)
+    sources.yes24.responses[VALID_ISBN] = error(500)
+    stopped = await look_up(admin_client)
+    assert (stopped["remaining"], stopped["stopped_source"]) == (1, "yes24")
+    calls = sources.calls
+    res = await admin_client.post(f"{URL}/{candidate['id']}/choice", json={"isbn": None})
+    assert (res.json()["group"], res.json()["isbn"]) == ("ready", VALID_ISBN)
+    assert (await look_up(admin_client))["processed"] == 0
+    assert sources.calls == calls
+
+
+async def test_input_only_after_found(admin_client: AsyncClient, sources: Sources) -> None:
+    """[catalog/registration-candidates] 책 고르기 / 이미 찾은 책"""
+    sources.yes24_has(VALID_ISBN)
+    candidate = await add(admin_client, title="강아지똥", author="권정생", isbn=VALID_ISBN)
+    await look_up(admin_client)
+    res = await admin_client.post(f"{URL}/{candidate['id']}/choice", json={"isbn": None})
+    assert res.status_code == 409
+    assert (await get_one(admin_client, candidate["id"]))["found"]["isbn"] == VALID_ISBN
+
+
+# --- 소개 고치기 ---
+
+
+async def _found(client: AsyncClient, sources: Sources, **values) -> tuple[str, dict]:
+    """정보를 찾은 후보의 주소와 값."""
+    sources.yes24_has(VALID_ISBN, **values)
+    created = await add(client, isbn=VALID_ISBN)
+    await look_up(client)
+    return f"{URL}/{created['id']}", await get_one(client, created["id"])
+
+
+async def test_edit_description(admin_client: AsyncClient, sources: Sources) -> None:
+    """[catalog/registration-candidates] 소개 고치기 / 소개를 고침, 800자를 넘음"""
+    url, before = await _found(admin_client, sources)
+    calls = sources.calls
+    res = (await admin_client.patch(url, json={"description": " 우리 마을\r\n그림책 "})).json()
+    assert res["description"] == "우리 마을\n그림책"
+    assert (res["found"], res["group"]) == (before["found"], "ready")
+
+    too_long = await admin_client.patch(url, json={"description": "가" * 801})
+    assert too_long.status_code == 422
+    assert (await get_one(admin_client, res["id"]))["description"] == "우리 마을\n그림책"
+    assert (await admin_client.patch(url, json={"description": "가" * 800})).status_code == 200
+    assert sources.calls == calls
+
+
+async def test_clear_description(admin_client: AsyncClient, sources: Sources) -> None:
+    """[catalog/registration-candidates] 소개 고치기 / 비우면 찾은 소개로"""
+    url, before = await _found(admin_client, sources)
+    for value in ("", None, before["found"]["description"]):
+        await admin_client.patch(url, json={"description": "고친 소개"})
+        res = (await admin_client.patch(url, json={"description": value})).json()
+        assert res["description"] is None
+
+
+async def test_description_of_replaced_book(admin_client: AsyncClient, sources: Sources) -> None:
+    """[catalog/registration-candidates] 소개 고치기 / 책이 바뀜, 찾기 전에 적은 소개"""
+    url, _ = await _found(admin_client, sources)
+    await admin_client.patch(url, json={"description": "앞 책을 보고 고친 소개"})
+    res = (await admin_client.patch(url, json={"isbn": VALID_ISBN_2})).json()
+    assert (res["found"], res["description"]) == (None, None)
+
+    typed = await add(admin_client, title="문집", description="아이들이 쓴 글")
+    res = (await admin_client.patch(f"{URL}/{typed['id']}", json={"title": "마을 문집"})).json()
+    assert res["description"] == "아이들이 쓴 글"
+
+
+async def test_description_with_choice(admin_client: AsyncClient, sources: Sources) -> None:
+    """[catalog/registration-candidates] 소개 고치기 (책 고르기의 input으로)"""
+    item = await _with_editions(admin_client, sources)
+    picked = item["choices"][1]
+    url = f"{URL}/{item['id']}/choice"
+    typed = {"isbn": picked["isbn"], "input": {"description": "고친 소개"}}
+    res = (await admin_client.post(url, json=typed)).json()
+    assert (res["description"], res["found"]) == ("고친 소개", picked)
 
 
 # --- 기관 분리와 권한 ---

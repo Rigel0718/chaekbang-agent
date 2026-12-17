@@ -30,12 +30,12 @@ from app.library.api import (
     admin_agent,
     auth,
     basket,
+    book_embeddings,
     book_enrichment,
     book_requests,
     catalog,
     curations,
     guide,
-    holding_imports,
     holdings,
     librarian,
     library,
@@ -48,6 +48,7 @@ from app.library.api import (
     registration,
     staff,
 )
+from app.library.api.book_embeddings import close_vector_builder
 from app.library.api.librarian import close_query_encoder
 from app.library.api.purchase_requests import close_list_prices
 from app.library.api.registration import close_book_finder
@@ -77,6 +78,7 @@ async def lifespan(app: FastAPI):
     with contextlib.suppress(asyncio.CancelledError):
         await purge
     await close_query_encoder(app)
+    await close_vector_builder(app)
     await close_list_prices(app)
     await close_book_finder(app)
     await get_engine().dispose()
@@ -100,9 +102,9 @@ app.include_router(staff.router)
 app.include_router(library_books.router)
 app.include_router(catalog.router)
 app.include_router(children_router)
+app.include_router(book_embeddings.router)
 app.include_router(book_enrichment.router)
 app.include_router(holdings.router)
-app.include_router(holding_imports.router)
 app.include_router(registration.router)
 app.include_router(members.router)
 app.include_router(loans.router)
