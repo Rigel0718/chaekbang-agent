@@ -31,7 +31,9 @@ PROFILE_NAME = "librarian"
 # v9: 해요체·화면 말, 희망도서 안내 표시를 켠 답은 "없어요"까지만, 맞는 책이 여럿이면 2권 이상
 # (polish-agent-prompts)
 # v10: 책 범위 토글: 기능의 절, 핵심 낱말을 맨 앞에
-PROFILE_VERSION = "v10"
+# v11: 맞는 책은 5권까지 모두(평가만 하고 쓰지 않음)
+# v12: 주제와 대상에 모두 맞는 책만, 그런 책이 4권 이상이면 4~5권(improve-librarian-picks)
+PROFILE_VERSION = "v12"
 MESSAGE_LIMIT = 300
 REASON_LIMIT = 120
 MAX_RECOMMENDATIONS = 5
@@ -50,7 +52,8 @@ class LibrarianAnswer(ToolInput):
         min_length=1, max_length=MESSAGE_LIMIT, description="이용자에게 하는 말. 300자 이내"
     )
     recommendations: list[Recommendation] = Field(
-        max_length=MAX_RECOMMENDATIONS, description="추천할 소장 도서. 최대 5권, 없으면 빈 목록"
+        max_length=MAX_RECOMMENDATIONS,
+        description="추천할 소장 도서. 요청의 주제와 대상에 모두 맞는 책만 5권까지, 없으면 빈 목록",
     )
     suggest_book_request: bool = Field(
         description="맞는 소장 도서가 없어 희망도서 신청을 안내하면 true"

@@ -43,7 +43,7 @@
 | `recommendation/ranking.py` | 순수 함수: 역순위 합 `fuse_rrf`, 시리즈 묶기 `cap_series`, 결과 다양화 `mmr`. DB를 모른다 |
 | `recommendation/topic.py` | 주제로 찾기 `find_by_topic`(키워드·벡터 순위를 합침), 깊은 키워드 순위 `keyword_ranking`, 설정 `TopicSettings` |
 | `recommendation/related.py` | 비슷한 책 `find_similar`(같은 시리즈·같은 저자·KDC·벡터 이웃·함께 대출, 판본 제외 `editions_of`, 근거), 최근 기록 `find_from_history`(기록 신호), 우리 도서관 인기 `popular_ranking`, 정보나루 인기 `national_popular_ranking`, ISBN 순위 → 소장 책 `held_ranking`, 대출 신호 공급 `LoanSignals`, 벡터 근거만 있는 책의 최소 유사도, 설정 `SimilarSettings`·`HistorySettings` |
-| `recommendation/editions.py` | 같은 책의 판본 판정: 기준 책의 다른 판본 `editions_of`, 순위 목록에서 같은 책은 앞의 한 권만 `merge_editions` |
+| `recommendation/editions.py` | 같은 책의 판본 판정: 기준 책의 다른 판본 `editions_of`, 순위 목록에서 같은 책은 앞의 한 권만 `merge_editions`, 권 번호까지 지워 한 권만 `first_volumes`(전국 인기로 채울 때만) |
 | `recommendation/basis.py` | 관련 책의 근거 코드 `basis_codes`와 문구 `basis_texts`(순수 함수) |
 | `services/related.py` | 제품 경로: 비슷한 책 `similar_for_book`, 대화 세션의 책으로 최근 기록 `related_for_session`. REST와 tool이 이 함수만 부른다 |
 | `services/topic.py` | 제품 경로: 주제로 찾기 `search_by_topic`(기본 설정, 10권, 키워드 순위로 내려가기, 키워드 근거 없음), 질의 글을 낱말로 나눠 부르는 `search_topic_text`(REST용), 실행 값 이름 `QUERY_ENCODER`. 소장 도서 검색 tool이 이 함수만 부른다 |
@@ -84,6 +84,7 @@
 - 표시 값은 `LibraryBook.shown`으로 읽는다. 공식 값이 먼저이고, 비어 있으면 기관 값이다.
 - 공식 서지에 연결된 기관 도서는 ISBN만 고칠 수 있다.
 - 사본 찾기 `GET /holdings?q=`(관리자 화면 [도서 목록])는 등록번호가 같거나 서명·저자(기관 값과 공식 서지 값 중 하나라도)에 글자가 든 사본이다. 대소문자 무시, `%`·`_`는 글자 그대로, 오타 허용 없음. `q`만 있으면 제적까지 모든 상태를 돌려준다(분실·제적을 되돌리려고 찾기 때문). `/catalog/search`는 추천 가능한 책만 찾으므로 관리용으로 쓰지 않는다.
+- 서명·저자 찾기 `GET /catalog/search`의 `similar_text`는 오타 유사로만 맞은 책에서 질의와 가장 비슷한 서명·저자 부분이다(`lookup.similar_text`). 화면에 알리는 값이고 찾는 책과 순서에는 쓰지 않는다. 그대로 맞은 책은 null.
 - 저자 키(`library_books.author_keys`)는 저자를 쓸 때 모델(`LibraryBook._set_author_keys`)이 함께 정한다. 등록, 수정, 파일 등록이 모두 ORM이라 따로 부르지 않는다. Core `insert`로 기관 도서를 넣는 곳(시드)은 `app/core/contributors.py`의 `author_keys`로 값을 넣어야 하고, 빠뜨리면 DB가 거부한다(기본값 없음). Core `update`로 저자를 바꾸지 않는다(`tests/catalog/test_library_book_author_keys.py`가 소스를 검사한다).
 - 분류기호(`kdc`)는 쓸 때 KDC 숫자 문자열로 맞춘다(`813.7`). 읽을 수 없는 값은 공백만 정리해 둔다. 이미 저장된 행은 바꾸지 않는다.
 - 키워드 검색의 비교용 값 열(`books`의 `title_compact`·`subtitle_compact`·`series_name_compact`·`author_compact`·`description_compact`, `library_books`의 `title_compact`·`author_compact`·`description_compact`)은 DB가 SQL 함수 `ko_compact`로 계산하는 생성 열이다. 코드에서 쓰지 않고, 원래 값이 NULL이면 NULL이다. 규칙은 `app/core/text.py`의 `compact`이고 `compact_sql`도 같은 함수를 부른다. 규칙을 바꾸면 함수만 바꿔서는 저장된 값이 그대로라 새 리비전에서 열을 지우고 다시 만든다.
@@ -127,7 +128,7 @@
 - 쓰기 tool은 없다. 회원 로그인·대출·반납·희망도서 신청은 이용자 화면의 입력칸이 REST(`/auth/member-login`, `POST /loans`, `/loans/return`, `/book-requests`)로 바로 처리하고, 프롬프트는 화면의 [대출·반납]·[희망도서 신청]과 로그인 필요를 안내만 한다. 회원번호·휴대폰 번호·회원 토큰이 LLM·대화 기록·실행 기록에 들어갈 길을 만들지 않기 위해서다.
 - `chat_messages`에는 가린 이용자 문장과 최종 답만 둔다. 최종 답에는 코드가 `[추천한 책: #id 서명]`을 덧붙인다. 끝난 세션은 `lifespan`의 작업이 1분마다 지운다.
 - tool 입력은 실행 기록에 남기지 않는다. 키워드에 이용자 문장 일부가 들어 있을 수 있어서다.
-- **관련 책 tool** `find_related_books(library_book_id | None)`: id가 있으면 비슷한 책, 비우면 대화 세션의 책으로 최근 기록(세션에 책이 없으면 우리 도서관 인기)이다. 비슷한 책 API와 같은 service(`services/related.py`)를 쓴다. 결과는 검색 결과와 같은 값에 `basis_text`를 더하고, 비면 `note`가 다음 할 일을 알린다. 입력의 책 id는 실행 기록에 남긴다(개인정보가 아니다).
+- **관련 책 tool** `find_related_books(library_book_id | None)`: id가 있으면 비슷한 책, 비우면 대화 세션의 책으로 최근 기록(모자라거나 세션에 책이 없으면 우리 도서관 인기, 그다음 전국 인기)이다. 비슷한 책 API와 같은 service(`services/related.py`)를 쓴다. 결과는 검색 결과와 같은 값에 `basis_text`를 더하고, 비면 `note`가 다음 할 일을 알린다. 입력의 책 id는 실행 기록에 남긴다(개인정보가 아니다).
 - **책 범위**: 대화 요청의 `scope`(범위 이름, null은 꺼짐)·`scope_auto`와 이번 문장으로 `ScopeTurn`을 만들어 실행 값(`SCOPE_TURN`)으로 tool과 최종 검사에 넘긴다. 바뀌면 SSE `scope` 사건(`session` 뒤나 `answer` 앞), 답에는 `suggest_scope`(켜 보라는 안내, 이때 희망도서 안내는 끔). 서버는 범위를 저장하지 않는다. `GET /catalog/topic?scope=`도 같은 조건이고 빼면 범위 밖의 책만이다.
 - **대화 세션의 책**: `chat_messages.library_book_ids`에 이용자 행은 고른 책·찾은 책, 답 행은 카드가 된 추천 책의 id를 코드가 쓴다. 실행 전에 그 세션의 책을 최신 순, 서로 다른 책으로 모아 실행 값(`SESSION_BOOKS`)으로 넘긴다. service가 그 기관에서 추천할 수 있는 책만 남겨 3권까지 쓴다. LLM은 이 목록을 정하지 않는다. 세션이 끝나면 메시지와 함께 지워진다.
 
@@ -175,7 +176,7 @@
 - 기준 책 자신과 같은 책의 다른 판본은 내지 않는다. 판본 규칙은 `recommendation/editions.py`의 `editions_of`다: 판본·묶음 표기를 지운 표시 서명에서 공백·문장부호를 지운 값이 같고 지은이가 겹친다. 괄호 안 권 표기(`(봄·여름)`)도 판본으로 본다(한계).
 - `category_scope`는 벡터 이웃을 같은 외부 분류 원문 안으로 좁힌다. 외부 분류는 상위 분야라 KDC 세목 대신으로 쓰지 않는다.
 - 같은 KDC의 단위(`kdc_level`)는 세목(기본, 소수점 첫째 자리까지), 세 자리, 계층(세목 먼저, 그다음 세 자리)이고, 단위 안 순서(`kdc_order`)는 서명 순(기본) 또는 기준 책 벡터 순이다. `kdc_scope`는 진단용으로 벡터 이웃을 같은 KDC 단위 안으로 좁힌다.
-- 함께 대출(`co_loan`)은 정보나루 함께 대출 ISBN 순위에서 그 기관이 가진 추천 가능한 책만 남긴 순위다(`held_ranking`: 공식 서지 ISBN 먼저, 없으면 기관 도서 ISBN). 순위는 `LoanSignals`가 준다(실험은 파일, 제품 테이블은 정보나루 약관 확인 뒤 `add-loan-signal-store`에서). `mania`·`reader`는 진단 신호다. ISBN 없는 기준 책이나 공급이 없으면 비어 있다.
+- 함께 대출(`co_loan`)은 정보나루 함께 대출 ISBN 순위에서 그 기관이 가진 추천 가능한 책만 남긴 순위다(`held_ranking`: 공식 서지 ISBN 먼저, 없으면 기관 도서 ISBN). 순위는 `LoanSignals`가 준다(실험은 파일, 제품은 `app/central/popular_loans.py`의 저장된 전국 인기만 있고 함께 대출은 보류한 `add-loan-signal-store`에서). `mania`·`reader`는 진단 신호다. ISBN 없는 기준 책이나 공급이 없으면 비어 있다.
 - `find_from_history`는 최근 기록(책 목록)에서 고른다. `mean`은 기록 책 벡터의 평균, `per-book`은 책마다 만든 비슷한 책 순위의 RRF다(근거 이름 `book:<id>`). 기록 책 중 그 기관의 책만 근거로 쓴다. `mean`은 기록 신호(`signals`: 같은 KDC, 겹치는 저자, 기록 책마다의 함께 대출 RRF)를 벡터 평균 순위와 RRF로 합칠 수 있다(기본은 벡터만). 결과가 모자라면 `popular_ranking`(최근 180일 대출 행 수, 그 기관만)으로 먼저, 그다음 정보나루 인기(`national_popular_ranking`, `popular_group`: 기본은 조건 없음 `all`, 어린이 조건이면 부르는 쪽이 어린이 연령 묶음 이름을 넘긴다)로 채운다. 기록이 비어 있으면 인기로만 채우고, 둘 다 비면 빈 결과다(신착·무작위로 채우지 않는다). 인기는 순위 신호로 섞지 않는다.
 - 범위(그 기관, 추천 가능, `within`)는 신호마다 순위 전에 건다. 다른 기관의 기준 책은 NotFoundError다. 설정은 추천 실험이 정한다.
 - `min_vector_similarity`는 근거가 벡터 이웃 하나뿐인 책 중 기준 책 벡터와의 코사인이 문턱보다 낮은 책을 뺀다. 규칙 근거가 있는 책은 빼지 않고, 뺀 자리를 채우지 않는다. 기본은 `None`(빼지 않음)이다.
@@ -185,7 +186,10 @@
 - `services/related.py`가 제품 경로다. 비슷한 책 API(`GET /catalog/books/{id}/similar`)와 AI 사서 tool이 이 함수만 부른다.
   - 추천 실험의 기본 설정(`SimilarSettings()`, `HistorySettings()`)을 그대로 쓴다. 여기서 설정을 다시 고르지 않는다.
   - 저장된 벡터만 쓴다. 모델 이름은 설정의 `embedding_model`이고 임베딩 서버를 부르지 않는다. 적재 전인 책은 벡터 이웃이 비어 규칙 신호만 남는다. 새 책은 `scripts/embed_books.py --incremental`로 적재한다.
-  - 대출 신호 공급이 없다. 함께 대출은 비고, 인기 채우기는 우리 도서관 인기에서 끝난다. 정보나루 인기는 테이블이 생긴 뒤(`add-loan-signal-store`)다. 대출 행이 없는 기관이면 "아무거나"는 빈 결과다.
+  - 최근 기록이 모자라면 우리 도서관 인기, 그다음 저장된 전국 인기(`app/central/popular_loans.py`)로 채운다. 대출 행이 없는 기관의 "아무거나"는 전국 인기에서 나온다. 순위가 저장되지 않았으면 우리 도서관 인기에서 끝난다. 함께 대출 신호는 비어 있다(`add-loan-signal-store` 보류).
+  - 전국 인기의 묶음은 부르는 쪽이 이름(`popular_group`)으로 넘긴다. 관련 책 tool은 켜진 책 범위(`BookScope.popular_group`)의 이름을, 아니면 전체를 넘긴다.
+  - 전국 인기는 같은 책의 여러 권을 순위가 가장 높은 한 권만 둔다(`first_volumes`). 한 시리즈가 앞자리를 모두 차지하지 않게 한다.
+  - 전국 인기로 고른 책이 카드에 있으면 답에 출처와 기준 월(`AnswerPayload.popular_source`)이 붙는다. 관련 책 tool이 실행 값 `POPULAR_BOOKS`에 id를 적고 `services/chat.py`가 정한다.
   - 기준 책은 그 기관의 찾을 수 있는 책이어야 한다(`get_findable`). 아니면 NotFoundError(404)다.
 - **판본 합치기**(`dedupe-result-editions`): 제품 경로(`services/related.py`, `services/topic.py`의 순위·키워드 순위로 내려가기·둘러보기)는 결과에 같은 책의 판본이 여럿이면 앞의 한 권만 남긴다(`merge_editions`). 순위 함수에 정한 권수의 두 배를 받아 합친 뒤 자른다(합치기 전 앞 권수의 순서는 같다). 순위 함수(`find_similar`, `find_from_history`, `find_by_topic`)는 실험이 그대로 부르므로 거기서 합치지 않는다. 서명·저자 찾기는 합치지 않는다. 카드에 다른 판본을 보이지 않는다(판본 줄·책갈피를 해 보고 뺐다, roadmap 미룬 일).
 - 결과마다 근거 코드(오른 신호 모두)와 문구(두 개까지)가 있다(`recommendation/basis.py`). 순서는 시리즈 → 지은이 → 분류 → 내용 → 인기다. 분류 문구는 그 책의 표시 KDC 세목(`같은 분류 813.7`)이다. 지은이 이름은 넣지 않는다(카드에 있다).

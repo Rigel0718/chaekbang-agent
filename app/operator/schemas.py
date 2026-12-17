@@ -6,6 +6,7 @@ from enum import StrEnum
 from pydantic import BaseModel, Field
 
 from app.agent.models import RunStatus
+from app.central.models import LoanAgeGroup
 from app.library.models.catalog import EnrichmentStatus
 
 
@@ -69,9 +70,19 @@ class LibraryCatalog(BaseModel):
     without_vector: int  # 공식 서지에 연결되지 않은 추천 가능한 책 중 지금 벡터가 없는 것
 
 
+class PopularGroup(BaseModel):
+    """저장된 전국 인기 순위 한 묶음의 상태. 순위 목록은 내지 않는다."""
+
+    age_group: LoanAgeGroup
+    count: int
+    received_on: date
+    days_since: int  # 받은 뒤 지난 날수(기관 시간대)
+
+
 class CatalogOverview(BaseModel):
     official_books: int
     official_without_vector: int
+    popular_books: list[PopularGroup]  # 저장된 순위가 없으면 빈 목록
     libraries: list[LibraryCatalog]
 
 

@@ -12,7 +12,7 @@ from app.library.book_scope import condition_for
 from app.library.deps import CurrentStaff, Session
 from app.library.recommendation.cards import build_summaries
 from app.library.recommendation.lookup import find_books, suggest_books
-from app.library.schemas.catalog import BookSuggestion, BookSummary, RelatedBook
+from app.library.schemas.catalog import BookSuggestion, BookSummary, FoundBook, RelatedBook
 from app.library.services.related import similar_for_book
 from app.library.services.topic import search_topic_text
 
@@ -23,10 +23,17 @@ QueryText = Annotated[str, Query(min_length=1, max_length=MAX_QUERY_LENGTH)]
 
 
 @router.get("/search")
-async def search(q: QueryText, staff: CurrentStaff, session: Session) -> list[BookSummary]:
-    """서명·저자로 찾는다. 공백·대소문자·한 글자 안팎의 오타를 허용한다. 최대 10권이다."""
+async def search(q: QueryText, staff: CurrentStaff, session: Session) -> list[FoundBook]:
+    """서명·저자로 찾는다. 공백·대소문자·한 글자 안팎의 오타를 허용한다. 최대 10권이다.
+
+    오타 유사로만 맞은 책에는 실제로 맞은 말(`similar_text`)이 있다.
+    """
     found = await find_books(session, staff.library_id, q)
-    return await build_summaries(session, staff.library_id, [f.candidate for f in found])
+    summaries = await build_summaries(session, staff.library_id, [f.candidate for f in found])
+    return [
+        FoundBook(**summary.model_dump(), similar_text=f.similar_text)
+        for summary, f in zip(summaries, found, strict=True)
+    ]
 
 
 @router.get("/topic")

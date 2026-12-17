@@ -25,6 +25,7 @@ from app.library.schemas.admin_results import ActionLink, DraftKind, DraftLink, 
 from app.library.schemas.book_request import BookRequestAdminRead
 from app.library.schemas.catalog import (
     BookSummary,
+    FoundBook,
     HoldingCreate,
     HoldingRead,
     LibraryBookCreate,
@@ -243,13 +244,14 @@ ALLOWED_CALLS = {
     "/holding-imports/{id}/rows": {"GET"},
     "/holding-imports/{id}/apply": {"POST"},
     "/children/refresh": {"POST"},
-    # 운영자 화면(add-operator-dashboard): 로그인·로그아웃·내 정보와 현황 셋뿐
+    # 운영자 화면(add-operator-dashboard): 로그인·로그아웃·내 정보, 현황 셋, 전국 인기 갱신
     "/operator/auth/login": {"POST"},
     "/operator/auth/logout": {"POST"},
     "/operator/auth/me": {"GET"},
     "/operator/libraries": {"GET"},
     "/operator/catalog": {"GET"},
     "/operator/agents": {"GET"},
+    "/operator/popular-books/refresh": {"POST"},
 }
 
 
@@ -1104,7 +1106,7 @@ def test_two_step_enter_flow_and_no_session():
     end = chat.index("function reset()")
     flow = chat[start:end]
     # 찾기 → 주제 검색 순서, 0권·실패는 대화, 401은 로그인 화면
-    assert flow.index("api.search(") < flow.index("showTwoStep(text, found)")
+    assert flow.index("api.search(") < flow.index("showTwoStep(block, text, found)")
     assert "return sendText(text)" in flow
     assert "ui.onUnauthorized()" in flow
     # 아래 단은 위 단의 책을 빼고, 비거나 실패하면 제목째 지운다
@@ -1117,6 +1119,56 @@ def test_two_step_enter_flow_and_no_session():
     assert "sessionId" not in flow and "openMessages" not in flow and "endSession" not in flow
     # 찾는 중의 Enter는 무시한다
     assert "chat.busy || chat.searching" in _code(LIBRARIAN_MAIN)
+
+
+# 검색어와 비슷한 말 표시(show-search-query)
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node가 없으면 건너뜀")
+def test_search_title_and_similar_note():
+    """[web-ui] 검색어와 비슷한 말 표시 / 그대로 맞은 검색어, 오타, 받침 있는 비슷한 말"""
+    script = (
+        f"import {{ searchTitle, similarNote }} from {json.dumps(CHAT_JS.as_uri())};"
+        "const note = (text) => similarNote([{ similar_text: text }, { similar_text: '둘째' }]);"
+        "console.log(JSON.stringify([searchTitle('소년이 온대'), note('소년이 온다'),"
+        " note('데미안'), note('나의 서울'), note('1984'), note(null), similarNote([])]));"
+    )
+    done = subprocess.run(
+        ["node", "--input-type=module", "-e", script], capture_output=True, text=True, check=True
+    )
+    assert json.loads(done.stdout) == [
+        "'소년이 온대' 검색 결과",
+        "비슷한 '소년이 온다'로 찾았어요.",
+        "비슷한 '데미안'으로 찾았어요.",
+        "비슷한 '나의 서울'로 찾았어요.",
+        "비슷한 '1984'로 찾았어요.",
+        None,
+        None,
+    ]
+
+
+def test_search_title_shown_while_waiting():
+    """[web-ui] 검색어와 비슷한 말 표시 / 기다리는 동안의 제목, 모두 찾기의 비슷한 말"""
+    chat = _code(CHAT_JS)
+    maker = chat[chat.index("function searchBlock(") :].split("\n}\n")[0]
+    assert "searchTitle(query)" in maker
+    submit = chat[chat.index("async function submitText(") :].split("\n  }\n")[0]
+    assert submit.index("searchBlock(text)") < submit.index("api.search(")
+    every = chat[chat.index("async function showSearch(") :].split("\n  }\n")[0]
+    assert every.index("searchBlock(query)") < every.index("api.search(")
+    two = chat[chat.index("function showTwoStep(") :].split("\n  }\n")[0]
+    # 비슷한 말 줄은 제목 바로 아래, 카드보다 앞이다
+    assert two.index("addSimilarNote(block, found)") < two.index("cards(top")
+    assert every.index("addSimilarNote(block, books)") < every.index("cards(books")
+
+
+def test_similar_text_is_only_shown():
+    """[web-ui] 검색어와 비슷한 말 표시 / 친 말로 찾는 관련된 책: 비슷한 말은 요청에 쓰지 않는다."""
+    assert "similar_text" in FoundBook.model_fields
+    chat = _code(CHAT_JS)
+    assert chat.count("similar_text") == 1  # 문구를 만드는 곳 하나
+    two = chat[chat.index("function showTwoStep(") :].split("\n  }\n")[0]
+    assert "fillLower(lower, query," in two and "sendText(query)" in two
 
 
 # 담은 책 칸
@@ -2494,8 +2546,9 @@ def test_search_waiting_skeletons():
         body = chat[chat.index(name) :].split("\n  }\n")[0]
         assert "skeletons()" in body, name
     submit = chat[chat.index("async function submitText(") :].split("\n  }\n")[0]
-    # 0권·실패로 대화로 넘어가거나 401이면 뼈대를 지운다
-    assert submit.index("waiting.remove()") < submit.index("return sendText(text)")
+    # 0권·실패로 대화로 넘어가거나 401이면 제목과 뼈대를 함께 지운다
+    assert submit.index("block.remove()") < submit.index("ui.onUnauthorized()")
+    assert submit.rindex("block.remove()") < submit.index("return sendText(text)")
 
 
 def test_empty_result_buttons():
@@ -3356,6 +3409,7 @@ OPERATOR_APIS = {
     "operatorLibraries": ("/operator/libraries", "GET"),
     "operatorCatalog": ("/operator/catalog", "GET"),
     "operatorAgents": ("/operator/agents", "GET"),
+    "operatorRefreshPopular": ("/operator/popular-books/refresh", "POST"),
 }
 
 
@@ -3404,8 +3458,8 @@ def test_operator_login_inputs_disable_autocomplete():
         assert 'autocomplete="off"' in tag, tag
 
 
-def test_operator_screen_calls_only_the_six_apis():
-    """[web-ui] 운영자 화면 내용 / 부르는 API: 로그인·로그아웃·내 정보와 현황 셋뿐이다."""
+def test_operator_screen_calls_only_its_apis():
+    """[web-ui] 운영자 화면 내용 / 부르는 API: 로그인·로그아웃·내 정보, 현황 셋, 갱신뿐이다."""
     code = _operator_code()
     assert set(re.findall(r"api\.(\w+)\(", code)) == set(OPERATOR_APIS)
     entries = _api_entries()
@@ -3417,11 +3471,11 @@ def test_operator_screen_calls_only_the_six_apis():
 def test_operator_screen_has_no_write_buttons():
     """[web-ui] 운영자 화면 내용 / 쓰기 버튼 없음.
 
-    버튼은 로그인·새로 고침·로그아웃이고 기간은 고르기 칸이다.
+    데이터를 바꾸는 버튼은 [최신 인기 도서로 갱신] 하나이고 기간은 고르기 칸이다.
     """
     html = OPERATOR_INDEX.read_text(encoding="utf-8")
     labels = {m.strip() for m in re.findall(r"<button[^>]*>\s*([^<]+?)\s*<", html)}
-    assert labels == {"로그인", "새로 고침", "로그아웃"}
+    assert labels == {"로그인", "새로 고침", "로그아웃", "최신 인기 도서로 갱신"}
     assert 'value="7d"' in html and 'value="30d"' in html
     # 고르기 목록은 기간과 에이전트 칸의 기관 고르기 둘뿐이다(polish-screens-feedback)
     assert set(re.findall(r'<select id="([\w-]+)"', html)) == {"period", "agent-library"}
@@ -3458,6 +3512,42 @@ def test_operator_empty_values_and_units():
     assert "`$${" in code and "%`" in code and "초`" in code
     for field in ("failure_rate", "available_rate", "latency_p50_ms", "latency_p95_ms", "cost_usd"):
         assert field in code
+
+
+# 전국 인기 도서 갱신 버튼(add-national-popular-books)
+
+
+def test_operator_popular_button_locks_while_running():
+    """[web-ui] 전국 인기 도서 갱신 버튼 / 누르는 동안, 실패 문구:
+    보내기 전에 잠그고 받는 중을 보이며, 끝나면 늘 푼다. 실패하면 서버 문구만 바꾼다."""
+    body = _function(_operator_code(), "refreshPopular")
+    before, after = body.split("api.operatorRefreshPopular()")
+    assert "popularRefresh.disabled = true;" in before and "받는 중이에요" in before
+    failed, finished = after.split("catch (error)")[1].split("finally")
+    assert "popularMessage.textContent = error.detail || GENERIC_ERROR;" in failed
+    assert "popularStatus" not in failed
+    assert 'error.kind === "unauthorized"' in failed and "showLogin()" in failed
+    assert "popularRefresh.disabled = false;" in finished
+    # 버튼은 다시 그리는 서지 칸 밖에 있어 [새로 고침]이 잠금을 풀지 않는다
+    html = OPERATOR_INDEX.read_text(encoding="utf-8")
+    assert '<div id="catalog"></div>' in html and 'id="popular-refresh"' in html
+
+
+def test_operator_popular_runs_only_on_click():
+    """[web-ui] 전국 인기 도서 갱신 버튼 / 눌렀을 때만: 부르는 곳은 누른 처리 하나뿐이다."""
+    code = _operator_code()
+    assert code.count("operatorRefreshPopular") == 1
+    assert len(re.findall(r"\brefreshPopular\b", code)) == 2  # 정의와 클릭 연결
+    assert 'popularRefresh.addEventListener("click", refreshPopular);' in code
+
+
+def test_operator_popular_line_by_age():
+    """[web-ui] 전국 인기 도서 갱신 버튼 / 날짜에 따른 문구"""
+    code = _operator_code()
+    assert "const POPULAR_OLD_DAYS = 30;" in code
+    line = _function(code, "popularLine")
+    assert "if (!groups.length)" in line and "아직 받지 않았어요" in line
+    assert "days_since > POPULAR_OLD_DAYS" in line and "갱신할 때예요" in line
 
 
 # 운영자 화면 다듬기(polish-screens-feedback)
@@ -3733,3 +3823,32 @@ def test_two_step_topic_follows_scope():
     assert "api.topic(query, signal, ui.scope.name)" in _code(SCOPE_CHAT_JS)
     api = (PUBLIC / "shared" / "api.js").read_text(encoding="utf-8")
     assert 'scope ? `&scope=${encodeURIComponent(scope)}` : ""' in api
+
+
+# --- 전국 인기 출처 (add-national-popular-books) ---
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node가 없으면 건너뜀")
+def test_popular_source_line():
+    """[web-ui] 전국 인기 출처 / 출처 한 줄, 출처가 없는 답 (문구)"""
+    source = "국립중앙도서관 도서관 정보나루 (2026년 12월 기준)"
+    answers = [{"popular_source": source}, {"popular_source": None}, {}]
+    script = (
+        f'import {{ popularSourceLine }} from "{SCOPE_CHAT_JS.as_uri()}";'
+        f"console.log(JSON.stringify({json.dumps(answers)}.map(popularSourceLine)));"
+    )
+    done = subprocess.run(
+        ["node", "--input-type=module", "-e", script], capture_output=True, text=True, check=True
+    )
+    assert json.loads(done.stdout) == [f"전국 인기 도서 출처: {source}", None, None]
+
+
+def test_popular_source_once_under_cards():
+    """[web-ui] 전국 인기 출처 / 출처 한 줄 (카드 바로 아래 한 번, 글자로만)"""
+    code = _code(SCOPE_CHAT_JS)
+    answer = code[code.index("function showAnswer(") :].split("function failed(")[0]
+    assert answer.count("popularSourceLine(answer)") == 1
+    cards = answer.index('cards(answer.recommendations, "recommend").strip')
+    line = answer.index('if (source) reply.append(element("p", "reply-note", source));')
+    assert cards < line < answer.index("answer.suggest_scope")
+    assert "popular_source" not in _code(CARD_JS)

@@ -96,6 +96,9 @@ body { overflow: hidden; }
 .skeleton-lines span:nth-child(3) { width: 30%; }
 
 
+/* 친 말 제목과 비슷한 말 한 줄 */
+.search-title { margin: 14px 0 0; font-size: var(--t-lg); font-weight: 700; overflow-wrap: anywhere; }
+.search-similar { margin: var(--s-1) 0 0; color: var(--muted); overflow-wrap: anywhere; }
 .results-title { margin: 14px 0 0; font-weight: 600; }
 .results-note { color: var(--muted); margin: var(--s-2) 0; }
 /* 빈 결과의 다음 행동 버튼 둘 */

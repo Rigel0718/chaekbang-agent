@@ -5,11 +5,14 @@
 
 - `editions_of`: 기준 책들의 다른 판본. 비슷한 책·최근 기록이 결과에서 뺀다.
 - `merge_editions`: 순위 목록에서 같은 책은 앞의 한 권만 남긴다. 제품 service가 결과에 건다.
+- `first_volumes`: 끝의 권 번호까지 지워 같은 책의 여러 권도 한 권만 남긴다(`흔한남매 16`과 `15`).
+  전국 인기로 채우는 자리에만 쓴다. 인기 순위는 한 시리즈의 여러 권이 앞자리를 차지한다.
 """
 
+import re
 from collections.abc import Iterable, Sequence
 
-from sqlalchemy import Text, func, literal, select
+from sqlalchemy import Select, Text, func, literal, select
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -20,6 +23,9 @@ from app.library.recommendation.authors import writer_keys_sql
 
 _TITLE = func.coalesce(Book.title, LibraryBook.title)  # 표시 서명
 
+# 서명 끝의 권 번호: `16`, `2권`, `제3권`. 앞에 공백이나 문장부호가 있어야 한다(`시즌2`는 둔다)
+_VOLUME = re.compile(r"(?:^|[\s.,:·-]+)(?:제\s*)?\d+\s*권?$")
+
 Edition = tuple[str, frozenset[str]]  # (서명 맞춤 키, 지은이 키)
 
 
@@ -27,8 +33,23 @@ def _edition(title: str | None, keys: Iterable[str] | None) -> Edition:
     return match_key(strip_edition(title or "")), frozenset(keys or ())
 
 
+def strip_volume(title: str) -> str:
+    """판본 표기와 끝의 권 번호를 지운 서명. 지워서 비면(`1984`) 번호를 지우지 않는다."""
+    base = strip_edition(title)
+    stripped = _VOLUME.sub("", base)
+    return stripped if match_key(stripped) else base
+
+
 def _same(a: Edition, b: Edition) -> bool:
     return bool(a[0]) and a[0] == b[0] and bool(a[1] & b[1])
+
+
+def _edition_rows(library_id: int, ids: Sequence[int]) -> Select:
+    return (
+        select(LibraryBook.id, _TITLE, writer_keys_sql())
+        .outerjoin(Book, Book.id == LibraryBook.book_id)
+        .where(LibraryBook.library_id == library_id, LibraryBook.id.in_(list(ids)))
+    )
 
 
 async def _editions(
@@ -36,11 +57,7 @@ async def _editions(
 ) -> dict[int, Edition]:
     if not ids:
         return {}
-    rows = await session.execute(
-        select(LibraryBook.id, _TITLE, writer_keys_sql())
-        .outerjoin(Book, Book.id == LibraryBook.book_id)
-        .where(LibraryBook.library_id == library_id, LibraryBook.id.in_(list(ids)))
-    )
+    rows = await session.execute(_edition_rows(library_id, ids))
     return {book_id: _edition(title, keys) for book_id, title, keys in rows}
 
 
@@ -107,4 +124,28 @@ async def merge_editions(session: AsyncSession, library_id: int, ids: Sequence[i
         if group not in seen:
             seen.add(group)
             kept.append(book_id)
+    return kept
+
+
+async def first_volumes(
+    session: AsyncSession, library_id: int, ids: Sequence[int], limit: int
+) -> list[int]:
+    """순위 목록에서 같은 책의 여러 권은 가장 앞의 한 권만 남겨 limit권까지. 순서는 그대로다.
+
+    권 번호를 지운 서명이 같고 지은이가 한 명 이상 겹치면 같은 책이다.
+    """
+    rows = await session.execute(_edition_rows(library_id, ids))
+    works = {book_id: _edition(strip_volume(title or ""), keys) for book_id, title, keys in rows}
+    seen: list[Edition] = []
+    kept: list[int] = []
+    for book_id in ids:
+        if len(kept) == limit:
+            break
+        work = works.get(book_id)
+        if work is not None:
+            repeated = any(_same(work, other) for other in seen)
+            seen.append(work)
+            if repeated:
+                continue
+        kept.append(book_id)
     return kept

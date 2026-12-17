@@ -25,6 +25,17 @@ async def test_kiosk_search(
     )
 
 
+async def test_search_similar_text(
+    kiosk_client: AsyncClient, session: AsyncSession, library_a: Tenant
+) -> None:
+    """[catalog/book-lookup] 검색 API / 오타 검색의 비슷한 말"""
+    await add_held_book(session, library_a.id, title="데미안")
+    [typo] = (await kiosk_client.get("/catalog/search", params={"q": "데미얀"})).json()
+    assert (typo["title"], typo["similar_text"]) == ("데미안", "데미안")
+    [same] = (await kiosk_client.get("/catalog/search", params={"q": "데미안"})).json()
+    assert same["similar_text"] is None
+
+
 async def test_kiosk_suggest(
     kiosk_client: AsyncClient, session: AsyncSession, library_a: Tenant
 ) -> None:

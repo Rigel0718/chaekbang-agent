@@ -10,6 +10,7 @@ from app.features.children.checks import (
     CHILDREN_TOOL_NAME,
     ChildrenCheck,
 )
+from app.features.children.scope import CHILDREN_POPULAR_GROUP
 from app.features.children.service import children_book_ids
 from app.library.librarian import LibrarianExtension
 from app.library.tools import related_tool, search_tool
@@ -28,6 +29,7 @@ FIND_RELATED_CHILDREN_BOOKS = related_tool(
     "find_related_books와 같다. 어린이 요청에만 쓴다.",
     "어린이 도서 중 비슷한 책을 찾고 있어요",
     within=children_book_ids,
+    popular_group=CHILDREN_POPULAR_GROUP,
 )
 
 PROMPT_NOTE = (Path(__file__).parent / "prompts" / "librarian.md").read_text(encoding="utf-8")

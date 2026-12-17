@@ -378,6 +378,73 @@ def test_score_command_again(labels: Labels, tmp_path: Path, monkeypatch, capsys
     assert saved["scores"][0]["cards"]["hit"] == 1
 
 
+# --- 카드 수와 등급 표 ---
+
+
+def graded(labels: Labels, item_id: str, grades: str, cards: list[int], **overrides) -> dict:
+    """등급 문자열만큼 책이 tool 결과로 나오고 그중 `cards` 번째가 카드인 항목."""
+    keys = [f"{item_id}-{n}" for n in range(len(grades))]
+    body = {"cards": [keys[n] for n in cards], "tools": [keys], **overrides}
+    target = item(item_id, [book(k) for k in keys], **body)
+    if target["scored"]:
+        draft = {k: int(g) for k, g in zip(keys, grades, strict=True)}
+        fit.apply_draft(labels, [target], {item_id: draft})
+    return target
+
+
+def test_picks_enough_books(labels: Labels) -> None:
+    """[platform/bench-agent-evals] 카드 수와 등급 표 / 맞는 책이 충분한 항목"""
+    items = [
+        graded(labels, "t01", "22222", [0, 1]),
+        graded(labels, "t02", "22220", [0, 1, 2, 3]),
+        graded(labels, "a01", "22222", [0, 1, 2, 3], set_name="anything", scored=False),
+    ]
+    result = fit_score.picks(fit_score.build(items, labels).scores)
+    assert (result.enough_shown, result.enough) == (1, 2)
+    assert (result.cards, result.grades) == (6, {2: 6, 1: 0, 0: 0})
+    assert result.sizes == {0: 0, 1: 0, 2: 1, 3: 0, 4: 1, 5: 0}
+    out = fit_score.summary("실행", fit_score.build(items, labels))
+    assert "1/2(50%)" in out
+
+
+def test_picks_padding(labels: Labels) -> None:
+    """[platform/bench-agent-evals] 카드 수와 등급 표 / 수를 채운 항목"""
+    target = graded(labels, "t01", "210", [0, 1, 2])
+    result = fit_score.picks(fit_score.build([target], labels).scores)
+    assert (result.few, result.few_unfit, result.enough) == (1, 2, 0)
+    out = fit_score.summary("실행", fit_score.build([target], labels))
+    assert "2장/1항목(2.00)" in out and "0/0(-)" in out
+
+
+def test_picks_same_book_once(labels: Labels) -> None:
+    """[platform/bench-agent-evals] 카드 수와 등급 표 / 겹친 책: 두 검색에 있어도 한 권이다."""
+    target = graded(labels, "t01", "222", [0])
+    target["tools"] = [target["tools"][0], target["tools"][0][:2]]
+    result = fit_score.picks(fit_score.build([target], labels).scores)
+    assert (result.few, result.enough) == (1, 0)
+
+
+def test_picks_total_of_libraries(labels: Labels) -> None:
+    """카드 수와 등급 표: 기관마다와 합계 줄이 있고 라벨 없는 카드는 0으로 센다."""
+    items = [
+        graded(labels, "t01", "2222", [0, 1, 2, 3]),
+        graded(labels, "t02", "2222", [0], code="148075"),
+    ]
+    items[1]["books"]["새 책"] = book("새 책")
+    items[1]["cards"].append("새 책")
+    out = fit_score.summary("실행", fit_score.build(items, labels))
+    assert "| 일원1동 | 4 | 4/0/0 |" in out and "| 글혜윰 | 2 | 1/0/1 |" in out
+    assert "| 합계 | 6 | 5/0/1 |" in out
+
+
+def test_picks_for_saved_run(labels: Labels, tmp_path: Path, monkeypatch, capsys) -> None:
+    """[platform/bench-agent-evals] 카드 수와 등급 표 / 저장된 옛 실행 (`pool.json`만 씀)"""
+    monkeypatch.setattr(fit, "LABELS_FILE", labels.path)
+    fit.write_pool(tmp_path, [graded(labels, "t01", "2222", [0])], labels)
+    assert fit.main(["score", str(tmp_path)]) == 0
+    assert "0/1(0%)" in capsys.readouterr().out
+
+
 # --- 일반 요청의 어린이 책 비율 ---
 
 

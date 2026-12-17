@@ -122,6 +122,21 @@ docker compose -f deploy/docker-compose.yml exec app python scripts/enrich_books
 docker compose -f deploy/docker-compose.yml exec app python scripts/embed_books.py --incremental
 ```
 
+5. **전국 인기 순위**: 대출 기록이 없는 도서관의 "아무거나 추천해 줘"에 쓴다. 기관마다가 아니라 서버에 한 번이다. **운영자 현황판(12절)의 [서지] 칸에서 [최신 인기 도서로 갱신]을 누른다.** 배포 뒤 처음 한 번, 그다음은 현황판이 갱신할 때라고 알리면(받은 지 30일 넘음) 누른다. 어린이 책이 섞이지 않게 위의 채움과 [도서 분류]를 먼저 끝낸다.
+
+- 정보나루를 두 번 부르고 보통 20초, 길면 2분 걸린다. 하루에 한 번만 받는다. 실패하면 이유가 보이고 이전 순위가 그대로 남으니 나중에 다시 누른다.
+- 현황판을 쓸 수 없으면 같은 일을 명령으로 한다.
+
+```bash
+docker compose -f deploy/docker-compose.yml exec app python scripts/refresh_popular_books.py
+```
+
+- 언제 받은 순위인지는 현황판이나 `--status`로 본다(정보나루를 부르지 않는다).
+
+```bash
+docker compose -f deploy/docker-compose.yml exec app python scripts/refresh_popular_books.py --status
+```
+
 **실제 기관을 받는 DB에는 시드(`scripts/seed.py`)를 돌리지 않는다.** 시드는 가짜 책을 기관 공통의 공식 서지에 넣는다. 데모 DB에서만 쓴다([docs/demo.md](../docs/demo.md)).
 
 ## 8. 업데이트
@@ -198,7 +213,7 @@ docker compose -f deploy/docker-compose.yml logs --tail 100 app
 
 ## 12. 운영자 계정과 현황판
 
-운영자 현황판(`https://<도메인>/ui/operator/`)은 여러 기관의 수와 시각만 보여 주는 읽기 전용 화면이다. 운영자 계정은 기관에 속하지 않고 스크립트로만 만든다.
+운영자 현황판(`https://<도메인>/ui/operator/`)은 여러 기관의 수와 시각만 보여 주는 화면이다. 여기서 바꿀 수 있는 것은 전국 인기 순위 갱신 하나다. 운영자 계정은 기관에 속하지 않고 스크립트로만 만든다.
 
 ```bash
 docker compose -f deploy/docker-compose.yml exec app python scripts/create_operator.py --login-id <아이디>

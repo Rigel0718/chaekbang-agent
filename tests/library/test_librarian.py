@@ -387,7 +387,7 @@ def test_one_profile() -> None:
     from app.features.children.tools import children_extension
 
     profile = build_librarian_profile((children_extension(),))
-    assert profile.version == "v10"
+    assert profile.version == "v12"
     for gone in ("대출과 반납은 도서관의 대출 데스크", "due_is_estimate", "갱신 시각"):
         assert gone not in profile.system_prompt
 
@@ -452,7 +452,7 @@ def test_prompt_points_to_screen() -> None:
 
 def test_profile_version() -> None:
     """[agent/librarian] AI 사서 프로필 하나 / 프로필 하나 (버전)"""
-    assert build_librarian_profile().version == "v10"
+    assert build_librarian_profile().version == "v12"
 
 
 # --- 답 말투와 권수, 희망도서 안내 (polish-agent-prompts) ---
@@ -470,7 +470,26 @@ def test_prompt_tone_rule() -> None:
 def test_prompt_several_books_rule() -> None:
     """[agent/librarian] 맞는 책이 여럿이면 여러 권 / 프롬프트의 권수 규칙"""
     profile = build_librarian_profile()
-    assert "둘 이상이면 2권 이상 추천한다. 1권만 내지 않는다" in profile.system_prompt
+    prompt = profile.system_prompt
+    assert "요청의 주제와 대상에 모두 맞는지 먼저 본다. 모두 맞는 책만 추천하고" in prompt
+    assert "그런 책이 4권 이상이면 4~5권을 낸다. 3권 이하면 그 수만큼만 낸다" in prompt
+    assert "일부만 맞는 책은 넣지 않는다" in prompt
+    assert "기준 책과 주제나 분위기가 정말 가까운 책만 낸다" in prompt
+    assert "서명이나 저자로 책 한 권을 찾은 답은 예외다" in prompt
+    assert "2권 이상 추천한다" not in prompt  # 2권만 내도 되던 옛 규칙
+
+
+def test_answer_field_several_books() -> None:
+    """[agent/librarian] 맞는 책이 여럿이면 여러 권 / 추천 목록 칸의 설명"""
+    schema = build_librarian_profile().answer_tool.spec.parameters
+    description = schema["properties"]["recommendations"]["description"]
+    assert "요청의 주제와 대상에 모두 맞는 책만 5권까지, 없으면 빈 목록" in description
+
+
+def test_prompt_open_request_does_not_ask_back() -> None:
+    """[agent/librarian] 관련 책 요청에 답함 / 아무거나 (프롬프트의 문구)"""
+    prompt = build_librarian_profile().system_prompt
+    assert '"요즘 읽을 만한 책"처럼 조건이 없으면 되묻지 말고 find_related_books를' in prompt
 
 
 def test_prompt_no_match_message_stops_at_none() -> None:

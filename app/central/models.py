@@ -1,4 +1,6 @@
-"""공식 서지와 그 기여자, 공식 서지 벡터. 운영자 층이 소유하고 기관 API로는 쓸 수 없다."""
+"""공식 서지와 그 기여자, 공식 서지 벡터, 전국 인기 순위.
+
+운영자 층이 소유하고 기관 API로는 쓸 수 없다."""
 
 from datetime import date
 from enum import StrEnum
@@ -20,6 +22,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
+from app.central.external.data4library.definitions import AGE_ALL, AGE_CHILDREN
 from app.core.contributors import ContributorRole
 from app.core.model_base import ISBN_PATTERN, Base, TimestampMixin, str_enum
 from app.core.text import JAMO_STARTS_FUNCTION, compact_computed
@@ -155,3 +158,33 @@ class OfficialBookEmbedding(TimestampMixin, Base):
     kind: Mapped[str] = mapped_column(String(32))  # `app/core/embedding_text.py`의 `TextKind`
     embedding: Mapped[list[float]] = mapped_column(Vector(EMBEDDING_DIM))
     content_hash: Mapped[str] = mapped_column(CHAR(64))  # 임베딩 텍스트의 SHA-256
+
+
+class LoanAgeGroup(StrEnum):
+    """저장하는 전국 인기 순위의 연령 묶음. 정보나루를 부르는 묶음(`AgeGroup`)의 이름과 같다."""
+
+    ALL = AGE_ALL.key
+    CHILDREN = AGE_CHILDREN.key
+
+
+class NationalPopularLoan(Base):
+    """정보나루 전국 인기대출도서 순위의 한 줄. 운영자 갱신(`popular_loans.py`)만 쓴다.
+
+    기관에 속하지 않는다(기관 공통 테이블). 이용 조건에 맞게 이 다섯 값만 둔다(서명·저자·표지
+    없음). 대부분 어느 도서관도 소장하지 않은 책이라 `books`를 가리키지 않는다.
+    """
+
+    __tablename__ = "national_popular_loans"
+    __table_args__ = (
+        UniqueConstraint("age_group", "isbn", name="uq_national_popular_loans_age_group_isbn"),
+        CheckConstraint("rank >= 1", name="rank_positive"),
+        CheckConstraint(f"isbn ~ '{ISBN_PATTERN}'", name="isbn_format"),
+    )
+
+    age_group: Mapped[LoanAgeGroup] = mapped_column(
+        str_enum(LoanAgeGroup, "loan_age_group"), primary_key=True
+    )
+    rank: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    isbn: Mapped[str] = mapped_column(CHAR(13))
+    loan_count: Mapped[int | None] = mapped_column(Integer)  # 응답에 없으면 비운다
+    received_on: Mapped[date] = mapped_column(Date)  # 받은 날짜(기관 시간대)

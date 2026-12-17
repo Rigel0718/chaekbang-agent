@@ -1,4 +1,4 @@
-/* 운영자 현황판: 읽기만 하는 표와 숫자 칸. 색은 공통 토큰만 쓴다 */
+/* 운영자 현황판: 표와 숫자 칸, 전국 인기 도서 갱신 버튼 하나. 색은 공통 토큰만 쓴다 */
 .operator .muted { color: var(--muted); }
 /* 로그인 칸: 직원 로그인 페이지와 같은 카드(shared/base.css의 .login-card)를 화면 가운데에. 글자 크기도 로그인 화면과 같다 */
 .login-view { min-height: 100dvh; display: grid; place-items: center; padding: var(--s-4); }
@@ -25,5 +25,6 @@ table.agent-grid th:first-child { width: 120px; }
 table.agent-grid th, table.agent-grid td { overflow: hidden; text-overflow: ellipsis; }
 .section-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); flex-wrap: wrap; margin: var(--s-5) 0 var(--s-2); }
 .section-head h2 { margin: 0; }
+.popular-row { display: flex; align-items: center; gap: var(--s-2) var(--s-3); flex-wrap: wrap; margin: var(--s-2) 0; }
 .hint { background: var(--wait-bg); border-left: 6px solid var(--wait); padding: var(--s-2) var(--s-3); border-radius: var(--r-sm); margin: var(--s-2) 0; }
 .hint code { display: block; margin-top: var(--s-1); overflow-wrap: anywhere; }

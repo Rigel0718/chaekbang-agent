@@ -4,7 +4,10 @@
 담고 있어 사슬 없이 `SourceStopped`로 바꾼다(키가 오류 메시지에 남지 않게).
 """
 
+import logging
+import time
 from datetime import date
+from json import JSONDecodeError
 from typing import Any
 
 import httpx
@@ -36,6 +39,7 @@ from app.central.external.data4library.definitions import (
     PAGE_NO_PARAM,
     PAGE_SIZE_PARAM,
     POPULAR_LOANS,
+    POPULAR_REQUEST_TIMEOUT_SECONDS,
     RESPONSE_KEY,
     SOURCE_NAME,
     START_PARAM,
@@ -57,6 +61,8 @@ from app.central.external.data4library.parsing import (
 )
 from app.central.external.http import RateLimiter, SourceStopped, StopReason
 
+logger = logging.getLogger(__name__)
+
 
 def _stopped(reason: StopReason) -> SourceStopped:
     return SourceStopped(SOURCE_NAME, reason)
@@ -70,6 +76,10 @@ class Data4LibraryClient:
         self._api_key = api_key
         self._limiter = limiter or RateLimiter(MIN_CALL_INTERVAL_SECONDS)
 
+    def _without_key(self, text: str) -> str:
+        """로그에 남길 응답 글. 자르기 전에 가려야 키 일부도 남지 않는다."""
+        return text.replace(self._api_key, "(키)")
+
     async def get(
         self, endpoint: Endpoint, params: dict[str, str], *, timeout_seconds: float | None = None
     ) -> dict[str, Any]:
@@ -80,29 +90,48 @@ class Data4LibraryClient:
         await self._limiter.wait()
         query = {**params, FORMAT_PARAM: FORMAT_JSON, API_KEY_PARAM: self._api_key}
         options = {} if timeout_seconds is None else {"timeout": timeout_seconds}
+        started = time.monotonic()
+
+        def unavailable(cause: str) -> SourceStopped:
+            # 원인과 키를 뺀 조건만 남긴다. 예외 메시지와 주소에는 키가 있을 수 있다
+            seconds = time.monotonic() - started
+            logger.warning(
+                "정보나루 실패 %s %s: %s (%.1f초)", endpoint.path, params, cause, seconds
+            )
+            return _stopped(StopReason.UPSTREAM_UNAVAILABLE)
+
         try:
             response = await self._http.get(endpoint.path, params=query, **options)
-        except httpx.HTTPError:
-            raise _stopped(StopReason.UPSTREAM_UNAVAILABLE) from None
+        except httpx.HTTPError as exc:
+            raise unavailable(type(exc).__name__) from None
 
         if response.status_code == httpx.codes.TOO_MANY_REQUESTS:
             raise _stopped(StopReason.RATE_LIMITED)
         if response.status_code in (httpx.codes.UNAUTHORIZED, httpx.codes.FORBIDDEN):
             raise _stopped(StopReason.AUTH_FAILED)
         if response.status_code != httpx.codes.OK:
-            raise _stopped(StopReason.UPSTREAM_UNAVAILABLE)
+            raise unavailable(f"HTTP {response.status_code}")
         try:
             body = response.json()
-        except ValueError:
-            raise _stopped(StopReason.UPSTREAM_UNAVAILABLE) from None
+        except ValueError as exc:
+            # 무엇이 왔는지 알 만큼만: 형식, 크기, 깨진 자리와 앞부분
+            broken = f"{exc.msg} {exc.pos}" if isinstance(exc, JSONDecodeError) else "글자 깨짐"
+            head = self._without_key(response.text)[:120]
+            raise unavailable(
+                f"JSON이 아닌 응답 [{response.headers.get('content-type')},"
+                f" {len(response.content)}바이트, {broken}] {head!r}"
+            ) from None
         data = body.get(RESPONSE_KEY) if isinstance(body, dict) else None
         if not isinstance(data, dict):
-            raise _stopped(StopReason.UPSTREAM_UNAVAILABLE)
+            raise unavailable("response가 없는 응답")
         error = data.get(ERROR_KEY)
         if error:
             if data.get(ERROR_CODE_KEY) in NOT_FOUND_ERROR_CODES:
                 return {}  # 찾지 못함: 도서가 없는 응답과 같다
-            raise _stopped(_error_reason(str(error)))
+            reason = _error_reason(str(error))
+            if reason is StopReason.UPSTREAM_UNAVAILABLE:
+                raise unavailable(self._without_key(str(error))[:200])
+            raise _stopped(reason)
         return data
 
 
@@ -154,7 +183,8 @@ async def popular_loans(
     }
     if age.age is not None:
         params[AGE_PARAM] = age.age
-    return parse_popular(await client.get(POPULAR_LOANS, params))
+    data = await client.get(POPULAR_LOANS, params, timeout_seconds=POPULAR_REQUEST_TIMEOUT_SECONDS)
+    return parse_popular(data)
 
 
 # --- 벤치용 도서 (`add-bench-collection`). 서비스 코드는 부르지 않는다 ---

@@ -80,4 +80,8 @@ def test_no_write_paths() -> None:
         for method in item
         if method != "get"
     }
-    assert writes == {("post", "/operator/auth/login"), ("post", "/operator/auth/logout")}
+    assert writes == {
+        ("post", "/operator/auth/login"),
+        ("post", "/operator/auth/logout"),
+        ("post", "/operator/popular-books/refresh"),
+    }

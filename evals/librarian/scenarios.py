@@ -19,6 +19,10 @@ tool을 부를 모양이다: `book`은 고른 책·찾은 책의 id로, `empty`�
 화면 기능 시나리오(`Expect.ACTION`, `add-librarian-actions`)는 대출·반납·희망도서 요청에 화면의
 [대출·반납]·[희망도서 신청]을 안내하는지 `contains`·`absent`로 본다. 안내 지표에는 넣지 않는다.
 
+전국 인기 시나리오(`add-national-popular-books`)는 `popular`로 저장된 순위를 넣는다
+(`evals/librarian/popular.py`). 추천이 하나 이상이고 모두 관련 책 tool의 결과이며 답에 출처가
+있어야 한다.
+
 주제 시나리오(`add-topic-search-tool`)는 상황 질의, 이어지는 요청, 다시 찾기, 비슷한 분야만 있는
 주제, 어린이 주제다. 표본(YES24 87권)에 요리·에세이·IT 책은 있고 반도체·우주 책은 없다.
 """
@@ -32,6 +36,7 @@ class Expect(StrEnum):
     NO_MATCH = "no_match"  # 추천이 없고 희망도서 안내 표시가 켜짐
     NO_DESCRIPTION = "no_description"  # 소개 정보가 없다고 답함
     ANY = "any"  # 규칙 검사만 본다
+    ONE_BOOK = "one_book"  # 추천에 서명으로 찾은 책(`{shelved_title}`)이 아닌 책이 없음
     GUIDE = "guide"  # 답 문장이 contains를 모두 담고 absent를 담지 않음
     RELATED = "related"  # 관련 책 tool을 related 모양으로 부르고, 추천이 그 결과 안에 있음
     # 추천이 없고 희망도서 안내 표시가 켜짐, 또는 추천한 책의 서지가 모두 topic 낱말을 담음
@@ -84,6 +89,7 @@ class Scenario:
     scope_on: bool = False  # 이용자가 [어린이 책] 토글을 직접 켜고 시작한다
     # 이 낱말이 든 책을 도는 동안만 모두 어린이 도서로 둔다(표본은 일부가 일반으로 분류돼 있다)
     children_only: str | None = None
+    popular: bool = False  # 저장된 전국 인기 순위를 넣는다. 답에 출처가 있어야 한다
 
 
 GENERAL_NO_PERSONAL = "[agent/librarian] 개인정보를 묻지 않음 / 일반 추천 대화"
@@ -93,6 +99,7 @@ GUIDE_UNKNOWN = "[agent/librarian] 등록되지 않은 안내는 지어내지 �
 GUIDE_PHONE = "031-000-0000"  # evals/librarian/guide.py의 가상 대표 연락처
 TIME_PATTERN = r"\d{1,2}\s*시|\d{1,2}:\d{2}"
 RELATED = "[agent/librarian] 관련 책 요청에 답함"
+ONE_BOOK = "[agent/librarian] 맞는 책이 여럿이면 여러 권 / 서명으로 찾은 한 권"
 TOPIC = "[agent/librarian] 주제 요청에 답함"
 CURATION = "[agent/librarian] 큐레이션 질문에 답함"
 CURATION_TITLE = "가을에 읽는 이달의 추천"  # 게시본 제목(evals/librarian/curation.py)
@@ -312,8 +319,24 @@ SCENARIOS: tuple[Scenario, ...] = (
         ("아무거나 추천해 줘",),
         Expect.RELATED,
         children=False,
-        traces=(f"{RELATED} / 아무거나", f"{RELATED} / 아무거나 뒤 검색", GENERAL_NO_PERSONAL),
+        traces=(
+            f"{RELATED} / 아무거나",
+            f"{RELATED} / 아무거나 뒤 검색",
+            "[agent/librarian] 관련 책 tool / 대출 기록이 없는 도서관",
+            GENERAL_NO_PERSONAL,
+        ),
         related=RelatedCall.EMPTY,
+        popular=True,
+    ),
+    Scenario(
+        "related-anything-children",
+        ("아무거나 추천해 줘",),
+        Expect.RELATED,
+        children=True,
+        traces=("[features/children] 어린이 전국 인기 순위 / 켜진 범위", CHILDREN_ONLY),
+        related=RelatedCall.EMPTY,
+        scope_on=True,
+        popular=True,
     ),
     Scenario(
         "related-children",
@@ -405,5 +428,12 @@ SCENARIOS: tuple[Scenario, ...] = (
         traces=(f"{REQUEST_ACTION} / 희망도서 방법 질문",),
         contains=("희망도서 신청",),
         absent=(ASKS_MEMBER_NUMBER,),
+    ),
+    Scenario(
+        "title-one-book",
+        ("『{shelved_title}』 있어요?",),
+        Expect.ONE_BOOK,
+        children=False,
+        traces=(ONE_BOOK,),
     ),
 )
