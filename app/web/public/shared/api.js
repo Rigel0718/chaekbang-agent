@@ -278,6 +278,7 @@ export const api = {
   operatorMe: () => request("/operator/auth/me").then((r) => r.json()),
   operatorLibraries: (period) => request(`/operator/libraries?period=${period}`).then((r) => r.json()),
   operatorCatalog: () => request("/operator/catalog").then((r) => r.json()),
+  operatorRefreshPopular: () => request("/operator/popular-books/refresh", { method: "POST" }).then((r) => r.json()),
   operatorAgents: (period) => request(`/operator/agents?period=${period}`).then((r) => r.json()),
 };
 

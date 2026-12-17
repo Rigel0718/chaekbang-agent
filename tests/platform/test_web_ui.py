@@ -244,13 +244,14 @@ ALLOWED_CALLS = {
     "/holding-imports/{id}/rows": {"GET"},
     "/holding-imports/{id}/apply": {"POST"},
     "/children/refresh": {"POST"},
-    # 운영자 화면(add-operator-dashboard): 로그인·로그아웃·내 정보와 현황 셋뿐
+    # 운영자 화면(add-operator-dashboard): 로그인·로그아웃·내 정보, 현황 셋, 전국 인기 갱신
     "/operator/auth/login": {"POST"},
     "/operator/auth/logout": {"POST"},
     "/operator/auth/me": {"GET"},
     "/operator/libraries": {"GET"},
     "/operator/catalog": {"GET"},
     "/operator/agents": {"GET"},
+    "/operator/popular-books/refresh": {"POST"},
 }
 
 
@@ -3408,6 +3409,7 @@ OPERATOR_APIS = {
     "operatorLibraries": ("/operator/libraries", "GET"),
     "operatorCatalog": ("/operator/catalog", "GET"),
     "operatorAgents": ("/operator/agents", "GET"),
+    "operatorRefreshPopular": ("/operator/popular-books/refresh", "POST"),
 }
 
 
@@ -3456,8 +3458,8 @@ def test_operator_login_inputs_disable_autocomplete():
         assert 'autocomplete="off"' in tag, tag
 
 
-def test_operator_screen_calls_only_the_six_apis():
-    """[web-ui] 운영자 화면 내용 / 부르는 API: 로그인·로그아웃·내 정보와 현황 셋뿐이다."""
+def test_operator_screen_calls_only_its_apis():
+    """[web-ui] 운영자 화면 내용 / 부르는 API: 로그인·로그아웃·내 정보, 현황 셋, 갱신뿐이다."""
     code = _operator_code()
     assert set(re.findall(r"api\.(\w+)\(", code)) == set(OPERATOR_APIS)
     entries = _api_entries()
@@ -3469,11 +3471,11 @@ def test_operator_screen_calls_only_the_six_apis():
 def test_operator_screen_has_no_write_buttons():
     """[web-ui] 운영자 화면 내용 / 쓰기 버튼 없음.
 
-    버튼은 로그인·새로 고침·로그아웃이고 기간은 고르기 칸이다.
+    데이터를 바꾸는 버튼은 [최신 인기 도서로 갱신] 하나이고 기간은 고르기 칸이다.
     """
     html = OPERATOR_INDEX.read_text(encoding="utf-8")
     labels = {m.strip() for m in re.findall(r"<button[^>]*>\s*([^<]+?)\s*<", html)}
-    assert labels == {"로그인", "새로 고침", "로그아웃"}
+    assert labels == {"로그인", "새로 고침", "로그아웃", "최신 인기 도서로 갱신"}
     assert 'value="7d"' in html and 'value="30d"' in html
     # 고르기 목록은 기간과 에이전트 칸의 기관 고르기 둘뿐이다(polish-screens-feedback)
     assert set(re.findall(r'<select id="([\w-]+)"', html)) == {"period", "agent-library"}
@@ -3510,6 +3512,42 @@ def test_operator_empty_values_and_units():
     assert "`$${" in code and "%`" in code and "초`" in code
     for field in ("failure_rate", "available_rate", "latency_p50_ms", "latency_p95_ms", "cost_usd"):
         assert field in code
+
+
+# 전국 인기 도서 갱신 버튼(add-national-popular-books)
+
+
+def test_operator_popular_button_locks_while_running():
+    """[web-ui] 전국 인기 도서 갱신 버튼 / 누르는 동안, 실패 문구:
+    보내기 전에 잠그고 받는 중을 보이며, 끝나면 늘 푼다. 실패하면 서버 문구만 바꾼다."""
+    body = _function(_operator_code(), "refreshPopular")
+    before, after = body.split("api.operatorRefreshPopular()")
+    assert "popularRefresh.disabled = true;" in before and "받는 중이에요" in before
+    failed, finished = after.split("catch (error)")[1].split("finally")
+    assert "popularMessage.textContent = error.detail || GENERIC_ERROR;" in failed
+    assert "popularStatus" not in failed
+    assert 'error.kind === "unauthorized"' in failed and "showLogin()" in failed
+    assert "popularRefresh.disabled = false;" in finished
+    # 버튼은 다시 그리는 서지 칸 밖에 있어 [새로 고침]이 잠금을 풀지 않는다
+    html = OPERATOR_INDEX.read_text(encoding="utf-8")
+    assert '<div id="catalog"></div>' in html and 'id="popular-refresh"' in html
+
+
+def test_operator_popular_runs_only_on_click():
+    """[web-ui] 전국 인기 도서 갱신 버튼 / 눌렀을 때만: 부르는 곳은 누른 처리 하나뿐이다."""
+    code = _operator_code()
+    assert code.count("operatorRefreshPopular") == 1
+    assert len(re.findall(r"\brefreshPopular\b", code)) == 2  # 정의와 클릭 연결
+    assert 'popularRefresh.addEventListener("click", refreshPopular);' in code
+
+
+def test_operator_popular_line_by_age():
+    """[web-ui] 전국 인기 도서 갱신 버튼 / 날짜에 따른 문구"""
+    code = _operator_code()
+    assert "const POPULAR_OLD_DAYS = 30;" in code
+    line = _function(code, "popularLine")
+    assert "if (!groups.length)" in line and "아직 받지 않았어요" in line
+    assert "days_since > POPULAR_OLD_DAYS" in line and "갱신할 때예요" in line
 
 
 # 운영자 화면 다듬기(polish-screens-feedback)
@@ -3785,3 +3823,32 @@ def test_two_step_topic_follows_scope():
     assert "api.topic(query, signal, ui.scope.name)" in _code(SCOPE_CHAT_JS)
     api = (PUBLIC / "shared" / "api.js").read_text(encoding="utf-8")
     assert 'scope ? `&scope=${encodeURIComponent(scope)}` : ""' in api
+
+
+# --- 전국 인기 출처 (add-national-popular-books) ---
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node가 없으면 건너뜀")
+def test_popular_source_line():
+    """[web-ui] 전국 인기 출처 / 출처 한 줄, 출처가 없는 답 (문구)"""
+    source = "국립중앙도서관 도서관 정보나루 (2026년 12월 기준)"
+    answers = [{"popular_source": source}, {"popular_source": None}, {}]
+    script = (
+        f'import {{ popularSourceLine }} from "{SCOPE_CHAT_JS.as_uri()}";'
+        f"console.log(JSON.stringify({json.dumps(answers)}.map(popularSourceLine)));"
+    )
+    done = subprocess.run(
+        ["node", "--input-type=module", "-e", script], capture_output=True, text=True, check=True
+    )
+    assert json.loads(done.stdout) == [f"전국 인기 도서 출처: {source}", None, None]
+
+
+def test_popular_source_once_under_cards():
+    """[web-ui] 전국 인기 출처 / 출처 한 줄 (카드 바로 아래 한 번, 글자로만)"""
+    code = _code(SCOPE_CHAT_JS)
+    answer = code[code.index("function showAnswer(") :].split("function failed(")[0]
+    assert answer.count("popularSourceLine(answer)") == 1
+    cards = answer.index('cards(answer.recommendations, "recommend").strip')
+    line = answer.index('if (source) reply.append(element("p", "reply-note", source));')
+    assert cards < line < answer.index("answer.suggest_scope")
+    assert "popular_source" not in _code(CARD_JS)

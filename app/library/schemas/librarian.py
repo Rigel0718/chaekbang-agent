@@ -41,3 +41,4 @@ class AnswerPayload(BaseModel):
     recommendations: list[BookCard]
     suggest_book_request: bool
     suggest_scope: str | None = None  # 이 범위를 켜 보라는 안내(코드가 정한다)
+    popular_source: str | None = None  # 전국 인기로 고른 카드가 있을 때의 출처(코드가 정한다)

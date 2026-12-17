@@ -297,9 +297,11 @@ async def test_history_ignores_other_library_books(
 # --- 인기 ---
 
 
-async def _loaned(session: AsyncSession, library_id: int, title: str, days_ago: list[int]) -> int:
+async def _loaned(
+    session: AsyncSession, library_id: int, title: str, days_ago: list[int], **values
+) -> int:
     """대출 기록이 days_ago만큼 있는(모두 반납) 책."""
-    book = await add_held_book(session, library_id, title=title)
+    book = await add_held_book(session, library_id, title=title, **values)
     member = await add_member(session, library_id, f"M{book['id']}")
     for n, ago in enumerate(days_ago):
         holding = await add_holding(session, library_id, book["id"], f"LN{book['id']}-{n}")

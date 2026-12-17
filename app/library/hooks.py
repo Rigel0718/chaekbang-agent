@@ -8,7 +8,8 @@
 않았을 때만 건다.
 
 책 범위(`BookScope`)는 AI 사서와 주제로 찾기에서 이용자가 켜고 끄는 범위 하나다. 켜지면 범위 안의
-책만, 꺼지면 범위 밖의 책만 낸다. 공통 코드는 이름·조건·문장 판단·안내 문구를 받아 쓰고 뜻을 모른다.
+책만, 꺼지면 범위 밖의 책만 낸다. 공통 코드는 이름·조건·문장 판단·안내 문구·전국 인기 묶음을
+받아 쓰고 뜻을 모른다.
 """
 
 from collections.abc import Callable, Sequence
@@ -96,6 +97,7 @@ class BookScope:
     on_note: str  # 켜진 턴에 LLM에 주는 안내
     off_note: str  # 문장 때문에 꺼진 턴에 LLM에 주는 안내
     hint_note: str  # 범위를 켜 보라는 안내가 나가는 검색 결과의 표시
+    popular_group: str | None = None  # 켜졌을 때 쓸 전국 인기 묶음의 이름. 없으면 전체
 
     def outside(self, library_id: int) -> Select:
         return books_outside(library_id, self.inside(library_id))

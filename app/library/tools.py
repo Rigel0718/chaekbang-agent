@@ -13,7 +13,8 @@ tool 입력은 실행 기록에 남기지 않는다. 키워드에 이용자 문�
 수 있어서다. 관련 책 tool의 기관 도서 id는 개인정보가 아니라서 남긴다.
 
 관련 책 tool(`find_related_books`)은 책 id가 있으면 비슷한 책, 비우면 대화 세션의 책(실행 값
-`SESSION_BOOKS`, 대화 코드가 넘긴다)으로 최근 기록 추천이다. REST의 비슷한 책 API와 같은
+`SESSION_BOOKS`, 대화 코드가 넘긴다)으로 최근 기록 추천이다. 전국 인기로 고른 책 id는 실행 값
+`POPULAR_BOOKS`에 적어 대화 코드가 출처를 보이게 한다. REST의 비슷한 책 API와 같은
 service를 쓴다.
 
 소장 도서 검색 tool(`search_collection`)은 낱말이 있으면 주제로 찾기(`services/topic.py`, 키워드
@@ -32,10 +33,12 @@ from app.core.kdc import kdc_class_name
 from app.library.book_scope import SCOPE_TURN, ScopeTurn
 from app.library.recommendation.cards import Shelf, shelf_of
 from app.library.recommendation.lookup import find_books
+from app.library.recommendation.related import POPULAR_ALL
 from app.library.recommendation.search import Candidate, get_candidate
 from app.library.schemas.guide import DaySchedule, DayStatus, GuideRead, Span
 from app.library.services.guide import get_guide
 from app.library.services.related import (
+    POPULAR_BOOKS,
     SESSION_BOOKS,
     RelatedItem,
     related_for_session,
@@ -196,8 +199,13 @@ def related_tool(
     description: str,
     status_label: str,
     within: Callable[[int], Select] | None = None,
+    popular_group: str | None = None,
 ) -> Tool:
-    """관련 책 tool. within은 기관 도서 id 조건을 만드는 함수다."""
+    """관련 책 tool. within은 기관 도서 id 조건을 만드는 함수다.
+
+    popular_group은 전국 인기로 채울 때의 묶음이다. 없으면 켜진 책 범위의 묶음, 그것도 없으면
+    전체다.
+    """
 
     async def handler(ctx: ToolContext, data: RelatedInput) -> dict[str, Any]:
         turn: ScopeTurn | None = ctx.values.get(SCOPE_TURN)
@@ -214,7 +222,17 @@ def related_tool(
             )
         else:
             history = ctx.values.get(SESSION_BOOKS, ())
-            items = await related_for_session(ctx.session, ctx.library_id, history, within=scope)
+            group = popular_group or (turn.popular_group if turn is not None else None)
+            items = await related_for_session(
+                ctx.session,
+                ctx.library_id,
+                history,
+                within=scope,
+                popular_group=group or POPULAR_ALL,
+            )
+            noted: set[int] | None = ctx.values.get(POPULAR_BOOKS)
+            if noted is not None:
+                noted.update(i.candidate.library_book.id for i in items if i.nationally_popular)
         return await _related_results(ctx, items)
 
     return Tool(

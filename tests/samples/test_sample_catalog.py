@@ -287,15 +287,3 @@ async def test_related_scenarios_pipeline(session: AsyncSession, catalog: Sample
     assert result.last.related_inputs == (picked,)
     assert list(result.last.related) == expected
     assert result.violations == {} and result.expectation_met
-
-    llm = FakeLlm(
-        [
-            turn(call("find_related_books", {"library_book_id": None})),
-            submit("없어요", suggest=True),
-        ]
-    )
-    anything = await run_scenario(
-        session, llm, _profile(catalog), catalog, _scenario("related-anything")
-    )
-    assert anything.last.related_inputs == (None,)
-    assert anything.expectation_met

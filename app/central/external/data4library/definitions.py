@@ -83,6 +83,8 @@ AGE_PARAM = "age"
 START_PARAM = "startDt"
 END_PARAM = "endDt"
 PAGE_SIZE_PARAM = "pageSize"
+# 순위를 수천 권씩 한 번에 받아 느리다(확인 2026-12-17: 5,000권에 8~21초)
+POPULAR_REQUEST_TIMEOUT_SECONDS = 60.0
 
 
 @dataclass(frozen=True)

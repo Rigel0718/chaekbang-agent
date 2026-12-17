@@ -1,4 +1,5 @@
-// 운영자 현황판. 읽기만 한다: 로그인·로그아웃·내 정보와 현황 셋만 부르고 데이터를 바꾸는 버튼이 없다.
+// 운영자 현황판. 로그인·로그아웃·내 정보와 현황 셋을 부른다.
+// 데이터를 바꾸는 버튼은 [최신 인기 도서로 갱신] 하나이고, 눌렀을 때만 부른다.
 // 토큰은 공통 도우미의 운영자 갈래(sessionStorage)에만 둔다. 직원 토큰은 읽지도 쓰지도 않는다.
 import { api, useScreen, getToken, setToken, clearToken, GENERIC_ERROR } from "../shared/api.js";
 import { el } from "../shared/dom.js";
@@ -17,6 +18,8 @@ const STATUS_NAMES = {
   cancelled: "멈춤",
 };
 const ENRICH_NAMES = { pending: "대기", enriched: "채움", not_found: "못 찾음", mismatch: "불일치" };
+const POPULAR_NAMES = { all: "전체", children: "어린이" };
+const POPULAR_OLD_DAYS = 30; // 이보다 오래됐으면 갱신할 때라고 알린다
 const ENRICH_COMMAND = "uv run python scripts/enrich_books.py";
 const EMBED_COMMAND = "uv run python scripts/embed_books.py --incremental";
 
@@ -35,6 +38,9 @@ const boardError = document.getElementById("board-error");
 const range = document.getElementById("range");
 const librariesBox = document.getElementById("libraries");
 const catalogBox = document.getElementById("catalog");
+const popularStatus = document.getElementById("popular-status");
+const popularRefresh = document.getElementById("popular-refresh");
+const popularMessage = document.getElementById("popular-message");
 const agentsBox = document.getElementById("agents");
 const agentLibrary = document.getElementById("agent-library");
 const ALL_LIBRARIES = "";
@@ -122,7 +128,36 @@ function hint(command, text) {
   return el("div", { className: "hint", children: [el("span", { text }), el("code", { text: command })] });
 }
 
+// 저장된 전국 인기 순위 한 줄. 두 묶음은 늘 함께 바뀌어 받은 날짜가 같다.
+function popularLine(groups) {
+  if (!groups.length) return "전국 인기 도서: 아직 받지 않았어요.";
+  const counts = groups.map((group) => `${POPULAR_NAMES[group.age_group]} ${count(group.count)}권`).join(", ");
+  const line = `전국 인기 도서: ${counts} · ${groups[0].received_on}에 받음`;
+  return groups[0].days_since > POPULAR_OLD_DAYS
+    ? `${line} (${groups[0].days_since}일 지났어요. 갱신할 때예요)`
+    : line;
+}
+
+// 20초 안팎 걸린다. 버튼은 #catalog 밖에 있어 [새로 고침]으로 다시 그려도 잠긴 채로 있다.
+async function refreshPopular() {
+  popularRefresh.disabled = true;
+  popularMessage.textContent = "받는 중이에요. 1분쯤 걸릴 수 있어요.";
+  try {
+    popularStatus.textContent = popularLine(await api.operatorRefreshPopular());
+    popularMessage.textContent = "새로 받았어요.";
+  } catch (error) {
+    popularMessage.textContent = error.detail || GENERIC_ERROR;
+    if (error.kind === "unauthorized") {
+      clearToken();
+      showLogin();
+    }
+  } finally {
+    popularRefresh.disabled = false;
+  }
+}
+
 function drawCatalog(data) {
+  popularStatus.textContent = popularLine(data.popular_books);
   const notes = [];
   const pending = data.libraries.reduce((sum, lib) => sum + (lib.enrichment.pending || 0), 0);
   const missing =
@@ -281,6 +316,7 @@ form.addEventListener("submit", async (event) => {
 period.addEventListener("change", load);
 agentLibrary.addEventListener("change", drawAgents);
 refresh.addEventListener("click", load);
+popularRefresh.addEventListener("click", refreshPopular);
 logout.addEventListener("click", async () => {
   try {
     await api.operatorLogout();

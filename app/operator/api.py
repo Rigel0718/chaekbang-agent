@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter, status
 
-from app.operator.deps import CurrentOperator, Session
+from app.operator.deps import CurrentOperator, Data4Library, Session
 from app.operator.schemas import (
     AgentsOverview,
     CatalogOverview,
@@ -11,8 +11,9 @@ from app.operator.schemas import (
     OperatorLoginResponse,
     OperatorMe,
     Period,
+    PopularGroup,
 )
-from app.operator.services import auth, dashboard
+from app.operator.services import auth, dashboard, popular_books
 
 router = APIRouter(prefix="/operator", tags=["operator"])
 
@@ -41,8 +42,14 @@ async def libraries(operator: CurrentOperator, session: Session, period: Period 
 
 @router.get("/catalog", response_model=CatalogOverview)
 async def catalog(operator: CurrentOperator, session: Session):
-    """공식 서지 수, 채움 상태별 수, 벡터가 없는 책 수."""
+    """공식 서지 수, 채움 상태별 수, 벡터가 없는 책 수, 전국 인기 순위의 권수와 받은 날짜."""
     return await dashboard.catalog_overview(session)
+
+
+@router.post("/popular-books/refresh", response_model=list[PopularGroup])
+async def refresh_popular_books(operator: CurrentOperator, session: Session, client: Data4Library):
+    """전국 인기 순위를 정보나루에서 새로 받아 바꾼다(호출 2회, 하루 한 번, 20초 안팎)."""
+    return await popular_books.refresh_popular(session, client)
 
 
 @router.get("/agents", response_model=AgentsOverview)
