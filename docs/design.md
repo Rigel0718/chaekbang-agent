@@ -75,7 +75,7 @@ MVP는 작은도서관 하나에 집중하고, 독립서점은 같은 핵심 위
 - 공식 서지는 운영자가 소장 도서의 ISBN만 채운다. 사람은 예외만 보고, 대부분은 자동으로 채운다.
 - 운영자 실행은 공식 서지와 연결만 다룬다. 기관이 정한 값은 바꾸지 않는다.
 
-**패키지**: 코드도 같은 경계로 나눈다. `app/central/`(운영자), `app/library/`(기관 공통), `app/features/`(기관 개별)이고, 운영자 현황판 `app/operator/`가 `features`와 같은 높이에서 여러 기관을 집계로만 읽는다(`add-operator-dashboard`), `features → library → central → core` 방향으로만 의존한다. 공통 코드는 기능을 이름으로 부르지 않고 훅으로 사건만 알린다. 어린이 구분은 `app/features/children/`에 있고, 등록하지 않아도 공통은 그대로 동작한다. 공통 실행기 `app/agent/`는 `core`만 의존하고, 세 층이 필요하면 `agent`를 import한다.
+**패키지**: 코드도 같은 경계로 나눈다. `app/central/`(운영자), `app/library/`(기관 공통), `app/features/`(기관 개별)이고, 운영자 현황판 `app/operator/`가 `features`와 같은 높이에서 여러 기관을 집계로만 읽는다(`add-operator-dashboard`. 쓰기는 전국 인기 순위 갱신 하나), `features → library → central → core` 방향으로만 의존한다. 공통 코드는 기능을 이름으로 부르지 않고 훅으로 사건만 알린다. 어린이 구분은 `app/features/children/`에 있고, 등록하지 않아도 공통은 그대로 동작한다. 공통 실행기 `app/agent/`는 `core`만 의존하고, 세 층이 필요하면 `agent`를 import한다.
 
 **공용 PC 고려**: 일정 시간 입력이 없으면 서버가 대화 세션을 끝내고 대화 내용을 지운다. 개인정보는 대출·희망도서 때 휴대폰 번호로 로그인한 회원 세션(3분)으로만 확인하고, 추천 대화에는 개인정보를 쓰지 않는다.
 
@@ -220,6 +220,7 @@ v1(`add-librarian-agent`)에는 `search_collection`, `get_book_detail`과 어린
 | members | 이용자 회원번호, 이름, 선택 전화번호(연체 안내 연락·회원 로그인용, 기관 안에서 유일, 관리자 API에서만), 문자 수신 거부 | MVP |
 | member_sessions | 키오스크 회원 로그인 세션(토큰 해시, 3분, 키오스크 세션에 묶임) | MVP |
 | books | 공식 서지: ISBN(필수), 제목, 저자, 출판사, 출간일, 정가, 분류, 소개, 표지 URL, 부제, 목차, 시리즈명, 시리즈 키(시리즈마다 이름 맞춤 키, 응답의 시리즈 목록에서 계산), 출처, 상품 링크, 분류 원문 (기관 공통, 기관은 쓸 수 없음) | MVP |
+| national_popular_loans | 정보나루 전국 인기 순위 두 벌(전체·어린이). 순위·ISBN·대출 수·받은 날짜만. 갱신마다 통째로 바꾼다 (운영자 층) | MVP |
 | official_book_embeddings | 공식 서지 벡터 (pgvector, 1024차원). 공식 서지·모델 이름·텍스트 버전·종류마다 하나, 공식 값만으로 만들어 여러 기관이 함께 쓴다. 공식 서지 전부를 운영자가 `scripts/embed_books.py`로 적재한다 (기관 공통) | MVP |
 | book_contributors | 공식 서지의 기여자: 이름, 이름 맞춤 키, 역할(글·그림·옮김·엮음·감수·원저·그 밖), 역할 원문, 순서. 저자 원문을 출처별 해석기로 푼 파생 값이다 (기관 공통) | MVP |
 | library_books | 기관 도서: 공식 서지 연결(없어도 됨), ISBN, 파일·입력 서지 값, 채움 처리 상태, 저자 키(지은이의 이름 맞춤 키, 저장할 때 코드가 계산) | MVP |
