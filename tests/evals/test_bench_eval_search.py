@@ -69,6 +69,7 @@ async def test_table_per_library(session: AsyncSession, tmp_path: Path) -> None:
     assert sum(line.startswith("### ") for line in lines) == 2
     assert sum(line.startswith("| 종류") for line in lines) == 2
     assert sum(line.startswith("| 오타 질의") for line in lines) == 2
+    assert sum(line.startswith("| 바른 짧은 말") for line in lines) == 2
     kinds = [s.kind for s in summarize(reports[0].new)]
     start = next(i for i, line in enumerate(lines) if line.startswith("| 종류")) + 2
     rows = lines[start : lines.index("", start)]

@@ -28,6 +28,8 @@ Python의 `\\s`와 PostgreSQL의 `\\s`는 다르다. PostgreSQL은 줄바꿈 없
   겹받침과 이중 모음도 나눈다. 두벌식에서 `ㅘ`는 `ㅗ`, `ㅏ`를 차례로 쳐서 만들기 때문이다.
   된소리(`ㄲ`)는 한 자판이라 둔다. SQL 쪽은 마이그레이션이 만드는 `ko_jamo`, `ko_jamo_starts`
   함수이고, 표가 같아야 한다. 테스트가 DB에서 두 쪽을 비교한다.
+- `SYLLABLE_END_PATTERN`, `FIRST_TWO_PATTERN`: 자모 키에서 글자가 끝나는 자리와 첫 두 글자를 찾는
+  정규식. 두 글자 이하 질의의 찾기가 온 글자로 맞았는지 볼 때 쓴다. 저장한 키는 그대로 쓴다.
 - `kdc_key`: 분류기호 표기를 KDC 숫자 문자열(`813.7`)로 맞춘다.
 - `korean_order`: 서명 정렬 순서(가나다). 기호·공백, 숫자, 한글, 영문 순서이고 영문은 대소문자를
   가리지 않는다(같으면 소문자 먼저). 숫자는 글자 순서다(`가나다 10` < `가나다 2`). DB 기본 collation
@@ -164,6 +166,19 @@ def decompose_jamo(value: str) -> str:
 def jamo(value: str) -> str:
     """비교용 자모 키: `compact` 뒤 자모로 푼다."""
     return decompose_jamo(compact(value))
+
+
+# 자모 키에서 글자 경계를 본다. Python `re`와 PostgreSQL 정규식에서 같은 뜻이다(테스트가 비교한다).
+# 다음이 모음이거나 모음이 따르지 않는 자음이면 아직 글자 중간이다(`마` 뒤의 `만`의 ㄴ, `과`의 ㅏ).
+SYLLABLE_END_PATTERN = "(?![ㅏ-ㅣ]|[ㄱ-ㅎ](?![ㅏ-ㅣ]))"
+# 앞의 두 글자: 한글은 초성, 중성, 종성(모음이 따르지 않는 자음), 그 밖의 글자는 한 자씩이다.
+FIRST_TWO_PATTERN = "^(?:(?:[ㄱ-ㅎ][ㅏ-ㅣ]+(?:[ㄱ-ㅎ](?![ㅏ-ㅣ]))*|[^ㄱ-ㅣ])){2}"
+_LOOSE_JAMO = re.compile("[ㄱ-ㅣ]")
+
+
+def has_loose_jamo(value: str) -> bool:
+    """낱자모가 있는가. 아직 입력 중인 글자(`데ㅁ`)로 본다."""
+    return _LOOSE_JAMO.search(value) is not None
 
 
 def jamo_spaced(value: str) -> str:

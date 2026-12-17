@@ -16,7 +16,7 @@ MVP 대상은 작은도서관이다. 독립서점은 2단계 '모드'(대출 대
 ## 현재 단계
 
 <!-- 이 절은 세 줄까지만. 결정·수치·미룬 일은 docs/roadmap.md에 쓴다. -->
-진행 중: 없음 · 끝난 최근 change: `add-national-popular-books`(대출 기록이 없어도 전국 인기 중 가진 책을 추천) · 다음: `improve-short-title-search`(propose 전)
+진행 중: 없음 · 끝난 최근 change: `improve-short-title-search`(두 글자 이하 서명·저자 찾기의 무관한 결과 줄이기) · 다음: `add-discord-admin-bot`(propose 전)
 change 순서와 상태, 확정된 기본값(임베딩 텍스트, 주제로 찾기, 비슷한 책, 최근 기록), 미룬 일은 `docs/roadmap.md`에 있다.
 
 ## OpenSpec 작업 규칙
