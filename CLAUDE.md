@@ -16,7 +16,7 @@ MVP 대상은 작은도서관이다. 독립서점은 2단계 '모드'(대출 대
 ## 현재 단계
 
 <!-- 이 절은 세 줄까지만. 결정·수치·미룬 일은 docs/roadmap.md에 쓴다. -->
-진행 중: 없음 · 끝난 최근 change: `add-registration-candidates`([도서 등록] 탭: 등록 후보 → 도서 정보 확인 → 등록) · 다음: `finish-registration-review`(가칭, propose 전)
+진행 중: 없음 · 끝난 최근 change: `finish-registration-review`(등록 흐름 마무리: 소개 고치기, 추천 준비, 이미 있는 책 바로 추가, 예전 등록 창 제거) · 다음: `docs/roadmap.md`에서 고름
 change 순서와 상태, 확정된 기본값(임베딩 텍스트, 주제로 찾기, 비슷한 책, 최근 기록), 미룬 일은 `docs/roadmap.md`에 있다.
 
 ## OpenSpec 작업 규칙
