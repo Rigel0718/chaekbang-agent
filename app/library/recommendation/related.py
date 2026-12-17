@@ -145,11 +145,12 @@ async def _kdc_part(
     order: KdcOrder,
     model_name: str | None,
     weights: Mapping[TextKind, float] | None,
+    fill: bool,
 ) -> list[int]:
     if order == "vector":
         if model_name is None:
             raise ValueError("KDC 벡터 순서에는 모델 이름이 필요하다")
-        return await neighbor_ranking(
+        near = await neighbor_ranking(
             session,
             model_name,
             library_id,
@@ -158,6 +159,19 @@ async def _kdc_part(
             depth=depth,
             weights=weights,
         )
+        if not fill or len(near) >= depth:
+            return near
+        # 모자라면 벡터가 있는 책은 모두 나왔다. 남은 책은 벡터가 없는 책이다
+        rest = await _in_title_order(
+            session,
+            library_id,
+            within,
+            library_book_id,
+            depth - len(near),
+            condition,
+            LibraryBook.id.not_in(near),
+        )
+        return [*near, *rest]
     return await _in_title_order(session, library_id, within, library_book_id, depth, condition)
 
 
@@ -172,12 +186,14 @@ async def kdc_ranking(
     order: KdcOrder = "title",
     model_name: str | None = None,
     weights: Mapping[TextKind, float] | None = None,
+    fill: bool = True,
 ) -> list[int]:
     """기준 책과 KDC가 같은 단위인 책. KDC는 표시 값이다.
 
     단위: `section` 세목(소수점 첫째 자리까지, 없으면 세 자리), `three` 앞 세 자리, `nested` 같은
     세목을 먼저 두고 그다음 세 자리만 같은 책. 순서: `title` 서명 정렬 순서, `vector` 기준 책 저장
-    벡터와 가까운 순서(model_name이 필요하다).
+    벡터와 가까운 순서(model_name이 필요하다). `vector`에서 벡터가 없는 책은 그 뒤에 서명 순으로
+    두고, 기준 책에 벡터가 없으면 모두 서명 순이다. fill이 False면 벡터가 없는 책을 두지 않는다.
     """
     value = await _base_value(session, library_id, library_book_id, _KDC_SHOWN)
     section, three = kdc_section(value), kdc_three(value)
@@ -191,6 +207,7 @@ async def kdc_ranking(
         "order": order,
         "model_name": model_name,
         "weights": weights,
+        "fill": fill,
     }
     if level == "section":
         return await _kdc_part(session, library_id, library_book_id, same_section, **part)
@@ -353,7 +370,7 @@ class SimilarSettings:
     weights: Mapping[TextKind, float] = field(default_factory=lambda: {TextKind.FULL: 1.0})
     category_scope: bool = False  # 벡터 이웃을 같은 외부 분류 안으로 좁힌다
     kdc_level: KdcLevel = "section"  # 같은 KDC의 단위
-    kdc_order: KdcOrder = "title"  # 같은 단위 안의 순서
+    kdc_order: KdcOrder = "vector"  # 같은 단위 안의 순서(improve-similar-books)
     kdc_scope: bool = False  # 진단: 벡터 이웃을 같은 KDC 단위 안으로 좁힌다
     depth: int = RELATED_DEPTH
     rrf_k: int = RRF_K
@@ -434,6 +451,7 @@ async def kdc_scoped_ranking(
         order="vector",
         model_name=model_name,
         weights=settings.weights,
+        fill=False,
     )
 
 

@@ -1,6 +1,6 @@
 # 벤치 평가
 
-실제 작은도서관 규모의 소장 도서에서 서명·저자 찾기, 운영 분석 답, 대화 추천 규칙이 지켜지는지 잰다. 이 셋(`search`, `admin`, `chat`)은 라벨을 쓰지 않고, 추천이 요청에 맞는지는 저장된 chat 실행에 라벨을 달아 따로 잰다(`fit`). 벤치용 DB(`chaekbang_bench`)의 평가 기관 둘로 돈다. 스펙은 `platform/bench-agent-evals`이다.
+실제 작은도서관 규모의 소장 도서에서 서명·저자 찾기, 운영 분석 답, 대화 추천 규칙이 지켜지는지 잰다. 이 셋(`search`, `admin`, `chat`)은 라벨을 쓰지 않고, 추천이 요청에 맞는지는 저장된 chat 실행에 라벨을 달아 따로 잰다(`fit`). 비슷한 책의 설정 비교도 라벨로 잰다(`similar`). 벤치용 DB(`chaekbang_bench`)의 평가 기관 둘로 돈다. 스펙은 `platform/bench-agent-evals`이다.
 
 | 기관 | 코드 | 기관 도서 | 회원 | 대출 |
 | --- | --- | ---: | ---: | ---: |
@@ -79,6 +79,23 @@ uv run python -m evals.bench_eval.fit score <실행 폴더 이름>             #
   - 기준선(v10, `20261211-192431-chat-gpt-6-luna`): 카드 110장(등급 2/1/0 96/13/1, 등급 2 87%), 카드 4장 이상 12/25(48%), 등급 0·1 카드 7장/11항목(0.64). 다시 내려면 `uv run python -m evals.bench_eval.fit score 20261211-192431-chat-gpt-6-luna`
   - v12(`20261217-015100`, `20261217-015633` 두 번의 합): 카드 251장(등급 2/1/0 217/30/4, 등급 2 86%), 카드 4장 이상 42/44(95%), 등급 0·1 카드 20장/28항목(0.71). 안 맞는 책이 는 v11과 통과 기준은 change `improve-librarian-picks`의 design
 - **백업**: 라벨(`data/labels/chat.json`)은 다시 만들 수 없고 저장소에도 없다. 라벨을 넣은 뒤와 검수한 뒤에 저장소 밖으로 복사한다.
+
+## similar: 비슷한 책의 설정 비교
+
+같은 KDC 세목 안의 순서(서명 순, 내용 순)를 라벨로 비교한다. LLM, 외부 API, 임베딩 서버를 쓰지 않고 벤치용 DB는 `pool`만 읽기 전용으로 쓴다.
+
+```bash
+uv run python -m evals.bench_eval.similar pool                       # 기준 책과 라벨 대상(기관마다 60권)
+uv run python -m evals.bench_eval.similar apply <실행> <초안.json>     # {"항목 id": {"책 키": 등급}}
+uv run python -m evals.bench_eval.similar review <실행>              # 고정 표본 24건 http://127.0.0.1:8765
+uv run python -m evals.bench_eval.similar score <실행>               # similar-summary.md, similar.json
+```
+
+- **결과는 제품 함수**(`similar_for_book`)로 구한다. 범위(어린이·일반)와 판본 합치기가 제품과 같다.
+- **라벨을 달기 전에 `results.json`을 열지 않는다.** 어느 설정이 낸 책인지는 거기에만 있다. 등급과 검수 방식은 `fit`과 같다.
+- 시험과 앞선 채점에 쓴 기준 책은 고르지 않는다(`used_books`). 다시 잴 때는 씨앗 값과 함께 쓴 책도 더한다.
+- **백업**: 라벨은 `data/labels/similar.json`이고 실행 폴더의 채점 결과도 이름이 `similar.json`이다. 저장소 밖으로 복사할 때 서로 덮지 않게 이름을 나눈다.
+- 결과(2026-12-17, `20261217-215209-similar`, 120권, 라벨 802건, 표본 일치율 96%): 내용 순이 nDCG@5 0.824 → 0.870(+0.047, 구간 +0.012 ~ +0.082, 39·58·23), 등급 0은 94 → 80권이다. 글혜윰은 0.755 → 0.842, 일원1동은 0.892 → 0.898(차이 없음)이다. 먼저 잰 30권(`20261217-211619-similar`)은 통과 기준을 넘지 못했다. 자세한 표는 change `improve-similar-books`의 design.
 
 ## 첫 실행 (2026-12-11, `gpt-6-luna`)
 

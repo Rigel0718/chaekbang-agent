@@ -150,6 +150,19 @@ async def test_children_base_narrows(
     assert found == [ids["kid_near"]]
 
 
+async def test_children_base_narrows_new_books(
+    session: AsyncSession, library_a: Tenant, children_scope: None
+) -> None:
+    """[features/children] 어린이 기준 책의 관련 책 범위 / 같은 분류의 벡터 없는 새 책도 좁힌다."""
+    base = await unlinked(session, library_a.id, "기준 그림책", kdc="813.8")
+    await add_audience(session, library_a.id, base, "children")
+    await load_product(session, library_a.id, {})
+    kid = await unlinked(session, library_a.id, "새 그림책", kdc="813.8")
+    await add_audience(session, library_a.id, kid, "children")
+    await unlinked(session, library_a.id, "가 새 일반책", kdc="813.8")
+    assert _book_ids(await similar_for_book(session, library_a.id, base)) == [kid]
+
+
 async def test_children_base_narrows_api(
     kiosk_client: AsyncClient, session: AsyncSession, library_a: Tenant, children_scope: None
 ) -> None:

@@ -106,13 +106,15 @@ async def similar_for_book(
     library_book_id: int,
     *,
     within: Select | None = None,
+    settings: SimilarSettings | None = None,
 ) -> list[RelatedItem]:
     """기준 책과 비슷한, 그 기관의 추천 가능한 책.
 
-    기준 책이 그 기관의 찾을 수 있는 책이 아니면 NotFoundError다.
+    기준 책이 그 기관의 찾을 수 있는 책이 아니면 NotFoundError다. settings는 설정을 비교하는
+    평가(`evals/bench_eval/similar.py`)만 넘긴다.
     """
     await get_findable(session, library_id, library_book_id)
-    settings = SimilarSettings()
+    settings = settings or SimilarSettings()
     ranked = await find_similar(
         session,
         get_settings().embedding_model,
