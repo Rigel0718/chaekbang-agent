@@ -37,7 +37,6 @@ TENANT_TABLES: set[str] = {
     "library_books",
     "library_book_audiences",
     "holdings",
-    "holding_imports",
     "registration_candidates",
     "members",
     "member_sessions",

@@ -18,7 +18,6 @@ from app.library.models.catalog import LibraryBook
 from app.library.recommendation.embeddings import (
     book_vectors,
     held_official_ids,
-    missing_official_descriptions,
     neighbors_of,
     run_library_embedding,
     similar_books,
@@ -187,7 +186,7 @@ async def test_incremental_encodes_new_official_only(
 
 async def test_later_linked_book(session: AsyncSession, library_a: Tenant) -> None:
     """[catalog/book-embeddings] 전체 적재와 증분 적재 / 나중에 연결된 책"""
-    (own_id,) = await _own_books(session, library_a.id, 1)
+    own_id = (await add_held_book(session, library_a.id, title="소개 없는 책"))["id"]
     await _load_both(session, FakeEmbedder(), full=True)
     book = await _official(session, title="이제 연결된 책")
     await session.execute(
@@ -366,6 +365,17 @@ async def test_linked_book_uses_official_vector_only(
     assert await _own_rows(session) == []
 
 
+async def test_linked_book_with_own_description(session: AsyncSession, library_a: Tenant) -> None:
+    """[catalog/book-embeddings] 적재 대상 / 소개를 고친 책"""
+    edited, plain = await _official(session), await _official(session)
+    mine = await _hold(session, library_a.id, edited, description="고친 소개")
+    await _hold(session, library_a.id, plain)
+    official, own = await _load_both(session, FakeEmbedder(), full=True, library_id=library_a.id)
+    assert (official.encoded, own.encoded) == (1, 1)
+    assert [r["book_id"] for r in await _official_rows(session)] == [plain["id"]]
+    assert [r["library_book_id"] for r in await _own_rows(session)] == [mine["id"]]
+
+
 async def test_shared_book_encoded_once(
     session: AsyncSession, library_a: Tenant, library_b: Tenant
 ) -> None:
@@ -444,7 +454,6 @@ async def test_official_without_description_ignores_library_description(
     embedder = FakeEmbedder()
     await _load_official(session, embedder, full=True)
     assert embedder.document_calls == [["소개 없는 공식"]]
-    assert await missing_official_descriptions(session) == (1, 1)
 
 
 async def test_editing_library_values_changes_nothing(
@@ -460,8 +469,11 @@ async def test_editing_library_values_changes_nothing(
         ),
         {"id": library_book["id"]},
     )
+    hashes = [r["content_hash"] for r in await _official_rows(session)]
     official, own = await _load_both(session, FakeEmbedder(), full=False)
-    assert (official.encoded, own.encoded) == (0, 0)
+    # 소개를 고친 책은 그 기관의 벡터를 따로 갖는다
+    assert (official.encoded, own.encoded) == (0, 1)
+    assert [r["content_hash"] for r in await _official_rows(session)] == hashes
 
 
 # --- 조회 ---
@@ -548,6 +560,29 @@ async def test_similar_books_shared_book_once(
     assert [(f.library_book.id, f.library_book.library_id) for f in found] == [
         (mine["id"], library_a.id)
     ]
+
+
+async def test_similar_books_with_own_description(
+    session: AsyncSession, library_a: Tenant, library_b: Tenant
+) -> None:
+    """[catalog/book-embeddings] 기관 범위 유사도 조회 / 소개를 고친 책은 그 기관의 벡터로,
+    소개를 고쳤지만 벡터가 아직 없음"""
+    book = await _official(session, title="함께 가진 책", description="공식 소개")
+    mine = await _hold(session, library_a.id, book, description="고친 소개")
+    theirs = await _hold(session, library_b.id, book)
+    embedder = FakeEmbedder(
+        vectors={"질의": unit(1), "고친": toward(0.9), "공식 소개": toward(0.3)}
+    )
+
+    async def found(library: Tenant) -> list[tuple[int, float]]:
+        books = await similar_books(session, embedder, library_id=library.id, query="질의")
+        return [(b.library_book.id, round(b.similarity, 3)) for b in books]
+
+    await _load_official(session, embedder, full=True)
+    assert (await found(library_a), await found(library_b)) == ([], [(theirs["id"], 0.3)])
+    await _load_own(session, embedder, full=True)
+    assert await found(library_a) == [(mine["id"], 0.9)]
+    assert await found(library_b) == [(theirs["id"], 0.3)]
 
 
 async def test_similar_books_drop_withdrawn(session: AsyncSession, library_a: Tenant) -> None:

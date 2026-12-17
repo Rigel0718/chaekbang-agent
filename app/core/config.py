@@ -192,6 +192,8 @@ class Settings(BaseSettings):
     embedding_batch_size: int = 4
     embedding_timeout_seconds: float = 600.0  # CPU에서 512토큰 32권에 2분쯤 걸린다
     # 서비스 중 질의 인코딩. 꺼지거나 느리면 키워드 순위로 내려간다.
+    # 관리자 화면의 벡터 준비가 한 권을 기다리는 시간. CPU에서 한 권에 약 1.5초
+    embedding_build_timeout_seconds: float = 30.0
     embedding_query_timeout_seconds: float = 2.0  # 질의 하나는 CPU에서 약 0.2초
     embedding_query_pause_seconds: float = 30.0  # 실패 뒤 이 시간 동안 서버를 부르지 않는다
 

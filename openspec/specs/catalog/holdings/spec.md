@@ -43,7 +43,7 @@
 - **THEN** 201로 등록된다
 
 ### Requirement: 입수 구분
-사본마다 입수 구분(`acquisition_type`)을 MUST 기록한다. 값은 `purchased`(매입·공식 납품), `donated`(기증), `unknown`(알 수 없음) 세 가지다. `unknown`은 도서 목록 가져오기에서만 생기고, 직접 등록에서는 422로 거부한다. 같은 책이라도 기관마다, 사본마다 입수 경로가 다를 수 있으므로 입수 구분은 도서가 아니라 사본에 둔다.
+사본마다 입수 구분(`acquisition_type`)을 MUST 기록한다. 값은 `purchased`(매입·공식 납품), `donated`(기증), `unknown`(알 수 없음) 세 가지다. `unknown`은 등록 후보의 등록에서만 생기고, 사본 등록 API(`POST /holdings`)에서는 422로 거부한다. 같은 책이라도 기관마다, 사본마다 입수 경로가 다를 수 있으므로 입수 구분은 도서가 아니라 사본에 둔다.
 - **매입·납품 사본(`purchased`)**
   - 구입가(`purchase_price`)가 필수다. 0 이상의 정수(원 단위)이고, 실제로 산 가격이라 도서의 정가와 다를 수 있다.
   - ISBN이 있는 도서로만 등록할 수 있다.
@@ -99,7 +99,7 @@
 
 ### Requirement: 사본 상태
 사본 상태는 `available`, `on_loan`, `lost`, `damaged`, `withdrawn`(제적) 중 하나만 MUST 허용한다.
-- `on_loan`은 대출과 반납으로만 바뀐다. 파일 등록은 새 사본을 `available`로만 만들고 있는 사본의 상태를 바꾸지 않는다. 사본 수정 API로 `on_loan`을 지정하거나 `on_loan`에서 다른 상태로 바꾸면 409를 돌려준다.
+- `on_loan`은 대출과 반납으로만 바뀐다. 등록 후보의 등록은 새 사본을 `available`로만 만들고 있는 사본의 상태를 바꾸지 않는다. 사본 수정 API로 `on_loan`을 지정하거나 `on_loan`에서 다른 상태로 바꾸면 409를 돌려준다.
 - 관리자는 `available`, `lost`, `damaged`, `withdrawn` 사이에서 상태를 바꿀 수 있다.
 - 제적 사본은 빌릴 수 없고 소장 권수에 들어가지 않는다.
 
@@ -124,7 +124,7 @@
 - **THEN** 상태가 `withdrawn`이 된다
 
 #### Scenario: 파일 등록은 대출 중을 만들지 않음
-- **WHEN** 대출 상태 칸이 `대출중`인 행이 든 파일을 적용하면
+- **WHEN** 대출 상태 칸이 `대출중`인 행이 든 파일을 올려 등록하면
 - **THEN** 그 행의 새 사본은 `available`이고 대출 기록은 생기지 않는다
 
 ### Requirement: 사본 조회

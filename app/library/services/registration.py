@@ -6,16 +6,20 @@
 `_expected_numbers`가 계산하며, 화면에 보이는 번호와 등록하는 번호가 이 함수 하나에서 나온다.
 """
 
+from collections import defaultdict
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
 from enum import StrEnum
 from typing import Any
 
 from sqlalchemy import (
+    CHAR,
     ColumnElement,
     Numeric,
     and_,
     case,
+    cast,
     delete,
     exists,
     func,
@@ -40,15 +44,21 @@ from app.central.official_books import create_official, find_official
 from app.core import clock
 from app.core.errors import ConflictError, InvalidRequestError, UnavailableError
 from app.core.tenancy import get_owned
-from app.core.text import add_to_number
+from app.core.text import add_to_number, clean_spaces
 from app.library.hooks import notify_official_changed
-from app.library.importing.columns import TITLE_OR_ISBN, find_header
+from app.library.importing.columns import find_header
 from app.library.importing.errors import ImportFileError
 from app.library.importing.reader import read_table
 from app.library.importing.rows import DUPLICATE_IN_FILE, ParsedRow, parse_rows
-from app.library.models.catalog import AcquisitionType, Holding, HoldingSource, LibraryBook
+from app.library.models.catalog import (
+    AcquisitionType,
+    Holding,
+    HoldingSource,
+    HoldingStatus,
+    LibraryBook,
+)
 from app.library.models.registration import CandidateOrigin, LookupStatus, RegistrationCandidate
-from app.library.services.holding_imports import OVERLAPPED, lock_library, register_rows
+from app.library.services.book_registration import OVERLAPPED, lock_library, register_rows
 from app.library.services.library_books import connect_official
 
 LABEL = "등록할 책"
@@ -108,12 +118,45 @@ _group = case(
 )
 
 
+# 등록하면 사본이 더해질 이미 있는 책. 등록의 도서 찾기(`book_registration._find_book`)와 같은
+# 규칙이고, 확인을 마쳐 어느 책인지 정해진 후보만 본다
+_isbn = cast(func.coalesce(C.found["isbn"].astext, C.isbn), CHAR(13))
+_settled = and_(
+    LibraryBook.library_id == C.library_id,
+    C.lookup_status.in_((LookupStatus.FOUND, LookupStatus.INPUT_ONLY)),
+)
+_held_by_isbn = and_(_settled, LibraryBook.isbn == _isbn)
+
+
+def _spaces_cleaned(column) -> ColumnElement[str]:  # noqa: ANN001
+    return func.btrim(func.regexp_replace(column, r"\s+", " ", "g"))
+
+
+_held_by_title = and_(
+    _settled,
+    _isbn.is_(None),
+    LibraryBook.isbn.is_(None),
+    _spaces_cleaned(LibraryBook.title) == C.title,
+    _spaces_cleaned(LibraryBook.author) == C.author,
+)
+
+
+@dataclass(frozen=True)
+class HeldBook:
+    library_book_id: int
+    title: str
+    author: str
+    publisher: str | None
+    copies: int  # 제적을 뺀 지금 권수
+
+
 @dataclass(frozen=True)
 class CandidateView:
     candidate: RegistrationCandidate
     group: CandidateGroup
     reasons: list[Reason]
-    expected_number: str | None  # 등록번호가 비었을 때 등록하면 받을 번호
+    expected_number: str | None  # 등록번호가 비었을 때 등록하면 받을 번호. 여러 권이면 첫 번호
+    held: HeldBook | None  # 이미 있는 책이면 그 책
 
 
 async def _expected_numbers(
@@ -122,7 +165,8 @@ async def _expected_numbers(
     """등록번호가 빈 후보가 등록하면 받을 번호.
 
     그 기관의 사본과 후보에 적힌 번호 중 끝 숫자의 값이 가장 큰 것의 다음부터 매기므로 이미 있는
-    번호와 겹칠 수 없다. 등록은 `ready`만 하므로 `ready`가 먼저 받는다.
+    번호와 겹칠 수 없다. 등록은 `ready`만 하므로 `ready`가 먼저 받는다. 여러 권이면 첫 번호이고 그
+    다음 후보는 권수만큼 뒤의 번호를 받는다.
     """
     if not candidate_ids:
         return {}
@@ -139,7 +183,8 @@ async def _expected_numbers(
         .order_by(trailing.cast(Numeric).desc(), numbers.c.number)
         .limit(1)
     )
-    place = func.row_number().over(order_by=((_group != CandidateGroup.READY.value), C.id))
+    order = ((_group != CandidateGroup.READY.value), C.id)
+    place = func.sum(C.copies).over(order_by=order) - C.copies + 1
     ranked = (
         select(C.id, place.label("place"))
         .where(C.library_id == library_id, C.accession_number.is_(None))
@@ -152,6 +197,55 @@ async def _expected_numbers(
         else add_to_number(FIRST_NUMBER, place - 1)
         for candidate_id, place in rows.all()
     }
+
+
+async def _held_books(
+    session: AsyncSession, library_id: int, candidate_ids: list[int]
+) -> dict[int, HeldBook]:
+    if not candidate_ids:
+        return {}
+    books: dict[int, LibraryBook] = {}
+    for same_book in (_held_by_isbn, _held_by_title):
+        rows = await session.execute(
+            select(C.id, LibraryBook)
+            .join(LibraryBook, same_book)
+            .where(C.library_id == library_id, C.id.in_(candidate_ids))
+            .order_by(LibraryBook.id)
+        )
+        books |= {candidate_id: book for candidate_id, book in rows.all()}
+    counted = await session.execute(
+        select(Holding.library_book_id, func.count())
+        .where(
+            Holding.library_id == library_id,
+            Holding.library_book_id.in_({book.id for book in books.values()}),
+            Holding.status != HoldingStatus.WITHDRAWN,
+        )
+        .group_by(Holding.library_book_id)
+    )
+    copies = {book_id: count for book_id, count in counted.all()}
+    return {
+        candidate_id: HeldBook(
+            library_book_id=book.id,
+            title=book.shown("title"),
+            author=book.shown("author"),
+            publisher=book.shown("publisher"),
+            copies=copies.get(book.id, 0),
+        )
+        for candidate_id, book in books.items()
+    }
+
+
+async def count_ready_copies(session: AsyncSession, library_id: int) -> tuple[int, int]:
+    """(등록하면 늘어날 사본, 그중 이미 있는 책의 사본)."""
+    held = or_(exists().where(_held_by_isbn), exists().where(_held_by_title))
+    row = await session.execute(
+        select(
+            func.coalesce(func.sum(C.copies), 0),
+            func.coalesce(func.sum(C.copies).filter(held), 0),
+        ).where(C.library_id == library_id, _group == CandidateGroup.READY.value)
+    )
+    total, of_held = row.one()
+    return total, of_held
 
 
 async def _read(
@@ -168,12 +262,19 @@ async def _read(
     expected = await _expected_numbers(
         session, library_id, [row[0].id for row in found if row[0].accession_number is None]
     )
+    held = await _held_books(session, library_id, [row[0].id for row in found])
     views = []
     for candidate, group, *flags in found:
         reasons = [r for r, on in zip(REASON_CONDITIONS, flags, strict=True) if on]
         shown = reasons if group == CandidateGroup.REVIEW else []
         views.append(
-            CandidateView(candidate, CandidateGroup(group), shown, expected.get(candidate.id))
+            CandidateView(
+                candidate,
+                CandidateGroup(group),
+                shown,
+                expected.get(candidate.id),
+                held.get(candidate.id),
+            )
         )
     return views
 
@@ -209,8 +310,19 @@ async def list_candidates(
 # --- 더하기, 고치기, 지우기 ---
 
 
+def clean_description(value: str | None) -> str | None:
+    """소개는 줄바꿈이 뜻이 있어 앞뒤 공백만 빼고 줄바꿈 글자를 맞춘다. 빈 값은 None."""
+    return (value or "").replace("\r\n", "\n").replace("\r", "\n").strip() or None
+
+
+def _edited_description(candidate: RegistrationCandidate) -> str | None:
+    """관리자가 고친 소개. 찾은 소개와 같으면 고친 것이 아니다."""
+    found = clean_description(candidate.found["description"]) if candidate.found else None
+    return candidate.description if candidate.description != found else None
+
+
 def _settle_acquisition(candidate: RegistrationCandidate) -> None:
-    """파일 등록과 같은 규칙: 기증처만 있으면 기증이고, 매입에는 기증처를 두지 않는다."""
+    """파일 읽기와 같은 규칙: 기증처만 있으면 기증이고, 매입에는 기증처를 두지 않는다."""
     if candidate.acquisition_type is None and candidate.donor is not None:
         candidate.acquisition_type = AcquisitionType.DONATED
     if candidate.acquisition_type == AcquisitionType.PURCHASED:
@@ -226,16 +338,69 @@ async def _ensure_accession_free(
     if except_id is not None:
         query = query.where(C.id != except_id)
     if await session.scalar(query) is not None:
-        raise ConflictError(f"등록할 책에 이미 있는 등록번호예요: {number}")
+        raise ConflictError(f"등록할 책 중에 같은 등록번호가 있어요: {number}")
+
+
+def _check_copies(copies: int, number: str | None) -> None:
+    if copies > 1 and number is not None:
+        raise InvalidRequestError("2권 이상이면 등록번호를 비워 주세요. 등록할 때 차례로 매겨요.")
+
+
+async def _use_held(
+    session: AsyncSession, library_id: int, candidates: Sequence[RegistrationCandidate]
+) -> None:
+    """이미 있는 책은 외부에서 확인하지 않고 기존 도서 정보로 정한다.
+
+    ISBN이 같으면 그 책이고(적은 도서명이 다르면 잘못 적은 ISBN일 수 있어 확인에 맡긴다), ISBN이
+    비었으면 도서명·저자가 같은 책이 하나뿐일 때 그 책이다. 공식 서지가 없는 책은 `found`를 만들 수
+    없어 입력한 정보로 정하고, 빈 도서명·저자를 기존 값으로 채운다.
+    """
+    isbns = {c.isbn for c in candidates if c.isbn}
+    titles = {c.title for c in candidates if not c.isbn and c.title and c.author}
+    rows = await session.scalars(
+        select(LibraryBook).where(
+            LibraryBook.library_id == library_id,
+            or_(LibraryBook.isbn.in_(isbns), _spaces_cleaned(LibraryBook.title).in_(titles)),
+        )
+    )
+    by_isbn: dict[str, LibraryBook] = {}
+    by_title: dict[tuple[str, str], list[LibraryBook]] = defaultdict(list)
+    for book in rows:
+        if book.isbn:
+            by_isbn[book.isbn] = book
+        by_title[clean_spaces(book.title), clean_spaces(book.author)].append(book)
+
+    for candidate in candidates:
+        if candidate.isbn:
+            book = by_isbn.get(candidate.isbn)
+            if book is None or (
+                candidate.title and not same_book_title(candidate.title, book.shown("title"))
+            ):
+                continue
+        else:
+            same = by_title.get((candidate.title or "", candidate.author or ""), [])
+            if len(same) != 1:
+                continue
+            book = same[0]
+        candidate.isbn = book.isbn
+        if book.book is not None:
+            candidate.lookup_status = LookupStatus.FOUND
+            candidate.found = FoundBook.from_official(book.book).to_json()
+        else:
+            candidate.lookup_status = LookupStatus.INPUT_ONLY
+            candidate.title = candidate.title or book.title
+            candidate.author = candidate.author or book.author
 
 
 async def add_candidate(
     session: AsyncSession, library_id: int, values: dict[str, Any]
 ) -> CandidateView:
+    _check_copies(values.get("copies", 1), values.get("accession_number"))
     await lock_library(session, library_id)
     await _ensure_accession_free(session, library_id, values.get("accession_number"))
     candidate = C(library_id=library_id, origin=CandidateOrigin.MANUAL, **values)
     _settle_acquisition(candidate)
+    await _use_held(session, library_id, [candidate])
     session.add(candidate)
     await session.commit()
     return await _view(session, library_id, candidate.id)
@@ -281,7 +446,7 @@ async def add_file(
     """파일의 행을 후보로 더한다. 이미 소장했거나 겹친 등록번호와 읽지 못한 행은 수만 센다."""
     try:
         table = read_table(filename, content)
-        match = find_header(table, required=TITLE_OR_ISBN)
+        match = find_header(table)
     except ImportFileError as exc:
         raise InvalidRequestError(exc.message, **exc.extra) from exc
 
@@ -299,7 +464,8 @@ async def add_file(
         )
     )
     result = FileResult()
-    for row in parse_rows(table, match, TITLE_OR_ISBN):
+    added = []
+    for row in parse_rows(table, match):
         if row.skip_reason is not None:
             if row.skip_reason.startswith(DUPLICATE_IN_FILE):
                 result.duplicated += 1
@@ -310,8 +476,10 @@ async def add_file(
         elif row.accession_number in waiting:
             result.duplicated += 1
         else:
-            session.add(_from_row(library_id, row))
-            result.added += 1
+            added.append(_from_row(library_id, row))
+    result.added = len(added)
+    await _use_held(session, library_id, added)
+    session.add_all(added)
     await session.commit()
     return result
 
@@ -336,7 +504,10 @@ async def _owned_for_change(
 async def update_candidate(
     session: AsyncSession, library_id: int, candidate_id: int, changes: dict[str, Any]
 ) -> CandidateView:
-    """입력 값을 고친다. 도서명·저자·ISBN이 바뀌면 찾은 정보를 지우고 확인 전으로 돌린다."""
+    """입력 값을 고친다. 도서명·저자·ISBN이 바뀌면 찾은 정보를 지우고 확인 전으로 돌린다.
+
+    찾은 정보를 지울 때는 그것을 보고 고친 소개도 지운다. 함께 보낸 소개는 새로 적은 것이라 남는다.
+    """
     candidate = await _owned_for_change(session, library_id, candidate_id)
     merged = {name: changes.get(name, getattr(candidate, name)) for name in LOOKUP_FIELDS}
     if merged["title"] is None and merged["isbn"] is None:
@@ -344,10 +515,20 @@ async def update_candidate(
     await _ensure_accession_free(
         session, library_id, changes.get("accession_number"), except_id=candidate_id
     )
-    if any(merged[name] != getattr(candidate, name) for name in LOOKUP_FIELDS):
+    _check_copies(
+        changes.get("copies", candidate.copies),
+        changes.get("accession_number", candidate.accession_number),
+    )
+    changed_book = any(merged[name] != getattr(candidate, name) for name in LOOKUP_FIELDS)
+    if changed_book:
+        if candidate.found is not None:
+            candidate.description = None
         _reset_lookup(candidate)
     for name, value in changes.items():
         setattr(candidate, name, value)
+    if changed_book:
+        await _use_held(session, library_id, [candidate])
+    candidate.description = _edited_description(candidate)
     _settle_acquisition(candidate)
     await session.commit()
     return await _view(session, library_id, candidate_id)
@@ -376,7 +557,13 @@ async def retry_candidate(
     return await _view(session, library_id, candidate_id)
 
 
-_CHOOSABLE = (LookupStatus.CHOOSE, LookupStatus.NOT_FOUND, LookupStatus.UNAVAILABLE)
+# 입력한 정보만 쓰기로 정할 수 있는 상태. 외부 출처가 멈춰도 등록할 수 있게 확인 전도 받는다
+_CHOOSABLE = (
+    LookupStatus.WAITING,
+    LookupStatus.CHOOSE,
+    LookupStatus.NOT_FOUND,
+    LookupStatus.UNAVAILABLE,
+)
 
 
 async def choose(
@@ -400,11 +587,15 @@ async def choose(
     if isbn is not None and isbn not in {choice["isbn"] for choice in choices}:
         raise InvalidRequestError("고를 수 있는 책이 아니에요.")
     if isbn is None and candidate.lookup_status not in _CHOOSABLE:
-        raise ConflictError("정보를 확인한 뒤에 정할 수 있어요.")
+        raise ConflictError("이미 정해진 책이에요.")
     if isbn is None and (title is None or author is None):
         raise InvalidRequestError("도서명과 저자를 먼저 넣어 주세요.")
     if title is None and changes.get("isbn", candidate.isbn) is None:
         raise InvalidRequestError("도서명이나 ISBN을 넣어 주세요.")
+    _check_copies(
+        changes.get("copies", candidate.copies),
+        changes.get("accession_number", candidate.accession_number),
+    )
     await _ensure_accession_free(
         session, library_id, changes.get("accession_number"), except_id=candidate_id
     )
@@ -415,6 +606,7 @@ async def choose(
     if isbn is not None:
         candidate.lookup_status = LookupStatus.FOUND
         candidate.found = next(choice for choice in choices if choice["isbn"] == isbn)
+        candidate.description = _edited_description(candidate)
     else:
         if choices and "isbn" not in changes:
             # 그 ISBN의 책이 아니라고 정한 것이다. 남겨 두면 다른 책의 공식 서지에 연결된다
@@ -559,7 +751,7 @@ async def look_up(
 def _register_row(
     candidate: RegistrationCandidate, found: FoundBook | None, number: str
 ) -> dict[str, Any]:
-    """파일 등록의 행과 같은 꼴. 입력한 서명·저자를 쓰고 비어 있으면 찾은 값을 쓴다."""
+    """`register_rows`의 행. 입력한 서명·저자를 쓰고 비어 있으면 찾은 값을 쓴다."""
     published = candidate.published_date
     source = (
         HoldingSource.IMPORTED if candidate.origin == CandidateOrigin.FILE else HoldingSource.MANUAL
@@ -577,12 +769,18 @@ def _register_row(
         "acquisition": candidate.acquisition_type,
         "price": candidate.price,
         "donor": candidate.donor,
+        "description": _edited_description(candidate),
         "separate_mark": candidate.separate_mark,
         "addition_code": candidate.addition_code,
-        "skip_reason": None,
-        "flags": [],
         "source": source,
     }
+
+
+def _numbers(candidate: RegistrationCandidate, expected: dict[int, str]) -> list[str]:
+    """후보의 사본이 받을 등록번호. 여러 권이면 등록번호가 비어 있다(DB 제약)."""
+    if candidate.accession_number is not None:
+        return [candidate.accession_number]
+    return [add_to_number(expected[candidate.id], step) for step in range(candidate.copies)]
 
 
 async def _create_officials(
@@ -607,7 +805,7 @@ async def _create_officials(
 
 
 async def register(session: AsyncSession, library_id: int) -> int:
-    """등록할 수 있는 후보를 한 트랜잭션으로 모두 소장 도서로 만들고 지운다."""
+    """등록할 수 있는 후보를 한 트랜잭션으로 모두 소장 도서로 만들고 지운다. 만든 사본의 수."""
     await lock_library(session, library_id)
     candidates = list(
         await session.scalars(
@@ -624,14 +822,15 @@ async def register(session: AsyncSession, library_id: int) -> int:
     expected = await _expected_numbers(
         session, library_id, [c.id for c in candidates if c.accession_number is None]
     )
-    numbers = [c.accession_number or expected[c.id] for c in candidates]
-    if any(len(number) > NUMBER_MAX_LENGTH for number in numbers):
+    copies = [
+        (c, book, number)
+        for c, book in zip(candidates, found, strict=True)
+        for number in _numbers(c, expected)
+    ]
+    if any(len(number) > NUMBER_MAX_LENGTH for _, _, number in copies):
         await session.rollback()
         raise ConflictError("등록번호를 직접 넣어 주세요.")
-    rows = [
-        _register_row(c, book, number)
-        for c, book, number in zip(candidates, found, numbers, strict=True)
-    ]
+    rows = [_register_row(c, book, number) for c, book, number in copies]
     try:
         books = {book.isbn: book for book in found if book is not None}
         await _create_officials(session, library_id, books)
@@ -644,4 +843,4 @@ async def register(session: AsyncSession, library_id: int) -> int:
         # 한 권 등록이 같은 등록번호나 같은 ISBN의 도서를 그사이 먼저 만들었다
         await session.rollback()
         raise ConflictError(OVERLAPPED) from exc
-    return len(candidates)
+    return len(rows)

@@ -5,6 +5,7 @@ from httpx import AsyncClient
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.library.recommendation.search import search_collection
 from tests.catalog.registration_helpers import (
     URL,
     Sources,
@@ -23,6 +24,8 @@ from tests.helpers import (
     add_holding,
     add_library_book,
 )
+from tests.operator.dashboard_helpers import add_library_vector
+from tests.source_helpers import enrich_sources
 
 
 @pytest.fixture
@@ -146,10 +149,10 @@ async def test_unlinked_book_gets_linked(
     admin_client: AsyncClient, session: AsyncSession, library_a: Tenant, sources: Sources
 ) -> None:
     """[catalog/registration-candidates] 소장 도서로 등록 / 연결되지 않은 채 소장한 책"""
-    book = await add_library_book(session, library_a.id, VALID_ISBN, title="내가 정한 서명")
-    await add_holding(session, library_a.id, book["id"], "R0")
     sources.yes24_has(VALID_ISBN)
     await add(admin_client, isbn=VALID_ISBN, accession_number="R1")
+    book = await add_library_book(session, library_a.id, VALID_ISBN, title="내가 정한 서명")
+    await add_holding(session, library_a.id, book["id"], "R0")
     await look_up(admin_client)
     assert await register(admin_client) == 1
     row = await _holding(session, "R1")
@@ -292,3 +295,97 @@ async def test_donated_single(
         "김기증",
     )
     assert (purchased["acquisition_type"], purchased["purchase_price"]) == ("purchased", 12000)
+
+
+# --- 소개 ---
+
+
+async def _register_one(client: AsyncClient, number: str, **changes) -> None:  # noqa: ANN003
+    """ISBN으로 찾은 책 한 권을 값을 고쳐 등록한다."""
+    created = await add(client, isbn=VALID_ISBN, accession_number=number)
+    await look_up(client)
+    if changes:
+        res = await client.patch(f"{URL}/{created['id']}", json=changes)
+        assert res.status_code == 200, res.text
+    assert await register(client) == 1
+
+
+async def _shown_description(client: AsyncClient) -> str | None:
+    return (await client.get("/library-books")).json()["items"][0]["description"]
+
+
+async def test_edited_description(
+    admin_client: AsyncClient,
+    admin_client_b: AsyncClient,
+    session: AsyncSession,
+    library_a: Tenant,
+    library_b: Tenant,
+    sources: Sources,
+) -> None:
+    """[catalog/registration-candidates] 소장 도서로 등록 / 고친 소개로 등록,
+    고친 소개는 그 기관만"""
+    sources.yes24_has(VALID_ISBN)
+    await _register_one(admin_client, "R1", description="우주비행사가 나오는 이야기")
+    await _register_one(admin_client_b, "R1")
+    official = await session.scalar(text("SELECT description FROM books"))
+    assert official and "우주비행사" not in official
+    assert await _shown_description(admin_client) == "우주비행사가 나오는 이야기"
+    assert await _shown_description(admin_client_b) == official
+    found = [
+        len(await search_collection(session, t.id, ["우주비행사"])) for t in (library_a, library_b)
+    ]
+    assert found == [1, 0]
+
+
+async def test_description_of_held_book(
+    admin_client: AsyncClient, session: AsyncSession, sources: Sources
+) -> None:
+    """[catalog/registration-candidates] 소장 도서로 등록 / 이미 소장한 책의 소개,
+    소개를 고치지 않은 둘째 권"""
+    sources.yes24_has(VALID_ISBN)
+    await _register_one(admin_client, "R1", description="첫 소개")
+    book = await _holding(session, "R1")
+    await add_library_vector(session, book["library_id"], book["library_book_id"])
+
+    await _register_one(admin_client, "R2")
+    assert await _shown_description(admin_client) == "첫 소개"
+    assert await _count(session, "book_embeddings") == 1
+
+    await _register_one(admin_client, "R3", description="새로 고친 소개")
+    assert await _shown_description(admin_client) == "새로 고친 소개"
+    assert (await _count(session, "library_books"), await _count(session, "holdings")) == (1, 3)
+    assert await _count(session, "book_embeddings") == 0
+
+
+async def test_long_found_description(
+    admin_client: AsyncClient, session: AsyncSession, sources: Sources
+) -> None:
+    """[catalog/registration-candidates] 소개 고치기 / 찾은 소개가 긺"""
+    sources.yes24_has(VALID_ISBN, contentDetail={"bookIntroduction": "가" * 1200})
+    await _register_one(admin_client, "R1", call_number="813")
+    assert await _shown_description(admin_client) == "가" * 1200
+    assert await session.scalar(text("SELECT description FROM library_books")) is None
+
+
+async def test_description_of_unfound_book(admin_client: AsyncClient, sources: Sources) -> None:
+    """[catalog/registration-candidates] 소개 고치기 / 찾지 못한 책의 소개"""
+    created = await add(admin_client, title="마을 문집", author="마을")
+    await look_up(admin_client)
+    await admin_client.patch(f"{URL}/{created['id']}", json={"description": "아이들이 쓴 글"})
+    await admin_client.post(f"{URL}/{created['id']}/choice", json={"isbn": None})
+    assert await register(admin_client) == 1
+    assert await _shown_description(admin_client) == "아이들이 쓴 글"
+
+
+async def test_linked_later(
+    admin_client: AsyncClient, session: AsyncSession, sources: Sources
+) -> None:
+    """[catalog/registration-candidates] 소장 도서로 등록 / 확인하지 못한 책의 나중 연결"""
+    created = await add(admin_client, title="강아지똥", author="권정생", isbn=VALID_ISBN)
+    await admin_client.post(f"{URL}/{created['id']}/choice", json={"isbn": None})
+    assert await register(admin_client) == 1
+    row = await _holding(session, "B00001")
+    assert (row["isbn"], row["book_id"], row["enrichment_status"]) == (VALID_ISBN, None, "pending")
+
+    await enrich_sources(session)
+    assert (await _holding(session, "B00001"))["book_id"] is not None

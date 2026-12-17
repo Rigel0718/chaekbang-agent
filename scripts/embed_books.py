@@ -1,7 +1,9 @@
 """운영자용 도서 임베딩 적재: uv run python scripts/embed_books.py --incremental
 
 두 층을 차례로 적재한다. 공식 서지 벡터(`official_book_embeddings`)는 공식 서지마다 공식 값만으로,
-기관 도서 벡터(`book_embeddings`)는 공식 서지에 연결되지 않은 추천 가능한 기관 도서만 만든다.
+기관 도서 벡터(`book_embeddings`)는 공식 서지에 연결되지 않았거나 기관 소개가 있는 추천 가능한
+기관 도서만 만든다. 새로 등록한 책은 관리자 화면이 만든다. 이 실행은 책이 많을 때, 값이 바뀌었을 때,
+모델이나 텍스트 규칙을 바꿨을 때 쓴다.
 --full은 모두 다시 인코딩하고, --incremental은 벡터가 없거나 텍스트가 바뀐 대상만 인코딩한다.
 --layer official|library는 한 층만, --library-id는 그 기관의 책(과 거기 연결된 공식 서지)만 다룬다.
 --kind는 텍스트 종류다(기본 full). 다른 종류의 벡터는 그대로 남는다. 그 종류의 텍스트가 빈 책은
@@ -36,7 +38,6 @@ from app.core.embedding_text import TextKind  # noqa: E402
 from app.library.models.library import Library  # noqa: E402
 from app.library.recommendation.embeddings import (  # noqa: E402
     held_official_ids,
-    missing_official_descriptions,
     run_library_embedding,
 )
 from app.seed.runner import (  # noqa: E402
@@ -206,10 +207,6 @@ async def execute(
         " / ".join(describe(name, run) for name, run in done)
         + f" (모델 {embedder.name}, 텍스트 버전 {rules.TEXT_VERSION}, 종류 {TextKind(kind).value})"
     )
-    if any(name == OFFICIAL for name, _ in done):
-        blank, with_own = await missing_official_descriptions(session)
-        await session.commit()
-        print(f"공식 소개 없음 {blank}건(그중 기관 소개 있음 {with_own}건)")
     stopped = next((run.stopped for _, run in done if run.stopped is not None), None)
     if stopped is not None:
         return report_failure(stopped)
