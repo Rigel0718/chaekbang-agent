@@ -85,6 +85,10 @@
 - 공식 서지에 연결된 기관 도서는 ISBN만 고칠 수 있다.
 - 사본 찾기 `GET /holdings?q=`(관리자 화면 [도서 목록])는 등록번호가 같거나 서명·저자(기관 값과 공식 서지 값 중 하나라도)에 글자가 든 사본이다. 대소문자 무시, `%`·`_`는 글자 그대로, 오타 허용 없음. `q`만 있으면 제적까지 모든 상태를 돌려준다(분실·제적을 되돌리려고 찾기 때문). `/catalog/search`는 추천 가능한 책만 찾으므로 관리용으로 쓰지 않는다.
 - 서명·저자 찾기 `GET /catalog/search`의 `similar_text`는 오타 유사로만 맞은 책에서 질의와 가장 비슷한 서명·저자 부분이다(`lookup.similar_text`). 화면에 알리는 값이고 찾는 책과 순서에는 쓰지 않는다. 그대로 맞은 책은 null.
+- **공백을 뺀 두 글자 이하의 서명·저자 찾기는 규칙이 따로다**(`lookup._find_short`, change `improve-short-title-search`). 세 글자부터와 자동완성, 문장 속 서명 찾기에는 쓰지 않는다. 낱자모가 있는 질의(`데ㅁ`)는 입력 중인 글자라 세 글자 이상의 규칙을 쓴다.
+  - 포함: 온 글자로, 낱말 첫머리(다음 낱말로 이어져도 된다)나 한 낱말 안에서 맞아야 한다. 한 글자는 낱말 첫머리만 본다(`꿈`은 `달러구트 꿈 백화점`에 맞고 `별`은 `특별한`에 맞지 않는다). `마`는 `만복이네`에, `사과`는 `한국사 과학`에 맞지 않는다. 글자 끝은 자모 키에 `app/core/text.py`의 정규식을 써서 본다(저장한 키는 그대로).
+  - 오타 유사: 두 글자에만 쓰고 낱말의 첫 두 글자끼리 비교한다. 질의로 시작하는 낱말이 그 기관에 있으면 바르게 친 것으로 보고 더하지 않는다. 순서는 자모 차이 → 서명 → 서명에 그 낱말이 든 책 수다. `similar_text`는 이 순서를 정한 낱말이다.
+  - 정규식은 느리므로 `LIKE`와 자모 거리로 먼저 거른 낱말에만 쓴다.
 - 저자 키(`library_books.author_keys`)는 저자를 쓸 때 모델(`LibraryBook._set_author_keys`)이 함께 정한다. 등록, 수정, 파일 등록이 모두 ORM이라 따로 부르지 않는다. Core `insert`로 기관 도서를 넣는 곳(시드)은 `app/core/contributors.py`의 `author_keys`로 값을 넣어야 하고, 빠뜨리면 DB가 거부한다(기본값 없음). Core `update`로 저자를 바꾸지 않는다(`tests/catalog/test_library_book_author_keys.py`가 소스를 검사한다).
 - 분류기호(`kdc`)는 쓸 때 KDC 숫자 문자열로 맞춘다(`813.7`). 읽을 수 없는 값은 공백만 정리해 둔다. 이미 저장된 행은 바꾸지 않는다.
 - 키워드 검색의 비교용 값 열(`books`의 `title_compact`·`subtitle_compact`·`series_name_compact`·`author_compact`·`description_compact`, `library_books`의 `title_compact`·`author_compact`·`description_compact`)은 DB가 SQL 함수 `ko_compact`로 계산하는 생성 열이다. 코드에서 쓰지 않고, 원래 값이 NULL이면 NULL이다. 규칙은 `app/core/text.py`의 `compact`이고 `compact_sql`도 같은 함수를 부른다. 규칙을 바꾸면 함수만 바꿔서는 저장된 값이 그대로라 새 리비전에서 열을 지우고 다시 만든다.
