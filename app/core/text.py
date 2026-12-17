@@ -30,6 +30,8 @@ Python의 `\\s`와 PostgreSQL의 `\\s`는 다르다. PostgreSQL은 줄바꿈 없
   함수이고, 표가 같아야 한다. 테스트가 DB에서 두 쪽을 비교한다.
 - `SYLLABLE_END_PATTERN`, `FIRST_TWO_PATTERN`: 자모 키에서 글자가 끝나는 자리와 첫 두 글자를 찾는
   정규식. 두 글자 이하 질의의 찾기가 온 글자로 맞았는지 볼 때 쓴다. 저장한 키는 그대로 쓴다.
+- `add_to_number`: 번호의 끝 숫자를 늘린다(`EM00009` → `EM00010`). 회원번호와 등록번호를 자동으로
+  매길 때 쓴다.
 - `kdc_key`: 분류기호 표기를 KDC 숫자 문자열(`813.7`)로 맞춘다.
 - `korean_order`: 서명 정렬 순서(가나다). 기호·공백, 숫자, 한글, 영문 순서이고 영문은 대소문자를
   가리지 않는다(같으면 소문자 먼저). 숫자는 글자 순서다(`가나다 10` < `가나다 2`). DB 기본 collation
@@ -246,3 +248,14 @@ def with_particle(word: str, pair: str) -> str:
     if pair == "으로/로" and final == _RIEUL:
         final = 0
     return word + (with_final if final else without_final)
+
+
+_TRAILING_DIGITS = re.compile(r"([0-9]+)$")
+
+
+def add_to_number(number: str, step: int = 1) -> str:
+    """끝 숫자에 step을 더하고 같은 자릿수로 0을 채운다(넘치면 한 자리 는다)."""
+    match = _TRAILING_DIGITS.search(number)
+    assert match is not None  # 끝이 숫자인 번호만 고른다
+    digits = match.group(1)
+    return number[: match.start()] + str(int(digits) + step).zfill(len(digits))

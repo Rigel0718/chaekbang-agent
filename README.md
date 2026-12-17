@@ -176,7 +176,7 @@ uv run python -m evals.holdings_import
 
 ## 서지정보 채움 (운영자)
 
-공식 서지(`books`)는 서비스 운영자가 YES24로 채운다. 기관 API로는 실행할 수 없다. `.env`에 `YES24_API_KEY`가 필요하다.
+이미 등록한 책의 공식 서지(`books`)는 서비스 운영자가 정보나루·카카오·YES24로 채운다. `.env`에 세 키가 필요하다. 새 책은 기관 관리자가 [도서 등록] 탭의 [도서 정보 확인]으로 찾은 뒤 등록하며, 이때도 같은 세 키를 쓴다.
 
 ```bash
 uv run python scripts/enrich_books.py --limit 100

@@ -113,7 +113,8 @@ class Settings(BaseSettings):
     seed_admin_password: str | None = None
     seed_kiosk_password: str | None = None
 
-    # 공식 서지의 출처 셋(YES24, 정보나루, 카카오). 키는 서지정보 채움과 실험용 도서 받기에만 쓴다.
+    # 공식 서지의 출처 셋(YES24, 정보나루, 카카오). 키는 서지정보 채움, 등록 후보의
+    # 도서 정보 확인, 구매 요청서의 정가 조회(YES24), 전국 인기 순위 갱신(정보나루)에 쓴다.
     yes24_api_key: SecretStr | None = None
     library_bigdata_key: SecretStr | None = None
     kakao_rest_api_key: SecretStr | None = None

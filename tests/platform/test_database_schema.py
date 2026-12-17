@@ -45,6 +45,7 @@ ALL_TABLES = {
     "library_book_audiences",
     "holdings",
     "holding_imports",
+    "registration_candidates",
     "members",
     "member_sessions",
     "loans",
@@ -82,7 +83,7 @@ async def test_upgrade_creates_all_tables(engine: AsyncEngine) -> None:
     conftest의 migrated_db가 base로 내린 뒤 head까지 올린 DB다.
     """
     assert await _table_names(engine) == ALL_TABLES
-    assert len(ALL_TABLES) == 35
+    assert len(ALL_TABLES) == 36
     async with engine.connect() as conn:
         extensions = set(await conn.scalars(text("select extname from pg_extension")))
         functions = set(await conn.scalars(text("select proname from pg_proc")))
@@ -98,7 +99,7 @@ async def test_korean_collation_present(engine: AsyncEngine) -> None:
     """
     async with engine.connect() as conn:
         await conn.run_sync(lambda c: require_collation(c, KOREAN_COLLATION))
-    assert len(await _table_names(engine)) == 35
+    assert len(await _table_names(engine)) == 36
 
 
 async def test_korean_collation_missing(engine: AsyncEngine) -> None:

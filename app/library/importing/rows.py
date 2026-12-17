@@ -4,7 +4,7 @@ from dataclasses import asdict, dataclass, field
 from datetime import date
 from typing import Any
 
-from app.library.importing.columns import LABELS, REQUIRED, HeaderMatch
+from app.library.importing.columns import LABELS, REQUIRED, HeaderMatch, Required
 from app.library.importing.normalize import (
     clean_text,
     normalize_cell_isbn,
@@ -28,6 +28,7 @@ MAX_LENGTHS = {
 FLAG_INVALID_ISBN = "invalid_isbn"
 FLAG_NO_ISBN = "purchased_without_isbn"
 FLAG_NO_PRICE = "purchased_without_price"
+DUPLICATE_IN_FILE = "파일 안에서 등록번호가 겹칩니다"  # 건너뛴 까닭의 앞부분
 
 
 @dataclass
@@ -73,7 +74,9 @@ def _cell(row: list[Any], match: HeaderMatch, name: str) -> Any:
     return row[index] if index is not None and index < len(row) else None
 
 
-def parse_row(row_no: int, row: list[Any], match: HeaderMatch) -> ParsedRow:
+def parse_row(
+    row_no: int, row: list[Any], match: HeaderMatch, required: Required = REQUIRED
+) -> ParsedRow:
     parsed = ParsedRow(row_no=row_no)
     for name in (
         "accession_number",
@@ -106,7 +109,9 @@ def parse_row(row_no: int, row: list[Any], match: HeaderMatch) -> ParsedRow:
     parsed.separate_mark = clean_text(_cell(row, match, "separate_mark"))
     parsed.addition_code = clean_text(_cell(row, match, "addition_code"))
 
-    missing = [LABELS[name] for name in REQUIRED if getattr(parsed, name) is None]
+    missing = [
+        LABELS[name] for name in required.missing(lambda name: getattr(parsed, name) is not None)
+    ]
     if missing:
         parsed.skip_reason = f"필수 값이 없습니다: {', '.join(missing)}"
         return parsed
@@ -120,7 +125,9 @@ def parse_row(row_no: int, row: list[Any], match: HeaderMatch) -> ParsedRow:
     return parsed
 
 
-def parse_rows(table: list[list[Any]], match: HeaderMatch) -> list[ParsedRow]:
+def parse_rows(
+    table: list[list[Any]], match: HeaderMatch, required: Required = REQUIRED
+) -> list[ParsedRow]:
     """머리글 아래 행을 정규화한다. 빈 행은 없는 것으로 치고, 파일 안의 중복 등록번호는 건너뛴다."""
     rows: list[ParsedRow] = []
     seen: set[str] = set()
@@ -128,10 +135,10 @@ def parse_rows(table: list[list[Any]], match: HeaderMatch) -> list[ParsedRow]:
         row = table[index]
         if all(clean_text(cell) is None for cell in row):
             continue
-        parsed = parse_row(index + 1, row, match)
+        parsed = parse_row(index + 1, row, match, required)
         accession = parsed.accession_number
         if parsed.skip_reason is None and accession in seen:
-            parsed.skip_reason = f"파일 안에서 등록번호가 겹칩니다: {accession}"
+            parsed.skip_reason = f"{DUPLICATE_IN_FILE}: {accession}"
         if accession:
             seen.add(accession)
         rows.append(parsed)

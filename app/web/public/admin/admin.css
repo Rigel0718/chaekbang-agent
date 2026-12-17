@@ -242,3 +242,41 @@ table.grid input { min-width: 140px; }
   table.items td { display: flex; gap: 8px; border: 0; padding: 2px 0; }
   table.items td::before { content: attr(data-label); color: var(--muted); flex: 0 0 4.5em; }
 }
+
+/* [도서 등록]: 도서 추가, 표 셋(머리에 권수와 버튼), 등록 후보 창 */
+#candidate-form { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+#candidate-file-form { margin-top: var(--s-3); }
+.candidate-actions { align-items: center; margin-top: 0; }
+.group-head { display: flex; justify-content: space-between; align-items: center; gap: var(--s-3); margin-top: var(--s-6); min-height: var(--h-btn); }
+.group-head h2 { margin: 0; }
+.group-head .muted { font-weight: 400; }
+#lookup-progress { margin: var(--s-2) 0 0; }
+#lookup-progress:empty { display: none; }
+.candidate-clear { justify-content: flex-end; margin-top: var(--s-5); }
+table.candidate-grid td { height: auto; min-height: 48px; padding: var(--s-2); white-space: normal; overflow-wrap: anywhere; }
+table.candidate-grid th:last-child, table.candidate-grid td:last-child { min-width: 7em; }
+.candidate-line { cursor: pointer; }
+.candidate-line:hover td, .candidate-line:focus-visible td { background: var(--alt); }
+.candidate-cover { width: 64px; }
+.candidate-cover .cover { width: 48px; height: 69px; }
+.candidate-cover .cover-letter { font-size: var(--t-lg); }
+.cover-from { display: block; margin-top: 2px; color: var(--muted); font-size: var(--t-xs); white-space: nowrap; }
+.candidate-body { display: grid; gap: var(--s-4); }
+.candidate-body h3 { margin: 0 0 var(--s-2); font-size: var(--t-body); }
+.candidate-body p { margin: 0; }
+.found { display: flex; gap: var(--s-4); align-items: flex-start; }
+.found .facts { flex: 1; min-width: 0; }
+.found-text { padding-top: var(--s-3); max-height: 12em; overflow-y: auto; white-space: pre-wrap; }
+.choice { display: flex; gap: var(--s-3); align-items: center; padding: var(--s-2) 0; border-bottom: 1px solid var(--line); }
+.choice .cover { width: 48px; height: 69px; }
+.choice .cover-letter { font-size: var(--t-lg); }
+.choice-what { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.candidate-buttons { display: flex; gap: var(--s-2); flex-wrap: wrap; justify-content: flex-end; }
+.candidate-buttons .danger { margin-right: auto; }
+.group-note { margin: var(--s-1) 0 0; }
+.candidate-todo { display: grid; gap: var(--s-1); margin: 0; padding: var(--s-3) var(--s-4) var(--s-3) var(--s-6); border-radius: var(--r-sm); background: var(--wait-bg); color: var(--wait); }
+.candidate-ready { padding: var(--s-3) var(--s-4); border-radius: var(--r-sm); background: var(--ok-bg); color: var(--ok); }
+.entry-form input[readonly] { background: var(--alt); }
+.expected-number { opacity: 0.55; }
+.entry-form input::placeholder { color: var(--muted); opacity: 0.65; }
+.entry-form input:not([readonly]):focus::placeholder { color: transparent; }

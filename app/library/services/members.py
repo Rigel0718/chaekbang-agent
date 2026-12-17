@@ -1,6 +1,5 @@
 """회원 service. 개인정보는 회원번호, 이름, 선택 전화번호만 다룬다(전화번호는 검색에 쓰지 않음)."""
 
-import re
 from enum import StrEnum
 
 from sqlalchemy import Numeric, exists, func, or_, select, update
@@ -10,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core import clock
 from app.core.errors import ConflictError
 from app.core.tenancy import get_owned
+from app.core.text import add_to_number
 from app.library.models.book_request import BookRequest, BookRequestStatus
 from app.library.models.circulation import Loan, Member
 from app.library.models.library import Library
@@ -24,7 +24,6 @@ from app.library.schemas.circulation import (
 LABEL = "회원"
 FIRST_NUMBER = "M0001"  # 끝이 숫자인 회원번호가 없을 때(첫 회원 포함)
 NUMBER_MAX_LENGTH = 50  # members.member_number 길이
-_TRAILING_DIGITS = re.compile(r"(\d+)$")
 
 
 class MemberSort(StrEnum):
@@ -52,12 +51,7 @@ async def _phone_taken(
 
 def following_number(number: str | None) -> str:
     """끝 숫자에 1을 더하고 같은 자릿수로 0을 채운다(넘치면 한 자리 는다). 없으면 처음 번호."""
-    if number is None:
-        return FIRST_NUMBER
-    match = _TRAILING_DIGITS.search(number)
-    assert match is not None  # 끝이 숫자인 번호만 고른다
-    digits = match.group(1)
-    return number[: match.start()] + str(int(digits) + 1).zfill(len(digits))
+    return FIRST_NUMBER if number is None else add_to_number(number)
 
 
 async def next_member_number(session: AsyncSession, library_id: int) -> str:
@@ -67,7 +61,7 @@ async def next_member_number(session: AsyncSession, library_id: int) -> str:
     고른 번호의 값이 최대라 만든 번호가 이미 있을 수 없다. 겹치는 것은 동시 등록뿐이고,
     부르는 쪽이 기관 행을 잠가 막는다.
     """
-    trailing = func.substring(Member.member_number, r"(\d+)$")
+    trailing = func.substring(Member.member_number, r"([0-9]+)$")
     query = (
         select(Member.member_number)
         .where(Member.library_id == library_id, trailing.is_not(None))

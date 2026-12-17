@@ -54,7 +54,7 @@ cp deploy/.env.example deploy/.env && chmod 600 deploy/.env
 | `OPERATOR_ALLOWED_IPS` | 운영자 현황판을 열 IP. 빈칸으로 나눠 여러 개를 적는다. 비워 두면 운영자 경로는 어디서 열어도 404다(12번) |
 | `POSTGRES_USER`, `POSTGRES_DB` | 그대로 `chaekbang` |
 | `POSTGRES_PASSWORD` | 영문·숫자만(접속 주소에 그대로 들어간다). `openssl rand -hex 24`의 결과를 쓰면 된다 |
-| `LIBRARY_BIGDATA_KEY`, `KAKAO_REST_API_KEY`, `YES24_API_KEY` | 서지정보 채움용. 구매 요청서의 정가 조회는 `YES24_API_KEY`를 쓴다 |
+| `LIBRARY_BIGDATA_KEY`, `KAKAO_REST_API_KEY`, `YES24_API_KEY` | 서지정보 채움과 [도서 등록] 탭의 [도서 정보 확인]용(세 키가 모두 있어야 한다). 구매 요청서의 정가 조회는 `YES24_API_KEY`를 쓴다 |
 | `OPENAI_API_KEY` | AI 사서·AI 도우미 |
 | `SEED_ADMIN_PASSWORD`, `SEED_KIOSK_PASSWORD` | 데모 DB에서 시드를 돌릴 때만. 8자 이상 |
 

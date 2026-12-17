@@ -45,10 +45,12 @@ from app.library.api import (
     overdue_messages,
     overdue_notices,
     purchase_requests,
+    registration,
     staff,
 )
 from app.library.api.librarian import close_query_encoder
 from app.library.api.purchase_requests import close_list_prices
+from app.library.api.registration import close_book_finder
 from app.library.hooks import register_book_scope, register_hook, register_related_scope
 from app.library.librarian import build_librarian_profile
 from app.library.services.chat import purge_forever
@@ -76,6 +78,7 @@ async def lifespan(app: FastAPI):
         await purge
     await close_query_encoder(app)
     await close_list_prices(app)
+    await close_book_finder(app)
     await get_engine().dispose()
 
 
@@ -100,6 +103,7 @@ app.include_router(children_router)
 app.include_router(book_enrichment.router)
 app.include_router(holdings.router)
 app.include_router(holding_imports.router)
+app.include_router(registration.router)
 app.include_router(members.router)
 app.include_router(loans.router)
 app.include_router(book_requests.router)

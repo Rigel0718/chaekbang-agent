@@ -21,6 +21,8 @@ API_KEY_PREFIX = "KakaoAK "
 QUERY_PARAM = "query"
 TARGET_PARAM = "target"
 TARGET_ISBN = "isbn"
+TARGET_TITLE = "title"
+SIZE_PARAM = "size"  # 한 쪽의 결과 수, 최대 50
 REQUEST_TIMEOUT_SECONDS = 10.0
 MIN_CALL_INTERVAL_SECONDS = 0.2
 
