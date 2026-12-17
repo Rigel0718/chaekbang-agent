@@ -37,6 +37,7 @@ from app.library.models.library import Library
 from app.library.services.library_books import connect_official
 
 LABEL = "파일 등록 기록"
+OVERLAPPED = "다른 작업과 겹쳤어요. 다시 등록해 주세요."
 
 
 class Outcome(StrEnum):
@@ -106,7 +107,7 @@ def _holding_values(row: dict[str, Any]) -> dict[str, Any]:
         "acquisition_type": acquisition,
         "purchase_price": price,
         "donor": donor,
-        "source": HoldingSource.IMPORTED,
+        "source": HoldingSource(row.get("source", HoldingSource.IMPORTED)),
     }
 
 
@@ -143,8 +144,8 @@ def _record_plans(rows: list[dict[str, Any]], plans: list[RowPlan]) -> list[dict
     ]
 
 
-async def _lock_library(session: AsyncSession, library_id: int) -> None:
-    """기관 행을 잠가 같은 기관의 적용·미리 보기 삭제가 겹치지 않게 한다."""
+async def lock_library(session: AsyncSession, library_id: int) -> None:
+    """기관 행을 잠가 같은 기관의 적용·미리 보기 삭제·등록 후보 바꾸기가 겹치지 않게 한다."""
     await session.execute(select(Library.id).where(Library.id == library_id).with_for_update())
 
 
@@ -238,15 +239,14 @@ async def _notify(
         await notify_row_applied(session, book, row)
 
 
-async def apply_import(session: AsyncSession, library_id: int, import_id: int) -> HoldingImport:
-    """저장된 행을 지금 소장 도서와 다시 비교해 새로 등록할 행만 한 트랜잭션으로 등록한다."""
-    await _lock_library(session, library_id)
-    record = await get_owned(session, HoldingImport, library_id, import_id, label=LABEL)
-    await session.refresh(record)  # 기관 행을 잠근 뒤의 상태로 판단한다
-    if record.status == ImportStatus.APPLIED:
-        raise ConflictError("이미 등록한 파일이에요.")
+async def register_rows(
+    session: AsyncSession, library_id: int, rows: list[dict[str, Any]]
+) -> list[RowPlan]:
+    """행을 지금 소장 도서와 비교해 새 등록번호의 행만 기관 도서와 사본으로 만든다.
 
-    rows = record.rows
+    파일 등록의 적용과 등록 후보의 등록이 함께 쓴다. 부르는 쪽이 기관 행을 잠그고
+    (`lock_library`) 커밋한다. 겹치면 IntegrityError다.
+    """
     snap = await _snapshot(session, library_id, rows)
     plans = [_plan_row(row, snap) for row in rows]
     applied = [
@@ -254,26 +254,37 @@ async def apply_import(session: AsyncSession, library_id: int, import_id: int) -
         for row, plan in zip(rows, plans, strict=True)
         if plan.outcome == Outcome.CREATE
     ]
+    await _notify(session, snap, applied)
+    return plans
 
-    rows = _record_plans(rows, plans)
-    record.rows = rows
-    record.summary = _summarize(rows)
-    record.status = ImportStatus.APPLIED
-    record.applied_at = clock.now()
+
+async def apply_import(session: AsyncSession, library_id: int, import_id: int) -> HoldingImport:
+    """저장된 행을 지금 소장 도서와 다시 비교해 새로 등록할 행만 한 트랜잭션으로 등록한다."""
+    await lock_library(session, library_id)
+    record = await get_owned(session, HoldingImport, library_id, import_id, label=LABEL)
+    await session.refresh(record)  # 기관 행을 잠근 뒤의 상태로 판단한다
+    if record.status == ImportStatus.APPLIED:
+        raise ConflictError("이미 등록한 파일이에요.")
+
     try:
-        await _notify(session, snap, applied)
+        plans = await register_rows(session, library_id, record.rows)
+        rows = _record_plans(record.rows, plans)
+        record.rows = rows
+        record.summary = _summarize(rows)
+        record.status = ImportStatus.APPLIED
+        record.applied_at = clock.now()
         await session.commit()
     except IntegrityError as exc:
         # 같은 기관의 한 권 등록이 같은 등록번호나 같은 ISBN의 도서를 먼저 만든 경우다.
         await session.rollback()
-        raise ConflictError("다른 작업과 겹쳤어요. 다시 등록해 주세요.") from exc
+        raise ConflictError(OVERLAPPED) from exc
     await session.refresh(record)
     return record
 
 
 async def delete_preview(session: AsyncSession, library_id: int, import_id: int) -> None:
     """적용 전 기록을 지운다. 미리 보기는 소장 도서를 바꾸지 않았다. 적용한 기록은 이력으로 둔다."""
-    await _lock_library(session, library_id)  # 적용과 겹치지 않게 한다
+    await lock_library(session, library_id)  # 적용과 겹치지 않게 한다
     record = await get_owned(session, HoldingImport, library_id, import_id, label=LABEL)
     await session.refresh(record)  # 기관 행을 잠근 뒤의 상태로 판단한다
     if record.status == ImportStatus.APPLIED:

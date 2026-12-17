@@ -20,6 +20,7 @@
     <button type="button" class="tab" data-tab="approvals" id="tab-approvals">승인 목록 <span id="pending-count" class="badge" hidden></span></button>
     <button type="button" class="tab" data-tab="requests" id="tab-requests">희망도서</button>
     <button type="button" class="tab" data-tab="overdue" id="tab-overdue">오늘의 연체</button>
+    <button type="button" class="tab" data-tab="registration" id="tab-registration">도서 등록</button>
     <button type="button" class="tab" data-tab="collection" id="tab-collection">도서 목록</button>
     <button type="button" class="tab" data-tab="members" id="tab-members">회원</button>
     <button type="button" class="tab" data-tab="guide" id="tab-guide">도서관 안내</button>
@@ -102,6 +103,70 @@
       <ul class="list" id="list-overdue"></ul>
     </section>
 
+    <!-- [도서 등록]: 책을 후보로 더하고, 도서 정보를 확인하고, 등록한다(change add-registration-candidates) -->
+    <section id="panel-registration" class="panel" data-panel="registration" hidden>
+      <h2>도서 추가</h2>
+      <form id="candidate-form" class="entry-form" autocomplete="off" novalidate>
+        <label>ISBN <input id="candidate-isbn" type="text" maxlength="20" autocomplete="off"></label>
+        <label>도서명 <input id="candidate-title" type="text" autocomplete="off"></label>
+        <label>저자 <input id="candidate-author" type="text" autocomplete="off"></label>
+        <label>출판사 <input id="candidate-publisher" type="text" autocomplete="off"></label>
+        <label>등록번호 <input id="candidate-accession" type="text" placeholder="비우면 자동" autocomplete="off"></label>
+        <div class="entry-wide detail-actions candidate-actions">
+          <button type="submit" id="candidate-submit" class="btn">추가</button>
+          <span class="muted">도서명이나 ISBN 중 하나만 있어도 돼요.</span>
+        </div>
+      </form>
+      <form id="candidate-file-form" class="pick">
+        <input id="candidate-file" class="visually-hidden" type="file" accept=".xlsx,.xls,.csv,.txt" aria-label="추가할 도서 파일(xlsx, CSV)">
+        <label for="candidate-file" class="btn">파일 고르기</label>
+        <div class="file-name">
+          <p id="candidate-file-name">고른 파일이 없어요</p>
+          <p class="muted">도서명이나 ISBN 열이 있는 엑셀이나 CSV 파일</p>
+        </div>
+        <button type="submit" id="candidate-file-submit" class="btn" disabled>올리기</button>
+      </form>
+      <p id="candidate-add-error" class="alert alert-error" role="alert"></p>
+      <p id="candidate-notice" class="notice-line" role="status"></p>
+      <p id="candidate-list-error" class="alert alert-error" role="alert"></p>
+
+      <div class="group-head">
+        <h2>확인 전 도서 <span id="waiting-count" class="muted"></span></h2>
+        <button type="button" id="candidate-lookup" class="primary" disabled>도서 정보 확인</button>
+      </div>
+      <p id="lookup-progress" class="muted" role="status"></p>
+      <div id="lookup-stopped"></div>
+      <div id="waiting-table" class="table-wrap"></div>
+      <button type="button" id="waiting-more" class="btn" hidden>더 보기</button>
+
+      <div class="group-head">
+        <h2>등록할 수 있는 도서 <span id="ready-count" class="muted"></span></h2>
+        <button type="button" id="candidate-register" class="primary" disabled>등록</button>
+      </div>
+      <div id="ready-table" class="table-wrap"></div>
+      <button type="button" id="ready-more" class="btn" hidden>더 보기</button>
+
+      <div class="group-head">
+        <h2>확인이 필요한 도서 <span id="review-count" class="muted"></span></h2>
+      </div>
+      <p class="muted group-note">줄을 누르면 빠진 값을 적거나 맞는 책을 고를 수 있어요. 이유가 모두 풀리면 등록할 수 있는 도서로 옮겨 가요.</p>
+      <div id="review-table" class="table-wrap"></div>
+      <button type="button" id="review-more" class="btn" hidden>더 보기</button>
+
+      <div class="detail-actions candidate-clear">
+        <button type="button" id="candidate-clear" class="btn btn-quiet danger" hidden>모두 삭제</button>
+      </div>
+      <!-- 등록 후보: 줄을 누르면 뜨는 작은 창. 찾은 정보(읽기), 고를 책, 입력한 정보(고치기) -->
+      <dialog id="candidate-dialog" class="dialog dialog-wide" aria-labelledby="candidate-dialog-title">
+        <div class="dialog-head">
+          <h2 id="candidate-dialog-title">등록할 도서</h2>
+          <button type="button" id="candidate-close" class="btn btn-quiet">닫기</button>
+        </div>
+        <div id="candidate-body" class="candidate-body"></div>
+        <p id="candidate-dialog-error" class="alert alert-error" role="alert"></p>
+      </dialog>
+    </section>
+
     <section id="panel-collection" class="panel" data-panel="collection" hidden>
       <div class="classify">
         <button type="button" id="classify-collection" class="btn">도서 분류</button>
@@ -165,6 +230,14 @@
           <h3 class="dialog-sub">지난 파일 등록</h3>
           <ul class="list" id="list-imports"></ul>
         </div>
+      </dialog>
+      <!-- 줄을 누르면 뜨는 작은 창: 등록할 때 저장된 정보(읽기만) -->
+      <dialog id="holding-info-dialog" class="dialog dialog-wide" aria-labelledby="holding-info-title">
+        <div class="dialog-head">
+          <h2 id="holding-info-title">도서 정보</h2>
+          <button type="button" id="holding-info-close" class="btn btn-quiet">닫기</button>
+        </div>
+        <div id="holding-info-body" class="candidate-body"></div>
       </dialog>
       <p id="collection-error" class="alert alert-error" role="alert"></p>
       <div id="collection-table" class="table-wrap"></div>

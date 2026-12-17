@@ -16,7 +16,7 @@ MVP 대상은 작은도서관이다. 독립서점은 2단계 '모드'(대출 대
 ## 현재 단계
 
 <!-- 이 절은 세 줄까지만. 결정·수치·미룬 일은 docs/roadmap.md에 쓴다. -->
-진행 중: 없음 · 끝난 최근 change: `improve-similar-books`(비슷한 책의 같은 분류 신호를 내용이 가까운 순으로) · 다음: `automate-book-enrichment`(propose 전)
+진행 중: 없음 · 끝난 최근 change: `add-registration-candidates`([도서 등록] 탭: 등록 후보 → 도서 정보 확인 → 등록) · 다음: `finish-registration-review`(가칭, propose 전)
 change 순서와 상태, 확정된 기본값(임베딩 텍스트, 주제로 찾기, 비슷한 책, 최근 기록), 미룬 일은 `docs/roadmap.md`에 있다.
 
 ## OpenSpec 작업 규칙
@@ -113,7 +113,7 @@ uv run python -m evals.bench_eval.fit score <실행>  # 저장된 벤치 대화 
 - `app/central/`(운영자 층), `app/library/`(기관 공통), `app/features/`(기관 개별), `app/operator/`(운영자 현황판, `features`와 같은 높이), `app/agent/`(공통 실행기), `app/core/`(공통 도구). 조립은 `app/main.py`(라우터, 기능 등록, 프로필)와 `app/models.py`(모든 모델 등록, Alembic·테스트용)다.
 - `app/agent/`는 어떤 tool이 있는지 모른다. tool은 패키지별 `tools.py`가 내놓고 `app/main.py`가 조립한다.
 - 어린이 필터는 기능(`app/features/children/`)에 두고, 공통의 추천 코드(`app/library/recommendation/`)는 훅(`app/library/hooks.py`)으로만 부른다.
-- 운영자 실행은 `scripts/`(기관 만들기, 채움, 임베딩 적재, 기여자 다시 만들기, 실험용 도서 적재)에 있고 기관 API에는 실행 경로가 없다.
+- 운영자 실행은 `scripts/`(기관 만들기, 채움, 임베딩 적재, 기여자 다시 만들기, 실험용 도서 적재)에 있고 기관 API에는 실행 경로가 없다. 예외는 [도서 등록] 탭의 등록 후보 확인(`/registration-candidates/lookup`) 하나다.
 - `evals/`는 평가와 추천 실험이다. 받은 원본과 라벨(`evals/*/data/`)은 저장소에 넣지 않는다.
 
 ## 설계 원칙 (반드시 지킬 것)
@@ -138,7 +138,7 @@ uv run python -m evals.bench_eval.fit score <실행>  # 저장된 벤치 대화 
 - 설정은 `app/core/config.py`의 `Settings` 하나다. `.env`에서 읽는 값은 비밀과 설치마다 다른 값(DB 접속, 외부 API 키, 시드 비밀번호, 임베딩 서버 주소·켜기, API 설명서 켜기)뿐이고 `ENV_FIELDS`에 적는다. 나머지(토큰 수명, 세션·실행 상한, LLM 모델, 시간 제한)는 코드값이며 환경변수와 `.env`로 덮이지 않는다. 새 설정은 코드값이 기본이다. 외부 API 키와 DB URL은 코드에 하드코딩하지 않고, `.env.example`을 함께 관리한다.
 - 임베딩 모델 이름과 입력 한도는 `config.py`와 `docker-compose.yml`에 같은 값으로 둔다(테스트가 비교한다).
 - 외부 도서 API의 표지 이미지는 저장하지 않고 원본 URL로만 표시하며, 출처를 함께 보여준다.
-- 공식 서지는 소장 도서의 ISBN만 채운다. YES24 이용 조건이 전체 도서 정보의 축적과 재배포를 금지하므로 미리 대량으로 받아 두지 않는다. 받은 원본은 저장소에 넣지 않는다. 예외(평가 표본, 실험용 도서, 출처 값, 대출 신호 파일, 벤치용 도서)와 저장하지 않는 값(카카오 판매가·판매 상태, 정보나루 표지)은 `docs/data-sources.md`에 있다.
+- 공식 서지는 소장 도서와 관리자가 올린 등록 후보의 책만 조회하고, 등록해 소장하게 된 책만 만든다. YES24 이용 조건이 전체 도서 정보의 축적과 재배포를 금지하므로 미리 대량으로 받아 두지 않는다. 받은 원본은 저장소에 넣지 않는다. 예외(평가 표본, 실험용 도서, 출처 값, 대출 신호 파일, 벤치용 도서)와 저장하지 않는 값(카카오 판매가·판매 상태, 정보나루 표지)은 `docs/data-sources.md`에 있다.
 - 에이전트는 공통 실행기 하나에 프로필(프롬프트, tool 묶음, 권한)만 바꿔 쓴다. tool은 같은 프로세스에서 service를 감싸고, 이름·설명·JSON Schema로 정의한다. `library_id`는 실행기가 코드로 주입하고 LLM이 정하지 않는다.
 - 기관 개별 기능의 값은 공통 테이블과 공통 API에 넣지 않는다. 기능은 `app/main.py`에서 등록하고, 서버를 거치지 않는 새 진입점을 만들면 등록을 함께 챙긴다.
 - 새 service 함수에는 테스트를 같이 작성한다. 기관 분리(다른 기관 데이터가 보이지 않는지) 테스트를 빠뜨리지 않는다.
@@ -157,6 +157,7 @@ uv run python -m evals.bench_eval.fit score <실행>  # 저장된 벤치 대화 
 - **어린이 도서(audience)**: `children` / `general` 둘만. 근거(`manual` > `import_label` > `external_category`)를 함께 저장하고, 확실하지 않으면 `general`.
 - **부가기호(addition symbol)**: ISBN 부가기호 5자리. 첫 자리 6·7이 어린이 도서 근거다.
 - **기여자(contributor) / 저자 키 / 이름 맞춤 키 / 시리즈 키**: 저자 원문을 역할별로 푼 사람(`book_contributors`), 기관 도서의 지은이 키(`author_keys`), 공백·문장부호를 지우고 소문자로 바꾼 맞춤 값, 시리즈마다의 맞춤 키(`series_keys`).
+- **등록 후보(registration candidate)**: [도서 등록] 탭에 올렸지만 아직 등록하지 않은 책. 소장 도서가 아니라서 검색·추천·권수에 없다. 등록하면 사라진다.
 - **공식 서지 벡터 / 기관 도서 벡터**: 임베딩 두 층. 책 하나는 한 층에만 속한다. 제품은 종류 `full`만 쓴다.
 - **회원번호(member number)**: 관리자 화면에서만 보인다. 대출·희망도서의 회원은 회원 세션이 정한다.
 - **회원 로그인 / 회원 세션**: 키오스크에서 휴대폰 번호 하나로(비밀번호 없음) 하는 로그인. 키오스크 세션에 묶인 3분짜리 세션이고 화면 메모리에만 둔다. 없거나 끝나면 403. 로그인 중 위 띠는 "5678님 로그인 중"처럼 번호 뒤 4자리만 보인다.

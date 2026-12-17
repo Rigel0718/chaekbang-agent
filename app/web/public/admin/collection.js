@@ -5,7 +5,7 @@
 import { api, GENERIC_ERROR } from "../shared/api.js";
 import { createDialog } from "../shared/dialog.js";
 import { button, el } from "../shared/dom.js";
-import { emptyLine, skeletonTable } from "./ui.js";
+import { emptyLine, registeredOn, skeletonTable } from "./ui.js";
 
 const PAGE = 20;
 const INVALID_INPUT = "입력한 값을 확인해 주세요.";
@@ -22,7 +22,7 @@ const STATUS_OPTIONS = {
   withdrawn: "제적",
 };
 const ON_LOAN = "on_loan";
-const COLUMNS = ["등록번호", "도서명", "저자", "청구기호", "상태"];
+const COLUMNS = ["등록번호", "도서명", "저자", "청구기호", "등록일", "상태"];
 
 function message(error) {
   if (error.detail) return error.detail;
@@ -61,9 +61,31 @@ export function createCollection(ui) {
   }
 
   function holdingRow(holding) {
-    const values = [holding.accession_number, holding.title, holding.author, holding.call_number];
+    const values = [
+      holding.accession_number,
+      holding.title,
+      holding.author,
+      holding.call_number,
+      registeredOn(holding.created_at),
+    ];
     const cells = values.map((value) => el("td", { text: value || "-" }));
-    return el("tr", { children: [...cells, statusCell(holding)] });
+    const row = el("tr", {
+      className: "candidate-line",
+      attrs: { tabindex: "0", "aria-haspopup": "dialog", "data-holding-id": String(holding.id) },
+      children: [...cells, statusCell(holding)],
+    });
+    // 줄을 누르거나, 줄에 초점을 두고 Enter를 누르면 도서 정보 창을 연다. 상태 칸의 고르기와 [반납]은 빼고
+    const open = () =>
+      ui.info.open(holding, () => ui.table.querySelector(`tr[data-holding-id="${holding.id}"]`) || row);
+    row.addEventListener("click", (event) => {
+      if (!event.target.closest("select, button")) open();
+    });
+    row.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter" || event.target !== row) return;
+      event.preventDefault();
+      open();
+    });
+    return row;
   }
 
   async function changeStatus(holding, select) {
@@ -319,6 +341,7 @@ export function createCollection(ui) {
 
   return {
     show() {
+      ui.info.close();
       registerDialog.close();
       resetEntry();
       search(lastQuery);

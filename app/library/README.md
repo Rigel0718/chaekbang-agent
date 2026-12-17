@@ -31,6 +31,7 @@
 | `services/auth.py`, `api/auth.py` | 직원 로그인·로그아웃·내 정보. 연속 실패 제한(같은 아이디 15분 안 5번이면 15분 429)은 `app/core/login_limit.py`의 직원 기록을 쓴다 |
 | `services/member_auth.py`, `api/auth.py` | 회원 로그인(휴대폰 번호)·로그아웃 `POST /auth/member-login`·`/auth/member-logout`(키오스크·관리자), 회원 세션(`member_sessions`) |
 | `hooks.py` | 기관 개별 기능의 접점(사건, 관련 책 범위 제공자, 책 범위 `BookScope` 하나) |
+| `services/registration.py`, `api/registration.py` | 등록 후보: 더하기·고치기·지우기, 묶음과 이유 계산, 도서 정보 확인 `look_up`, 책 고르기 `choose`, 등록 `register` |
 | `book_scope.py` | 한 턴의 책 범위 상태 `ScopeTurn`(토글을 켜고 끄는 규칙), 요청 이름 확인, 대화 밖의 조건 |
 | `enrichment_targets.py` | 운영자 층 접점 구현, 처리 현황 |
 | `recommendation/` | `search`(추천 가능 조건, 키워드 검색), `lookup`(서명·저자 찾기, 자동완성, 문장 속 서명, 고른 책 확인), `checks`(소장 검사), `cards`(요약과 카드), `events`(노출 기록) |
@@ -102,12 +103,24 @@
   - `tests/platform/test_ui_copy.py`가 소스를 검사한다. 화면에 나오지 않아 그대로 둔 문구는 그 파일의 `KEPT`에 이유와 함께 둔다.
 - 대화의 책 표시(`[고른 책: …]`, `[찾은 책: …]`)는 `chat_messages.note`에 두고 LLM에게는 안내(`Instruction`)로 보낸다. 이용자 문장에 섞으면 어린이 요청 판단이 서명의 낱말을 읽는다.
 
+## 등록 후보
+
+[도서 등록] 탭의 책이다(`registration_candidates`, `add-registration-candidates`). 소장 도서가 아니므로 검색·추천·분석은 이 테이블을 읽지 않는다.
+
+- **묶음과 이유는 저장하지 않는다.** 조회할 때 SQL로 계산한다(`REASON_CONDITIONS`). 이유가 하나도 없고 정보 확인을 마친 책만 등록할 수 있다. 화면의 한국어 문구는 이유 값마다 있어야 한다(테스트).
+- **도서 정보 확인**(`look_up`)은 기관 API에서 외부 도서 API를 부르는 유일한 채움 경로다. 요청 하나에 10권이고 화면이 이어서 부른다. 외부 호출 동안 트랜잭션을 잡지 않고 책마다 커밋한다. 조회하는 사이 도서명·저자·ISBN이 바뀐 책은 결과를 버린다.
+- **등록번호가 비면 등록할 때 매긴다**(`_expected_numbers`). 그 기관의 사본과 후보에 적힌 번호 중 끝 숫자가 가장 큰 번호의 다음이고, 하나도 없으면 `B00001`부터다. 저장하지 않고 읽을 때 계산하며, 화면에 흐리게 보이는 번호(`expected_accession_number`)와 등록하는 번호가 같은 함수에서 나온다. 사본의 등록일은 등록한 시각(`created_at`)이다.
+- **공식 서지가 이미 있으면 호출하지 않는다.** 찾은 값은 후보(`found`)에 두고 등록할 때만 공식 서지로 만든다. 이미 있는 공식 서지는 고치지 않는다.
+- **고치기**: 도서명·저자·ISBN이 바뀌면 확인 전으로 돌아간다. 기증처는 받기만 하고 응답에는 있는지만 알린다.
+- **등록**(`register`)은 파일 등록과 같은 `holding_imports.register_rows`를 지난다. 한 트랜잭션이고, 기관 행을 잠근 뒤 등록번호를 다시 본다. 확인이 필요한 책은 남는다.
+- 조회기(`BookFinder`)는 서버가 처음 쓸 때 만든다(`get_book_finder`). 키가 없으면 확인만 503이고 입력과 등록은 된다. 테스트는 `get_book_finder`를 바꾸고(`tests/catalog/registration_helpers.py`) 외부 API를 부르지 않는다.
+
 ## 공식 서지 연결
 
 | 함수 | 쓰는 곳 | 기관 개별 기능에 알림 |
 | --- | --- | --- |
 | `link_official` | 등록, ISBN 수정 | 알림 |
-| `connect_official` | 파일 등록, 운영자 실행 | 파일 등록은 `_notify`가 알리고, 운영자 실행은 알리지 않음 |
+| `connect_official` | 파일 등록, 후보 등록, 운영자 실행 | 파일 등록과 후보 등록은 `_notify`가 알리고, 운영자 실행은 알리지 않음 |
 
 운영자 실행이 훅을 부르지 않는 것은 의도한 동작이다. 운영자 실행이 기관의 값을 바꾸면 안 되기 때문이다.
 
@@ -118,7 +131,7 @@
 | 사건 | 언제 |
 | --- | --- |
 | `official_changed` | 기관의 요청으로 공식 서지 연결이 정해졌을 때. 기관 도서는 저장돼 있다 |
-| `row_applied` | 파일 등록에서 새로 등록한 행마다(이미 등록된 등록번호의 행은 부르지 않음). 행에 인식한 파일 값이 들어 있다 |
+| `row_applied` | 파일 등록과 후보 등록에서 새로 등록한 행마다(이미 등록된 등록번호의 행은 부르지 않음). 행에 인식한 파일 값이 들어 있다 |
 
 파일 등록은 새 도서의 `official_changed`를 먼저, 행마다 `row_applied`를 그다음에 부른다. 파일 근거가 외부 근거 위에 놓이게 하는 순서다.
 

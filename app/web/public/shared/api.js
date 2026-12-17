@@ -244,6 +244,23 @@ export const api = {
       r.json(),
     ),
   importApply: (id) => request(`/holding-imports/${id}/apply`, { method: "POST" }).then((r) => r.json()),
+  // 등록 후보([도서 등록] 탭): 더하기 → 정보 확인(외부 도서 API, 한 번에 10권까지) → 등록.
+  candidates: (group, limit, offset) =>
+    request(`/registration-candidates?${listQuery({ group, limit, offset })}`).then((r) => r.json()),
+  addCandidate: (body) => request("/registration-candidates", { method: "POST", body }).then((r) => r.json()),
+  addCandidateFile: (file) =>
+    request("/registration-candidates/file", { method: "POST", form: importForm(file) }).then((r) => r.json()),
+  lookUpCandidates: () => request("/registration-candidates/lookup", { method: "POST" }).then((r) => r.json()),
+  registerCandidates: () => request("/registration-candidates/register", { method: "POST" }).then((r) => r.json()),
+  deleteCandidates: () => request("/registration-candidates", { method: "DELETE" }),
+  updateCandidate: (id, body) =>
+    request(`/registration-candidates/${id}`, { method: "PATCH", body }).then((r) => r.json()),
+  deleteCandidate: (id) => request(`/registration-candidates/${id}`, { method: "DELETE" }),
+  retryCandidate: (id) => request(`/registration-candidates/${id}/retry`, { method: "POST" }).then((r) => r.json()),
+  // isbn이 null이면 찾은 책을 쓰지 않고 입력한 정보로 등록한다.
+  // input은 고르면서 고친 칸이다. 함께 저장하고 확인 전으로 돌아가지 않는다.
+  chooseCandidate: (id, isbn, input) =>
+    request(`/registration-candidates/${id}/choice`, { method: "POST", body: { isbn, input } }).then((r) => r.json()),
   // 소장 도서: 사본 찾기·상태 바꾸기, 책 등록. 반납은 위 returnBook을 같이 쓴다.
   // 사본 찾기(holdings)는 이용자 화면의 [대출·반납] 창도 등록번호로 부른다(서명·등록번호·상태만 쓴다).
   holdings: (q, offset, limit) => request(`/holdings?${listQuery({ q, offset, limit })}`).then((r) => r.json()),
@@ -252,6 +269,9 @@ export const api = {
     request(`/holdings/${id}`, { method: "PATCH", body: { status } }).then((r) => r.json()),
   createHolding: (body) => request("/holdings", { method: "POST", body }).then((r) => r.json()),
   libraryBooksByIsbn: (isbn) => request(`/library-books?${listQuery({ isbn })}`).then((r) => r.json()),
+  libraryBook: (id) => request(`/library-books/${id}`).then((r) => r.json()),
+  // 책 한 권의 이용 대상(어린이·일반). 응답은 { audience, … }
+  bookAudience: (id) => request(`/children/books/${id}`).then((r) => r.json()),
   createLibraryBook: (body) => request("/library-books", { method: "POST", body }).then((r) => r.json()),
   // 회원(관리자). 찾기 글자는 주소에 실리지만 서버 접속 기록에는 남지 않는다.
   members: (q, offset, limit, sort) =>
