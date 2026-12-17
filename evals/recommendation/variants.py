@@ -212,8 +212,11 @@ BEST_SIM_KDC_WEIGHT = 1.0  # 단계 5: KDC 가중치(0이면 끔)
 BEST_SIM_CO_LOAN = 0.0  # 단계 6: 함께 대출 가중치(0이면 끔)
 
 
+# 세목 안 순서를 서명 순으로 고정한다. 제품 기본값(`SimilarSettings()`)이 바뀌어도 이전 실행과 같은
+# 결과를 낸다(`improve-similar-books` design D5). `sim-rrf-kdcv`만 내용 순이다.
 def _sim_vector(kind: str = BEST_SIM_KIND, **changes) -> SimilarSettings:
-    return replace(SimilarSettings(signals={VECTOR: 1.0}, weights=KINDS[kind]), **changes)
+    base = SimilarSettings(signals={VECTOR: 1.0}, weights=KINDS[kind], kdc_order="title")
+    return replace(base, **changes)
 
 
 def _sim_fused(rule_weight: float = BEST_SIM_RULE_WEIGHT, **changes) -> SimilarSettings:
@@ -221,6 +224,7 @@ def _sim_fused(rule_weight: float = BEST_SIM_RULE_WEIGHT, **changes) -> SimilarS
         signals={SERIES: rule_weight, AUTHOR: rule_weight, KDC: rule_weight, VECTOR: 1.0},
         fusion=BEST_SIM_FUSION,
         weights=KINDS[BEST_SIM_KIND],
+        kdc_order="title",
     )
     return replace(base, **changes)
 
@@ -268,7 +272,7 @@ def _similar() -> list[Variant]:
         Variant(
             "sim-rules",
             "2 진단: 규칙만(시리즈 → 저자 → KDC), 벡터 없음",
-            SimilarSettings(signals=rules, fusion="priority"),
+            SimilarSettings(signals=rules, fusion="priority", kdc_order="title"),
         ),
         Variant("sim-rrf", "3 규칙 + 벡터 RRF 1:1", _sim_fused(1.0, fusion="rrf")),
         Variant("sim-rrf-rule2", "3 규칙 + 벡터 RRF, 규칙 가중치 2", _sim_fused(2.0, fusion="rrf")),
@@ -285,7 +289,11 @@ def _similar() -> list[Variant]:
         ),
         # 단계 5: KDC (`sim-rrf` 위에서 하나씩 바꾼다)
         Variant("sim-rrf-kdc0", "5 KDC의 몫: `sim-rrf`에서 KDC를 뺌", _sim_fused(signals=no_kdc)),
-        Variant("sim-kdc", "5 진단: KDC 신호만, 벡터 없음", SimilarSettings(signals={KDC: 1.0})),
+        Variant(
+            "sim-kdc",
+            "5 진단: KDC 신호만, 벡터 없음",
+            SimilarSettings(signals={KDC: 1.0}, kdc_order="title"),
+        ),
         Variant("sim-rrf-kdc3", "5 KDC 단위 세 자리", _sim_fused(kdc_level="three")),
         Variant(
             "sim-rrf-kdcn", "5 KDC 단위 계층(세목 먼저, 세 자리)", _sim_fused(kdc_level="nested")
@@ -305,7 +313,11 @@ def _similar() -> list[Variant]:
             "6 단계 5 승자 + 함께 대출 1:1",
             _sim_kdc_best(signals={**_sim_signals(BEST_SIM_KDC_WEIGHT), CO_LOAN: 1.0}),
         ),
-        Variant("sim-co", "6 진단: 함께 대출만", SimilarSettings(signals={CO_LOAN: 1.0})),
+        Variant(
+            "sim-co",
+            "6 진단: 함께 대출만",
+            SimilarSettings(signals={CO_LOAN: 1.0}, kdc_order="title"),
+        ),
         Variant(
             "sim-best-mania",
             "6 진단: 단계 5 승자 + 마니아 추천 1:1",
