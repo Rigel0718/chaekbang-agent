@@ -35,6 +35,7 @@ from app.operator.schemas import (
     RecommendationStats,
     TokenSums,
 )
+from app.operator.services.popular_books import popular_status
 
 PROFILES = ("librarian", "admin")
 CACHE_WRITE_FACTOR = Decimal("1.25")
@@ -184,6 +185,7 @@ async def catalog_overview(session: AsyncSession) -> CatalogOverview:
     return CatalogOverview(
         official_books=official_total or 0,
         official_without_vector=official_missing or 0,
+        popular_books=await popular_status(session),
         libraries=[
             LibraryCatalog(
                 library_id=library_id,

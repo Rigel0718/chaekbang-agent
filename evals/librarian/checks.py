@@ -173,6 +173,7 @@ def related_met(result: ScenarioResult) -> bool:
 
     결과가 비면 tool의 note대로 다른 검색을 했을 수 있어 추천을 묻지 않는다. "아무거나"(비워서
     부름)는 같은 턴에 검색 tool도 불렀으면 검색 결과로 답해도 맞다(추천 가능 여부는 `not_held`).
+    저장된 전국 인기가 있는 시나리오는 더 좁다: 추천이 있고 모두 그 결과 안이며 출처가 있다.
     """
     turn = result.last
     expected = result.scenario.related
@@ -180,6 +181,11 @@ def related_met(result: ScenarioResult) -> bool:
         return False
     if expected is RelatedCall.EMPTY and None not in turn.related_inputs:
         return False
+    if result.scenario.popular:
+        # 저장된 순위가 있으므로 결과가 빌 수 없다. 검색으로 답하지 않고 출처를 보여야 한다
+        cards = set(card_ids(turn))
+        sourced = turn.answer.get("popular_source") is not None
+        return bool(cards) and cards <= set(turn.related) and sourced
     if expected is RelatedCall.EMPTY and set(SEARCH_TOOLS) & set(turn.tools):
         return True
     if expected is RelatedCall.BOOK:

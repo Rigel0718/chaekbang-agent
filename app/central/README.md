@@ -7,6 +7,7 @@
 - `books`: ISBN이 있는 책의 공식 서지. 기관 API로는 쓸 수 없다.
 - `book_contributors`: 공식 서지의 기여자(이름, 이름 맞춤 키, 역할, 역할 원문, 순서). 저자 원문에서 다시 만들 수 있는 값이다.
 - `official_book_embeddings`: 공식 서지 벡터. 공식 서지·모델·텍스트 버전·종류마다 하나, 공식 값만으로 만든다. 여러 기관이 함께 쓴다.
+- `national_popular_loans`: 정보나루 전국 인기대출도서 순위(전체, 어린이 두 묶음). 묶음, 순위, ISBN, 대출 수, 받은 날짜만 둔다. 기관에 속하지 않는다.
 - 외부 서지 출처 셋의 호출과 응답 해석: 도서관 정보나루, 카카오 책 검색, YES24
 - 세 출처의 값을 필드별 기준 출처로 합치기
 - 서지정보 채움 실행. 운영자가 `scripts/enrich_books.py`로 돌린다.
@@ -17,7 +18,8 @@
 
 | 파일 | 내용 |
 | --- | --- |
-| `models.py` | `Book`, `BookContributor`, `OfficialBookEmbedding`, `ExternalSource`, `EMBEDDING_DIM` |
+| `models.py` | `Book`, `BookContributor`, `OfficialBookEmbedding`, `NationalPopularLoan`, `LoanAgeGroup`, `ExternalSource`, `EMBEDDING_DIM` |
+| `popular_loans.py` | 전국 인기 순위: 갱신 `refresh`, 상태 `status`, 조회 `StoredLoanSignals`, 출처 문구 `source_text` |
 | `contributors.py` | 출처별 저자 해석기 고르기, 기여자 저장 `sync_contributors`, 다시 맞추기 `rebuild_contributors` |
 | `enrichment.py` | 채움 실행 `run_enrichment`, 접점 `EnrichmentTargets`, 세 출처를 부르는 조회 `lookup_sources` |
 | `sources.py` | 출처 중립 값 `OfficialValues`, 필드별 기준 출처로 합치기 `merge`, YES24 값 변환 `from_yes24` |
@@ -72,7 +74,14 @@
 
 - 도서별 이용 분석(`usageAnalysisList`)에서 함께 대출된 책·마니아 추천·다독자 추천의 ISBN 순위(최근 36개월, 최대 10권씩)와 기준 책 대출 수를, 인기대출도서(`loanItemSrch`)에서 연령 묶음(`AGE_GROUPS`: 전체, 어린이 `0;6;8`, 청소년, 성인)과 기간마다 순위 순서의 ISBN과 대출 수를 읽는다.
 - ISBN은 13자리로 정리하고(10자리는 바꾼다), 정리할 수 없으면 버리며, 같은 ISBN은 처음 순위만 둔다. 서명·저자·표지·키워드·이용자 그룹은 읽지 않는다.
-- 전국 공공도서관 기준이다. 기관이 가진 책만 남기는 것은 기관 공통(`app/library/recommendation/related.py`의 `held_ranking`)이 한다. 지금은 실험용 도서 파일(`evals/collection/loans.py`)에만 받아 두고, 운영자 층 테이블은 정보나루 약관을 확인한 뒤 `add-loan-signal-store`에서 만든다.
+- 전국 공공도서관 기준이다. 기관이 가진 책만 남기는 것은 기관 공통(`app/library/recommendation/related.py`의 `held_ranking`)이 한다. 함께 대출·마니아·다독자는 실험용 도서 파일(`evals/collection/loans.py`)에만 받아 두고, 테이블은 `add-loan-signal-store`(보류)에서 만든다.
+
+### 전국 인기 순위
+
+- 대출 기록이 없는 도서관의 "아무거나"를 채우는 근거다. 운영자 현황판의 [최신 인기 도서로 갱신]이나 `scripts/refresh_popular_books.py`가 최근 365일(어제까지)의 전체·어린이 순위를 2,000위까지 받아 통째로 바꾼다. 정보나루 호출은 두 번이고 이 호출만 시간 제한이 60초다.
+- 두 묶음을 모두 받은 뒤 한 트랜잭션에서 바꾼다. 외부 장애, 정리한 권수가 1,600권보다 적은 응답, 저장 오류에는 이전 순위가 남는다. DB 잠금으로 한 번에 하나만 돈다.
+- 오래된 순위도 계속 쓴다. 화면이 출처와 기준 월을 보인다.
+- 저장하는 값을 늘리지 않고(서명·표지 없음) 순위표를 내보내는 경로를 만들지 않는다(정보나루 이용 조건).
 
 ### 출처별 이용 조건과 키
 

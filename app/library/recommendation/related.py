@@ -28,7 +28,7 @@ from app.core.text import kdc_key, korean_order
 from app.library.models.catalog import Holding, LibraryBook
 from app.library.models.circulation import Loan
 from app.library.recommendation.authors import same_author_books, writer_keys_sql
-from app.library.recommendation.editions import editions_of
+from app.library.recommendation.editions import editions_of, first_volumes
 from app.library.recommendation.embeddings import book_vectors, neighbors_of
 from app.library.recommendation.ranking import RRF_K, Ranked, cap_series, fuse_rrf, mmr
 from app.library.recommendation.search import LABEL, recommendable_ids
@@ -281,7 +281,8 @@ async def category_ranking(
 
 
 class LoanSignals(Protocol):
-    """정보나루 대출 신호의 ISBN 순위를 주는 쪽. 실험은 파일, 제품은 (채택되면) 운영자 층 테이블."""
+    """정보나루 대출 신호의 ISBN 순위를 주는 쪽. 실험은 파일, 제품은 운영자 층 테이블
+    (`app/central/popular_loans.py`, 인기만 있고 함께 대출은 비어 있다)."""
 
     async def co_loans(self, isbn: str, kind: str = CO_LOAN) -> Sequence[str]:
         """ISBN의 함께 대출(또는 마니아·다독자) ISBN 순위. 없으면 빈 목록이다."""
@@ -628,13 +629,17 @@ async def national_popular_ranking(
     depth: int = RELATED_DEPTH,
     exclude: Sequence[int] = (),
 ) -> list[int]:
-    """정보나루 인기: 연령 묶음의 전국 인기 ISBN 순위에서 그 기관이 가진 추천 가능한 책."""
+    """정보나루 인기: 연령 묶음의 전국 인기 ISBN 순위에서 그 기관이 가진 추천 가능한 책.
+
+    같은 책의 여러 권은 순위가 가장 높은 한 권만 둔다(`first_volumes`).
+    """
     if loan_signals is None:
         return []
     isbns = await loan_signals.popular(age_group)
-    return await held_ranking(
-        session, library_id, isbns, within=within, depth=depth, exclude=exclude
+    held = await held_ranking(
+        session, library_id, isbns, within=within, depth=len(isbns), exclude=exclude
     )
+    return await first_volumes(session, library_id, held, depth)
 
 
 def _default_history_signals() -> dict[str, float]:

@@ -45,7 +45,7 @@
 - 필터(모두 선택): `startDt`·`endDt`(`yyyy-mm-dd`), `gender`, `age` 또는 `from_age`·`to_age`, `region`·`dtl_region`, `addCode`, `kdc`·`dtl_kdc`, `book_dvsn`
   - `startDt`만 주면 `endDt`는 어제다. `endDt`만 주면 `startDt`는 2014-01-01이다.
   - `dtl_kdc`를 주면 `kdc`는 하나만 고를 수 있다.
-- `pageSize` 기본 200이고 최대 5,000권까지 준다(ISBN 기준 집계).
+- `pageSize` 기본 200이고 최대 5,000권까지 준다(ISBN 기준 집계). 5,000권이 한 번에 오는 것을 확인했고 응답에 8~21초가 걸렸다(2026-12-17, 7회 중 1회는 외부 장애). 쪽을 나눌 필요가 없다.
 - `docs > doc[]`: `ranking`, `bookname`, `authors`, `publisher`, `publication_year`, `isbn13`, `addition_symbol`, `vol`, `class_no`, `class_nm`, `bookImageURL`, `bookDtlUrl`, `loan_count`
 - 실제 응답(2026-11-17 확인): `{"response": {"resultNum": 1000, "numFound": 5000, "docs": [{"doc": {…}}]}}`. `ranking`·`loan_count`는 문자열이다. `age=0;6;8`처럼 여러 연령을 한 번에 줄 수 있다.
 

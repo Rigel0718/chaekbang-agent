@@ -132,7 +132,12 @@ async def test_this_turn_found_book_is_passed(
         await talk(kiosk_client, "데미안 있어요?")
     # 인코더는 테스트에서 끈다(`chat_helpers.fake_llm`). 실행 값 이름은 모두 `app/library`의 상수다
     [values] = seen
-    assert set(values) == {"session_book_ids", "query_encoder", "book_scope_turn"}
+    assert set(values) == {
+        "session_book_ids",
+        "query_encoder",
+        "book_scope_turn",
+        "national_popular_book_ids",
+    }
     assert (values["session_book_ids"], values["query_encoder"]) == ((demian["id"],), None)
 
 

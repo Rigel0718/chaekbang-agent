@@ -1,6 +1,7 @@
 """AI 사서 평가의 규칙 검사와 시나리오 추적. 실제 LLM을 부르지 않는다."""
 
 import re
+from dataclasses import replace
 from pathlib import Path
 
 from app.features.children.tools import children_extension
@@ -314,7 +315,7 @@ def test_scenario_ids_unique() -> None:
     # (add-topic-search-tool), 큐레이션 2개로 34개(add-approval-flow), 화면 기능 4개로 38개
     # (add-librarian-actions), 외부 대출 시나리오를 빼 37개(remove-loan-mode), 토글 시나리오로 38개
     # (add-children-toggle), 한 권 찾기로 39개다(improve-librarian-picks)
-    assert len(SCENARIOS) == 39
+    assert len(SCENARIOS) == 40
 
 
 # --- 관련 책 시나리오 ---
@@ -366,6 +367,23 @@ def test_related_met_anything_then_search() -> None:
     strict = _related_turn([1], [2], ids=[7], selected=[1])
     strict.tools = ("find_related_books", "search_collection")
     assert not related_met(ScenarioResult(picked, [strict]))
+
+
+def test_related_met_with_stored_popular() -> None:
+    """[agent/librarian] 관련 책 tool / 대출 기록이 없는 도서관
+
+    저장된 전국 인기가 있으면 추천이 그 결과 안에 있고 답에 출처가 있어야 한다.
+    """
+    scenario = replace(_related_scenario(RelatedCall.EMPTY), popular=True)
+    turn = _related_turn([None], [1, 2], ids=[2])
+    turn.answer["popular_source"] = "출처"
+    assert related_met(ScenarioResult(scenario, [turn]))
+    turn.answer["popular_source"] = None
+    assert not related_met(ScenarioResult(scenario, [turn]))
+    for found, ids in (([1, 2], []), ([1], [2]), ([], [])):  # 추천 없음, 결과 밖, 빈 결과
+        wrong = _related_turn([None], found, ids=ids)
+        wrong.answer["popular_source"] = "출처"
+        assert not related_met(ScenarioResult(scenario, [wrong]))
 
 
 def test_invented_basis() -> None:

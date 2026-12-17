@@ -154,7 +154,11 @@ def test_no_operator_account_management_api() -> None:
         for method in item
     }
     writes = {pair for pair in methods if pair[0] != "get"}
-    assert writes == {("post", "/operator/auth/login"), ("post", "/operator/auth/logout")}
+    assert writes == {
+        ("post", "/operator/auth/login"),
+        ("post", "/operator/auth/logout"),
+        ("post", "/operator/popular-books/refresh"),
+    }
     assert not any("account" in path or "user" in path for _, path in methods)
 
 

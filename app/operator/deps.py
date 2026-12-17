@@ -1,14 +1,22 @@
-"""운영자 인증 의존성. 운영자 세션 테이블만 본다(직원 토큰은 여기에 없어 401이다)."""
+"""운영자 의존성: 인증과 정보나루 연결.
 
+인증은 운영자 세션 테이블만 본다(직원 토큰은 여기에 없어 401이다).
+"""
+
+from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from typing import Annotated
 
+import httpx
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.central.external.data4library.client import Data4LibraryClient
+from app.central.external.data4library.definitions import REQUEST_TIMEOUT_SECONDS
 from app.core import clock
+from app.core.config import get_settings
 from app.core.db import get_session
 from app.core.security import hash_token
 from app.operator.models import OperatorSession, OperatorUser
@@ -59,3 +67,19 @@ async def current_operator(
 
 
 CurrentOperator = Annotated[OperatorContext, Depends(current_operator)]
+
+
+async def get_data4library() -> AsyncIterator[Data4LibraryClient | None]:
+    """갱신 한 번 동안만 쓰는 정보나루 연결. 키가 없으면 None이다."""
+    settings = get_settings()
+    key = settings.library_bigdata_key.get_secret_value() if settings.library_bigdata_key else ""
+    if not key:
+        yield None
+        return
+    async with httpx.AsyncClient(
+        base_url=settings.data4library_base_url, timeout=REQUEST_TIMEOUT_SECONDS
+    ) as http:
+        yield Data4LibraryClient(http, key)
+
+
+Data4Library = Annotated[Data4LibraryClient | None, Depends(get_data4library)]

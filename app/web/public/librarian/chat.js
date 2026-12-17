@@ -9,6 +9,7 @@ import { SCOPE_NAME } from "./scope.js";
 const WAITING = "살펴보는 중…";
 const BOOK_REQUEST_NOTE = "찾는 책이 없다면 희망도서를 신청해 주세요.";
 const BOOK_REQUEST_BUTTON = "희망도서 신청";
+const POPULAR_SOURCE_LABEL = "전국 인기 도서 출처: ";
 const ASK_BUTTON = "AI 사서에게 묻기";
 const SCOPE_BUTTON = "어린이 책에서 찾기";
 const SCOPE_ON_NOTE = "어린이 책에서 찾을게요.";
@@ -47,6 +48,11 @@ function andJosa(text) {
 function byJosa(text) {
   const final = finalOf(text);
   return final && final !== RIEUL ? "으로" : "로";
+}
+
+// 전국 인기로 고른 책이 있는 답의 출처 한 줄. 없으면 null
+export function popularSourceLine(answer) {
+  return answer.popular_source ? `${POPULAR_SOURCE_LABEL}${answer.popular_source}` : null;
 }
 
 // 찾기 결과 맨 위의 제목. 이용자가 친 말 그대로다
@@ -209,6 +215,8 @@ export function createChat(ui) {
     if (answer.recommendations.length > 0) {
       reply.append(cards(answer.recommendations, "recommend").strip);
     }
+    const source = popularSourceLine(answer);
+    if (source) reply.append(element("p", "reply-note", source));
     if (answer.suggest_scope === SCOPE_NAME && text !== undefined) {
       const again = element("button", "btn", SCOPE_BUTTON);
       again.type = "button";

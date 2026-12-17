@@ -43,6 +43,11 @@ class ScopeTurn:
         """지금 상태: 켜졌으면 범위 이름, 아니면 None."""
         return self.scope.name if self.on else None
 
+    @property
+    def popular_group(self) -> str | None:
+        """켜졌으면 범위가 정한 전국 인기 묶음. 꺼졌거나 정하지 않았으면 None(전체)."""
+        return self.scope.popular_group if self.on else None
+
     def switch_on(self) -> None:
         if not self.on:
             self.on = self.auto = True

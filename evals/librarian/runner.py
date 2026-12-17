@@ -20,15 +20,17 @@ from app.central.embedding import Embedder
 from app.features.children.checks import CHILDREN_TOOL_NAMES
 from app.features.children.models import Audience, LibraryBookAudience
 from app.features.children.rules import is_children_request
-from app.features.children.scope import CHILDREN_SCOPE
+from app.features.children.scope import CHILDREN_POPULAR_GROUP, CHILDREN_SCOPE
 from app.features.children.service import children_book_ids, set_audience
 from app.library.librarian import PROFILE_NAME
+from app.library.recommendation.related import POPULAR_ALL
 from app.library.services import chat
 from app.library.services.related import related_for_session, similar_for_book
 from evals.librarian.catalog import BookState, SampleCatalog
 from evals.librarian.checks import RELATED_TOOLS, ScenarioResult, TurnResult, score
 from evals.librarian.curation import setup_curation
 from evals.librarian.guide import guide_basis, setup_guide
+from evals.librarian.popular import setup_popular
 from evals.librarian.scenarios import Picked, Scenario
 
 
@@ -87,9 +89,16 @@ def _picked(scenario: Scenario, catalog: SampleCatalog) -> int | None:
 
 
 async def _related(
-    session: AsyncSession, library_id: int, session_id, steps: list[dict], started_on: bool | None
+    session: AsyncSession,
+    library_id: int,
+    history: Sequence[int],
+    steps: list[dict],
+    started_on: bool | None,
 ) -> tuple[tuple[int | None, ...], tuple[int, ...]]:
-    """관련 책 tool의 입력과, 같은 service로 다시 구한 결과의 책(입력 순서, 서로 다른 책)."""
+    """관련 책 tool의 입력과, 같은 service로 다시 구한 결과의 책(입력 순서, 서로 다른 책).
+
+    history는 그 턴의 tool이 받은 세션의 책이다. 턴이 끝난 뒤에 읽으면 방금 추천한 책이 섞인다.
+    """
     inputs: list[int | None] = []
     found: list[int] = []
     on = started_on  # None이면 책 범위 없이 돈 실행
@@ -100,15 +109,17 @@ async def _related(
             continue
         book_id = (step["detail"] or {}).get("library_book_id")
         if step["name"] != RELATED_TOOLS[0]:
-            within = children_book_ids(library_id)
+            within, group = children_book_ids(library_id), CHILDREN_POPULAR_GROUP
         elif on is not None and (on or book_id is None):
             scope = CHILDREN_SCOPE.inside if on else CHILDREN_SCOPE.outside
             within = scope(library_id)
+            group = CHILDREN_POPULAR_GROUP if on else POPULAR_ALL
         else:
-            within = None
+            within, group = None, POPULAR_ALL
         if book_id is None:
-            history = await chat.session_books(session, library_id, session_id)
-            items = await related_for_session(session, library_id, history, within=within)
+            items = await related_for_session(
+                session, library_id, history, within=within, popular_group=group
+            )
         else:
             items = await similar_for_book(session, library_id, book_id, within=within)
         inputs.append(book_id)
@@ -156,6 +167,7 @@ async def run_scenario(
     basis = await guide_basis(session, catalog.library_id, scenario.guide)
     curation = await setup_curation(session, catalog, scenario.curation)
     changed = await _only_children(session, catalog, scenario.children_only)
+    await setup_popular(session, catalog.library_id, scenario.popular)
     session_id = None
     texts: list[str] = []
     turns: list[TurnResult] = []
@@ -198,7 +210,7 @@ async def run_scenario(
             session, catalog.library_id, done["run_id"]
         )
         related_inputs, related = await _related(
-            session, catalog.library_id, session_id, steps, started_on
+            session, catalog.library_id, prepared.session_book_ids, steps, started_on
         )
         turns.append(
             TurnResult(

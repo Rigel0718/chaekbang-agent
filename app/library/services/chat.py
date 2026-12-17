@@ -42,6 +42,7 @@ from app.agent.models import AgentRun
 from app.agent.profile import Profile
 from app.agent.runner import AnswerEvent, DoneEvent, StatusEvent, run
 from app.central.embedding import Embedder
+from app.central.popular_loans import source_text
 from app.core import clock
 from app.core.config import get_settings
 from app.core.errors import ConflictError, LimitExceededError, NotFoundError
@@ -56,7 +57,7 @@ from app.library.recommendation.search import Candidate
 from app.library.schemas.catalog import BookSummary
 from app.library.schemas.librarian import AnswerPayload, BookCard
 from app.library.services.basket import purge_expired as purge_expired_baskets
-from app.library.services.related import SESSION_BOOKS
+from app.library.services.related import POPULAR_BOOKS, SESSION_BOOKS
 from app.library.services.topic import QUERY_ENCODER
 
 logger = logging.getLogger(__name__)
@@ -330,7 +331,11 @@ async def release(session: AsyncSession, library_id: int, session_id: uuid.UUID)
 
 
 async def _finish(
-    session: AsyncSession, prepared: PreparedTurn, answer: Any, done: DoneEvent
+    session: AsyncSession,
+    prepared: PreparedTurn,
+    answer: Any,
+    done: DoneEvent,
+    popular_books: set[int],
 ) -> list[ServerEvent]:
     shown = {book.library_book_id for book in prepared.found}
     # 찾은 책은 화면에 이미 있다. 답에 다시 넣었으면 카드와 노출 기록에서 뺀다(위반이 아니라 중복)
@@ -352,12 +357,14 @@ async def _finish(
     await session.commit()
     turn = prepared.scope_turn
     hint = turn.scope.name if turn is not None and turn.hint and not turn.on else None
+    popular = any(c.library_book_id in popular_books for c in cards)
     payload = AnswerPayload(
         message=answer.message,
         recommendations=cards,
         # 있는 책을 신청하지 않게, 범위 안내가 나가면 희망도서 안내는 끈다
         suggest_book_request=answer.suggest_book_request and hint is None,
         suggest_scope=hint,
+        popular_source=await source_text(session) if popular else None,
     )
     return [
         ServerEvent("answer", payload.model_dump(mode="json")),
@@ -403,6 +410,7 @@ async def stream_turn(
     note = (Instruction(prepared.note),) if prepared.note else ()
     turn = prepared.scope_turn
     started = turn.name if turn is not None else None
+    popular_books: set[int] = set()  # 관련 책 tool이 전국 인기로 돌려준 책
     events = run(
         session=session,
         llm=llm,
@@ -414,6 +422,7 @@ async def stream_turn(
             SESSION_BOOKS: prepared.session_book_ids,
             QUERY_ENCODER: encoder,
             SCOPE_TURN: turn,
+            POPULAR_BOOKS: popular_books,
         },
     )
     try:
@@ -431,7 +440,7 @@ async def stream_turn(
             elif isinstance(event, DoneEvent):
                 if turn is not None and turn.name != started:
                     yield _scope_event(turn.name)
-                for server_event in await _finish(session, prepared, answer, event):
+                for server_event in await _finish(session, prepared, answer, event, popular_books):
                     yield server_event
     finally:
 

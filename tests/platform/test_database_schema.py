@@ -40,6 +40,7 @@ ALL_TABLES = {
     "books",
     "book_contributors",
     "official_book_embeddings",
+    "national_popular_loans",
     "library_books",
     "library_book_audiences",
     "holdings",
@@ -81,7 +82,7 @@ async def test_upgrade_creates_all_tables(engine: AsyncEngine) -> None:
     conftest의 migrated_db가 base로 내린 뒤 head까지 올린 DB다.
     """
     assert await _table_names(engine) == ALL_TABLES
-    assert len(ALL_TABLES) == 34
+    assert len(ALL_TABLES) == 35
     async with engine.connect() as conn:
         extensions = set(await conn.scalars(text("select extname from pg_extension")))
         functions = set(await conn.scalars(text("select proname from pg_proc")))
@@ -97,7 +98,7 @@ async def test_korean_collation_present(engine: AsyncEngine) -> None:
     """
     async with engine.connect() as conn:
         await conn.run_sync(lambda c: require_collation(c, KOREAN_COLLATION))
-    assert len(await _table_names(engine)) == 34
+    assert len(await _table_names(engine)) == 35
 
 
 async def test_korean_collation_missing(engine: AsyncEngine) -> None:
@@ -1535,3 +1536,47 @@ async def test_overdue_messages_reject_other_library_loan(
         loan_id=loan_b["id"],
         match="fk_overdue_messages_library_id_loan_id_loans",
     )
+
+
+# --- 전국 인기 순위 ---
+
+_POPULAR_INSERT = (
+    "INSERT INTO national_popular_loans (age_group, rank, isbn, loan_count, received_on)"
+    " VALUES (:age_group, :rank, :isbn, 10, '2026-12-17')"
+)
+
+
+async def test_national_popular_loans_reject_bad_rows(session: AsyncSession) -> None:
+    """[catalog/national-popular-loans] 전국 인기 순위 저장 / 저장 계층 규칙"""
+    good = {"age_group": "all", "rank": 1, "isbn": make_isbn(501)}
+    await session.execute(text(_POPULAR_INSERT), good)
+    # 다른 묶음에는 같은 순위와 같은 ISBN이 있을 수 있다
+    await session.execute(text(_POPULAR_INSERT), {**good, "age_group": "children"})
+    for change, constraint in (
+        ({"isbn": make_isbn(502)}, "pk_national_popular_loans"),
+        ({"rank": 2}, "uq_national_popular_loans_age_group_isbn"),
+        ({"rank": 0, "isbn": make_isbn(503)}, "ck_national_popular_loans_rank_positive"),
+        ({"rank": 3, "isbn": "97911000005"}, "ck_national_popular_loans_isbn_format"),
+        ({"age_group": "teen"}, "ck_national_popular_loans_loan_age_group"),
+    ):
+        await assert_sql_rejected(session, _POPULAR_INSERT, match=constraint, **{**good, **change})
+
+
+async def test_national_popular_loans_table_is_shared(engine: AsyncEngine) -> None:
+    """[platform/database-schema] 기관 데이터 테이블 구분 / 전국 인기 순위는 기관 공통
+
+    [catalog/national-popular-loans] 전국 인기 순위 저장 / 저장하는 값 (열)
+    """
+
+    def columns(sync_conn):
+        found = inspect(sync_conn)
+        return (
+            {c["name"] for c in found.get_columns("national_popular_loans")},
+            found.get_foreign_keys("national_popular_loans"),
+        )
+
+    async with engine.connect() as conn:
+        names, foreign_keys = await conn.run_sync(columns)
+    assert "national_popular_loans" in SHARED_TABLES
+    assert names == {"age_group", "rank", "isbn", "loan_count", "received_on"}
+    assert foreign_keys == []
