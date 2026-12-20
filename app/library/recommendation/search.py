@@ -1,11 +1,12 @@
 """소장 도서 후보 검색. 추천 가능 조건을 한곳에 두고 검색과 소장 검사가 함께 쓴다.
 
-표시 값은 공식 서지를 먼저 쓴다(`coalesce(Book.x, LibraryBook.x)`). 비교는 양쪽을
+표시 값은 공식 서지를 먼저 쓰고(`coalesce(Book.x, LibraryBook.x)`) 소개만 기관 값을 먼저 쓴다
+(`LibraryBook.shown`과 같다). 비교는 양쪽을
 `app/core/text.py`의 같은 규칙(공백 제거, 소문자)으로 맞춘 부분 문자열이다. 한국어는 조사가 붙고
 띄어쓰기 표기가 자주 달라서다. 저자는 구조화하지 않고 원문을 그대로 찾는다.
 
 맞춘 값은 검색할 때 계산하지 않고 DB가 저장한 생성 열(`<칸>_compact`)을 읽는다. 칸마다
-`coalesce(공식 맞춘 값, 기관 맞춘 값)`이라 표시 값을 맞춘 것과 같다(맞추기는 NULL을 NULL로 두고,
+`coalesce(먼저 쓰는 쪽, 다른 쪽)`이라 표시 값을 맞춘 것과 같다(맞추기는 NULL을 NULL로 두고,
 빈 낱말은 `clean_keywords`가 뺀다). 공식 값과 기관 값을 한 칸에 합치지 않는다.
 """
 
@@ -18,7 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.central.models import Book
 from app.core.tenancy import get_owned
 from app.core.text import compact, korean_order
-from app.library.models.catalog import Holding, HoldingStatus, LibraryBook
+from app.library.models.catalog import OWN_FIRST_FIELDS, Holding, HoldingStatus, LibraryBook
 
 LABEL = "책"
 SEARCH_LIMIT = 10
@@ -65,7 +66,8 @@ def _compacted(field: str) -> ColumnElement:
     official = getattr(Book, f"{field}_compact")
     if field in OFFICIAL_ONLY:
         return official
-    return func.coalesce(official, getattr(LibraryBook, f"{field}_compact"))
+    own = getattr(LibraryBook, f"{field}_compact")
+    return func.coalesce(*((own, official) if field in OWN_FIRST_FIELDS else (official, own)))
 
 
 def _score(keywords: Sequence[str]) -> ColumnElement:

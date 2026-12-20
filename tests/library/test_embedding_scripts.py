@@ -95,7 +95,6 @@ async def test_summary_and_exit_ok(
     ) in out
     assert "[공식 서지 2/3]" in out and "[공식 서지 3/3] 인코딩 1, 건너뜀 2" in out
     assert "[기관 도서 2/2] 인코딩 1, 건너뜀 1" in out
-    assert "공식 소개 없음 3건(그중 기관 소개 있음 0건)" in out
 
 
 async def test_one_layer(

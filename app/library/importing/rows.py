@@ -1,10 +1,10 @@
 """파일 행 → 정규화한 행. 인식한 표준 열의 값만 남는다."""
 
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass
 from datetime import date
 from typing import Any
 
-from app.library.importing.columns import LABELS, REQUIRED, HeaderMatch
+from app.library.importing.columns import LABELS, TITLE_OR_ISBN, HeaderMatch
 from app.library.importing.normalize import (
     clean_text,
     normalize_cell_isbn,
@@ -25,9 +25,7 @@ MAX_LENGTHS = {
     "kdc": 20,
 }
 
-FLAG_INVALID_ISBN = "invalid_isbn"
-FLAG_NO_ISBN = "purchased_without_isbn"
-FLAG_NO_PRICE = "purchased_without_price"
+DUPLICATE_IN_FILE = "파일 안에서 등록번호가 겹칩니다"  # 건너뛴 까닭의 앞부분
 
 
 @dataclass
@@ -38,34 +36,16 @@ class ParsedRow:
     author: str | None = None
     isbn: str | None = None
     publisher: str | None = None
-    published_date: str | None = None  # ISO 날짜. JSONB에 그대로 저장한다
+    published_date: str | None = None  # ISO 날짜
     call_number: str | None = None
     shelf_location: str | None = None
     kdc: str | None = None
-    acquisition: str | None = None  # 알 수 없으면 None. 적용 때 unknown이 된다
+    acquisition: str | None = None  # 알 수 없으면 None. 등록할 때 unknown이 된다
     price: int | None = None
     donor: str | None = None
     separate_mark: str | None = None  # 파일 값 그대로. 뜻은 기관 개별 기능이 해석한다
     addition_code: str | None = None
     skip_reason: str | None = None
-    flags: list[str] = field(default_factory=list)
-
-    def to_dict(self) -> dict[str, Any]:
-        return asdict(self)
-
-
-def acquisition_flags(
-    acquisition: AcquisitionType | None, has_isbn: bool, has_price: bool
-) -> list[str]:
-    """매입인데 빠진 정보가 있으면 오류가 아니라 표기로 남긴다. 기증처 없는 기증은 정상이다."""
-    if acquisition != AcquisitionType.PURCHASED:
-        return []
-    flags = []
-    if not has_isbn:
-        flags.append(FLAG_NO_ISBN)
-    if not has_price:
-        flags.append(FLAG_NO_PRICE)
-    return flags
 
 
 def _cell(row: list[Any], match: HeaderMatch, name: str) -> Any:
@@ -87,9 +67,7 @@ def parse_row(row_no: int, row: list[Any], match: HeaderMatch) -> ParsedRow:
     ):
         setattr(parsed, name, clean_text(_cell(row, match, name)))
 
-    parsed.isbn, invalid_isbn = normalize_cell_isbn(_cell(row, match, "isbn"))
-    if invalid_isbn:
-        parsed.flags.append(FLAG_INVALID_ISBN)
+    parsed.isbn = normalize_cell_isbn(_cell(row, match, "isbn"))
 
     published: date | None = parse_date(_cell(row, match, "published_date"))
     parsed.published_date = published.isoformat() if published else None
@@ -106,9 +84,9 @@ def parse_row(row_no: int, row: list[Any], match: HeaderMatch) -> ParsedRow:
     parsed.separate_mark = clean_text(_cell(row, match, "separate_mark"))
     parsed.addition_code = clean_text(_cell(row, match, "addition_code"))
 
-    missing = [LABELS[name] for name in REQUIRED if getattr(parsed, name) is None]
-    if missing:
-        parsed.skip_reason = f"필수 값이 없습니다: {', '.join(missing)}"
+    if all(getattr(parsed, name) is None for name in TITLE_OR_ISBN):
+        names = ", ".join(LABELS[name] for name in TITLE_OR_ISBN)
+        parsed.skip_reason = f"필수 값이 없습니다: {names}"
         return parsed
     too_long = [
         LABELS[name]
@@ -131,7 +109,7 @@ def parse_rows(table: list[list[Any]], match: HeaderMatch) -> list[ParsedRow]:
         parsed = parse_row(index + 1, row, match)
         accession = parsed.accession_number
         if parsed.skip_reason is None and accession in seen:
-            parsed.skip_reason = f"파일 안에서 등록번호가 겹칩니다: {accession}"
+            parsed.skip_reason = f"{DUPLICATE_IN_FILE}: {accession}"
         if accession:
             seen.add(accession)
         rows.append(parsed)

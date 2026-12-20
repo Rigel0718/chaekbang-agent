@@ -66,6 +66,10 @@ async def test_lookup_speed(session: AsyncSession, library_a: Tenant) -> None:
     timings = {
         "find_typo": await _elapsed_ms(lambda: find_books(session, library_a.id, "데미얀 헤새")),
         "find_exact": await _elapsed_ms(lambda: find_books(session, library_a.id, "데미안")),
+        # 두 글자 이하 질의는 규칙이 따로다: 오타, 바르게 친 말, 한 글자
+        "short_typo": await _elapsed_ms(lambda: find_books(session, library_a.id, "대미")),
+        "short_exact": await _elapsed_ms(lambda: find_books(session, library_a.id, "데미")),
+        "one_syllable": await _elapsed_ms(lambda: find_books(session, library_a.id, "가")),
         "suggest": await _elapsed_ms(lambda: suggest_books(session, library_a.id, "데미ㅇ")),
         "found_in_text": await _elapsed_ms(
             lambda: found_in_text(session, library_a.id, "혹시 도서관에 데미얀 같은 책이 있을까요")

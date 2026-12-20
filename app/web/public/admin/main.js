@@ -5,13 +5,15 @@ import { createChat } from "./chat.js";
 import { attachClassify } from "./classify.js";
 import { createClosures } from "./closures.js";
 import { createCollection } from "./collection.js";
+import { createHoldingInfo } from "./holding-info.js";
 import { createGuide } from "./guide.js";
-import { createImports } from "./imports.js";
 import { createMembers } from "./members.js";
 import { createOverdue } from "./overdue.js";
 import { createOverdueTemplate } from "./overdue-template.js";
+import { createRegistration } from "./registration.js";
 import { createRequests } from "./requests.js";
 import { createToday } from "./today.js";
+import { createVectors } from "./vectors.js";
 
 const me = await requireRole("admin");
 
@@ -149,6 +151,45 @@ const tabs = {
     body: $("message-body"),
     onUnauthorized,
   }),
+  registration: createRegistration({
+    form: $("candidate-form"),
+    isbn: $("candidate-isbn"),
+    title: $("candidate-title"),
+    author: $("candidate-author"),
+    publisher: $("candidate-publisher"),
+    accession: $("candidate-accession"),
+    copies: $("candidate-copies"),
+    submit: $("candidate-submit"),
+    fileForm: $("candidate-file-form"),
+    file: $("candidate-file"),
+    fileName: $("candidate-file-name"),
+    fileSubmit: $("candidate-file-submit"),
+    addError: $("candidate-add-error"),
+    notice: $("candidate-notice"),
+    listError: $("candidate-list-error"),
+    lookup: $("candidate-lookup"),
+    progress: $("lookup-progress"),
+    stopped: $("lookup-stopped"),
+    register: $("candidate-register"),
+    clear: $("candidate-clear"),
+    groups: {
+      waiting: { count: $("waiting-count"), table: $("waiting-table"), more: $("waiting-more") },
+      ready: { count: $("ready-count"), table: $("ready-table"), more: $("ready-more") },
+      review: { count: $("review-count"), table: $("review-table"), more: $("review-more") },
+    },
+    dialog: $("candidate-dialog"),
+    close: $("candidate-close"),
+    body: $("candidate-body"),
+    dialogError: $("candidate-dialog-error"),
+    // 등록 뒤 추천 준비(벡터)
+    vectors: createVectors({
+      box: $("vector-box"),
+      text: $("vector-text"),
+      resume: $("vector-resume"),
+      onUnauthorized,
+    }),
+    onUnauthorized,
+  }),
   collection: createCollection({
     searchForm: $("collection-form"),
     q: $("collection-q"),
@@ -156,39 +197,11 @@ const tabs = {
     error: $("collection-error"),
     table: $("collection-table"),
     more: $("collection-more"),
-    open: $("register-open"),
-    dialog: $("register-dialog"),
-    form: $("register-form"),
-    isbn: $("register-isbn"),
-    found: $("register-found"),
-    titleField: $("register-title-field"),
-    title: $("register-title"),
-    authorField: $("register-author-field"),
-    author: $("register-author"),
-    accession: $("register-accession"),
-    call: $("register-call"),
-    acquisition: $("register-acquisition"),
-    priceField: $("register-price-field"),
-    price: $("register-price"),
-    donorField: $("register-donor-field"),
-    donor: $("register-donor"),
-    submit: $("register-submit"),
-    close: $("register-close"),
-    formError: $("register-error"),
-    pickSingle: $("register-pick-single"),
-    pickFile: $("register-pick-file"),
-    single: $("register-single"),
-    file: $("register-file"),
-    // [도서 등록] 창의 "파일" 칸. "파일"을 고를 때마다 지난 파일 등록을 읽는다
-    imports: createImports({
-      form: $("import-form"),
-      file: $("import-file"),
-      fileName: $("import-file-name"),
-      submit: $("import-submit"),
-      columns: $("import-columns"),
-      error: $("import-error"),
-      summary: $("import-summary"),
-      list: $("list-imports"),
+    // 줄을 누르면 뜨는 "도서 정보" 창(읽기만)
+    info: createHoldingInfo({
+      dialog: $("holding-info-dialog"),
+      close: $("holding-info-close"),
+      body: $("holding-info-body"),
       onUnauthorized,
     }),
     onUnauthorized,
@@ -240,6 +253,7 @@ function showTab() {
   const name = tabName();
   if (name === current) return;
   current = name;
+  tabs.registration.stop(); // 탭을 떠나면 도서 정보 확인과 추천 준비를 더 보내지 않는다
   for (const button of document.querySelectorAll(".tab")) {
     button.setAttribute("aria-selected", String(button.dataset.tab === name));
   }
@@ -255,6 +269,7 @@ for (const button of document.querySelectorAll(".tab")) {
 window.addEventListener("hashchange", showTab);
 
 $("logout").addEventListener("click", async () => {
+  tabs.registration.stop();
   try {
     await api.logout();
   } catch {

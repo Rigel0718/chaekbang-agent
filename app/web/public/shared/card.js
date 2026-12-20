@@ -40,7 +40,8 @@ export function statusText(book) {
   return "대출 가능한 책이 없어요";
 }
 
-function coverNode(book) {
+// 관리자 화면의 등록 후보도 같은 표지 칸을 쓴다.
+export function coverNode(book) {
   const box = element("div", "cover");
   const url = safeUrl(book.cover_url);
   const placeholder = () => {

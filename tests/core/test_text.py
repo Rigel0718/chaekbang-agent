@@ -1,15 +1,19 @@
 """글자 정규화 규칙. Python과 PostgreSQL이 같은 결과를 내는지 실제 DB에서 본다."""
 
+import re
 import unicodedata
 
 import pytest
-from sqlalchemy import String, column, literal, select, values
+from sqlalchemy import String, column, func, literal, select, values
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.text import (
+    FIRST_TWO_PATTERN,
+    SYLLABLE_END_PATTERN,
     clean_spaces,
     compact,
     compact_sql,
+    has_loose_jamo,
     jamo,
     jamo_spaced,
     jamo_sql,
@@ -121,6 +125,56 @@ async def test_jamo_same_in_python_and_sql(session: AsyncSession, value: str) ->
 async def test_jamo_sql_null(session: AsyncSession) -> None:
     assert await session.scalar(select(jamo_sql(literal(None)))) == ""
     assert await session.scalar(select(jamo_starts_sql(literal(None)))) is None
+
+
+SYLLABLE_SAMPLES = (
+    *JAMO_SAMPLES,
+    "마법",
+    "맛 이야기",
+    "7살 첫 수학",
+    "의사",
+    "닭볶음탕",
+    "ㅋㅋ 일기",
+)
+
+
+@pytest.mark.parametrize("value", SYLLABLE_SAMPLES)
+async def test_syllable_patterns_same_in_python_and_sql(session: AsyncSession, value: str) -> None:
+    """글자 끝과 첫 두 글자의 정규식이 Python과 PostgreSQL에서 같은 결과를 낸다."""
+    key = jamo(value)
+    first_two = re.match(FIRST_TWO_PATTERN, key)
+    in_sql = await session.scalar(select(func.substring(key, FIRST_TWO_PATTERN)))
+    assert in_sql == (first_two[0] if first_two else None)
+    for size in range(1, min(len(key), 8) + 1):
+        pattern = "^" + re.escape(key[:size]) + SYLLABLE_END_PATTERN
+        in_sql = await session.scalar(select(literal(key).op("~")(pattern)))
+        assert in_sql == bool(re.match(pattern, key))
+
+
+def test_syllable_end() -> None:
+    """자모 키에서 온 글자로 맞았는지 본다."""
+
+    def whole(query: str, value: str) -> bool:
+        return bool(re.match(jamo(query) + SYLLABLE_END_PATTERN, jamo(value)))
+
+    assert whole("마", "마법") and whole("마", "마") and whole("7", "7살")
+    assert not whole("마", "만복이네") and not whole("막", "마가") and not whole("고", "과학")
+
+
+def test_first_two_syllables() -> None:
+    def first_two(value: str) -> str | None:
+        match = re.match(FIRST_TWO_PATTERN, jamo(value))
+        return match[0] if match else None
+
+    assert first_two("안녕하세요") == jamo("안녕")
+    assert first_two("맛 이야기") == jamo("맛이")
+    assert first_two("7살 첫 수학") == jamo("7살")
+    assert first_two("왜") is None
+
+
+def test_has_loose_jamo() -> None:
+    assert has_loose_jamo("데ㅁ") and has_loose_jamo("ㅏ")
+    assert not has_loose_jamo("데미") and not has_loose_jamo("AI")
 
 
 def test_jamo_syllables() -> None:

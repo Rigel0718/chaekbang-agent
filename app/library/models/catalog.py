@@ -17,7 +17,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
 )
-from sqlalchemy.dialects.postgresql import ARRAY, JSONB
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
 
 from app.central.models import Book
@@ -36,6 +36,8 @@ BIBLIOGRAPHIC_FIELDS = (
     "cover_url",
     "description",
 )
+# 기관 값을 먼저 보여 주는 필드. 키워드 검색(`recommendation/search.py`)도 같은 순서로 비교한다
+OWN_FIRST_FIELDS = frozenset({"description"})
 # 공식 서지에만 있는 필드. 기관은 입력하지 않고, 연결되면 조회 응답에 나온다.
 OFFICIAL_ONLY_FIELDS = (
     "subtitle",
@@ -60,23 +62,18 @@ class HoldingStatus(StrEnum):
     ON_LOAN = "on_loan"
     LOST = "lost"
     DAMAGED = "damaged"
-    WITHDRAWN = "withdrawn"  # 제적: 가져온 파일에서 빠졌거나 관리자가 뺀 사본
+    WITHDRAWN = "withdrawn"  # 제적: 관리자가 소장 도서에서 뺀 사본
 
 
 class AcquisitionType(StrEnum):
     PURCHASED = "purchased"  # 매입·공식 납품
     DONATED = "donated"  # 기증
-    UNKNOWN = "unknown"  # 알 수 없음 (도서 목록 가져오기에서만 생긴다)
+    UNKNOWN = "unknown"  # 알 수 없음 (등록 후보에서만 생긴다)
 
 
 class HoldingSource(StrEnum):
     MANUAL = "manual"
     IMPORTED = "imported"
-
-
-class ImportStatus(StrEnum):
-    PREVIEW = "preview"  # 미리 보기만 만들었다. 소장 도서는 바뀌지 않았다
-    APPLIED = "applied"
 
 
 class LibraryBook(TimestampMixin, Base):
@@ -130,7 +127,7 @@ class LibraryBook(TimestampMixin, Base):
 
     @validates("author")
     def _set_author_keys(self, _key: str, value: str) -> str:
-        """저자를 쓰는 모든 ORM 경로(등록, 수정, 가져오기)가 저자 키를 함께 정한다."""
+        """저자를 쓰는 모든 ORM 경로(등록, 수정)가 저자 키를 함께 정한다."""
         self.author_keys = author_keys(value)
         return value
 
@@ -141,10 +138,20 @@ class LibraryBook(TimestampMixin, Base):
             return None
         return kdc_key(value) or clean_spaces(value) or None
 
+    @validates("description")
+    def _blank_description(self, _key: str, value: str | None) -> str | None:
+        """빈 소개는 값 없음이다. 기관 소개가 있는지로 표시 값과 벡터의 층이 정해진다."""
+        return value if value and value.strip() else None
+
     def shown(self, field: str) -> Any:
-        """표시 값: 연결된 공식 서지의 값을 먼저 쓰고, 비어 있으면 기관 값을 쓴다."""
+        """표시 값: 연결된 공식 서지의 값을 먼저 쓰고, 비어 있으면 기관 값을 쓴다.
+
+        소개만 반대다(`OWN_FIRST_FIELDS`). 관리자가 고친 소개가 공식 소개보다 먼저다.
+        """
         official = getattr(self.book, field) if self.book is not None else None
-        return official if official is not None else getattr(self, field)
+        own = getattr(self, field)
+        first, second = (own, official) if field in OWN_FIRST_FIELDS else (official, own)
+        return first if first is not None else second
 
 
 class Holding(TimestampMixin, Base):
@@ -188,30 +195,3 @@ class Holding(TimestampMixin, Base):
         str_enum(HoldingSource, "holding_source"), server_default=HoldingSource.MANUAL.value
     )
     library_book: Mapped[LibraryBook] = relationship(lazy="joined")
-
-
-class HoldingImport(TimestampMixin, Base):
-    """도서 목록 가져오기 기록. 인식한 열의 값만 rows에 둔다. 원본 파일은 저장하지 않는다."""
-
-    __tablename__ = "holding_imports"
-    __table_args__ = (
-        UniqueConstraint("library_id", "id", name="uq_holding_imports_library_id_id"),
-        ForeignKeyConstraint(
-            ["library_id", "staff_user_id"],
-            ["staff_users.library_id", "staff_users.id"],
-            name="fk_holding_imports_library_id_staff_user_id_staff_users",
-            ondelete="RESTRICT",
-        ),
-    )
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    library_id: Mapped[int] = mapped_column(ForeignKey("libraries.id", ondelete="RESTRICT"))
-    staff_user_id: Mapped[int] = mapped_column(Integer)
-    filename: Mapped[str] = mapped_column(String(300))
-    status: Mapped[ImportStatus] = mapped_column(
-        str_enum(ImportStatus, "import_status"), server_default=ImportStatus.PREVIEW.value
-    )
-    column_mapping: Mapped[dict[str, Any]] = mapped_column(JSONB)
-    rows: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
-    summary: Mapped[dict[str, Any]] = mapped_column(JSONB)
-    applied_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

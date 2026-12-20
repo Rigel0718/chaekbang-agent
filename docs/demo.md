@@ -23,7 +23,7 @@ VM 없이 내 PC에서 할 때는 README 4~5만 하고 `deploy/.env`의 `DOMAIN`
 docker compose -f deploy/docker-compose.yml exec app python scripts/create_library.py --name "데모 작은도서관" --prefix demo
 ```
 
-2. **도서 등록**: `demo-admin`으로 로그인 → [도서 목록] → [도서 등록] → "파일" → 파일 [올리기] → 요약 확인 → [등록].
+2. **도서 등록**: `demo-admin`으로 로그인 → [도서 등록] 탭 → 파일 [올리기] → [도서 정보 확인](책마다 외부 도서 API를 1~3번 부른다) → 확인이 필요한 도서 정리 → [등록] → 추천 준비가 끝날 때까지 탭에 머문다. 확인 없이 등록하려면 책마다 창에서 [입력한 정보로 등록할게요]를 누른다.
 
 3. **시드와 겹치는 ISBN 수 확인** (0이면 걱정할 것이 없다)
 

@@ -222,6 +222,191 @@ async def test_korean_order_keeps_comparison(session: AsyncSession, library_a: T
     ]
 
 
+# --- 짧은 질의(두 글자 이하) ---
+
+
+async def _add_titles(session: AsyncSession, library_id: int, *titles: str) -> None:
+    for title in titles:
+        await add_held_book(session, library_id, title=title, author="테스터")
+
+
+async def _stages(session: AsyncSession, library_id: int, query: str) -> list[tuple[str, int]]:
+    found = await find_books(session, library_id, query)
+    return [(f.candidate.library_book.title, f.stage) for f in found]
+
+
+async def test_short_partial_syllable(session: AsyncSession, library_a: Tenant) -> None:
+    """[catalog/book-lookup] 짧은 질의의 포함 / 글자 일부만 맞은 책"""
+    titles = ("만복이네 떡집", "도둑맞은 집중력", "마법 천자문")
+    await _add_titles(session, library_a.id, *titles)
+    assert await _found(session, library_a.id, "마") == ["마법 천자문"]
+
+
+async def test_one_syllable_word_start_only(session: AsyncSession, library_a: Tenant) -> None:
+    """[catalog/book-lookup] 짧은 질의의 포함 / 한 글자는 낱말 첫머리만"""
+    await _add_titles(session, library_a.id, "고양이 해결사", "우리 이야기", "이상한 나라")
+    assert await _stages(session, library_a.id, "이") == [
+        ("이상한 나라", Stage.TITLE_PREFIX),
+        ("우리 이야기", Stage.TITLE_CONTAINS),
+    ]
+
+
+async def test_one_syllable_author(session: AsyncSession, library_a: Tenant) -> None:
+    """[catalog/book-lookup] 짧은 질의의 포함 / 한 글자 저자"""
+    await add_held_book(session, library_a.id, title="가나다", author="이하늘")
+    await add_held_book(session, library_a.id, title="나비", author="김이슬")
+    assert await _stages(session, library_a.id, "이") == [("가나다", Stage.AUTHOR_CONTAINS)]
+
+
+async def test_short_across_words(session: AsyncSession, library_a: Tenant) -> None:
+    """[catalog/book-lookup] 짧은 질의의 포함 / 낱말 사이를 걸친 글자"""
+    await _add_titles(session, library_a.id, "한국사 과학", "사과가 쿵!")
+    assert await _found(session, library_a.id, "사과") == ["사과가 쿵!"]
+
+
+async def test_short_joined_words(session: AsyncSession, library_a: Tenant) -> None:
+    """[catalog/book-lookup] 짧은 질의의 포함 / 띄어 쓴 낱말을 붙여 친 질의"""
+    await _add_titles(session, library_a.id, "이건 내 책이야")
+    assert await _stages(session, library_a.id, "내책") == [
+        ("이건 내 책이야", Stage.TITLE_CONTAINS)
+    ]
+
+
+async def test_short_inside_a_word(session: AsyncSession, library_a: Tenant) -> None:
+    """[catalog/book-lookup] 짧은 질의의 포함 / 낱말 안의 글자"""
+    await _add_titles(session, library_a.id, "그림책 여행")
+    assert await _stages(session, library_a.id, "림책") == [("그림책 여행", Stage.TITLE_CONTAINS)]
+
+
+async def test_short_composing_jamo(session: AsyncSession, library_a: Tenant) -> None:
+    """[catalog/book-lookup] 짧은 질의의 포함 / 입력 중인 글자"""
+    await _add_titles(session, library_a.id, "데미안")
+    assert await _stages(session, library_a.id, "데ㅁ") == [("데미안", Stage.TITLE_PREFIX)]
+
+
+async def test_short_suggest_unchanged(session: AsyncSession, library_a: Tenant) -> None:
+    """[catalog/book-lookup] 짧은 질의의 포함 / 자동완성은 그대로"""
+    await _add_titles(session, library_a.id, "만복이네 떡집")
+    assert await _suggested(session, library_a.id, "마") == ["만복이네 떡집"]
+
+
+async def test_short_stages(session: AsyncSession, library_a: Tenant) -> None:
+    """[catalog/book-lookup] 찾기 결과 순서: 짧은 질의도 전체, 앞부분, 포함, 저자 순이다."""
+    await _add_titles(session, library_a.id, "남한강 여행", "한강 산책", "한강")
+    await add_held_book(session, library_a.id, title="가나다", author="한강 저")
+    assert await _stages(session, library_a.id, "한강") == [
+        ("한강", Stage.TITLE_EXACT),
+        ("한강 산책", Stage.TITLE_PREFIX),
+        ("남한강 여행", Stage.TITLE_CONTAINS),
+        ("가나다", Stage.AUTHOR_CONTAINS),
+    ]
+
+
+async def test_short_edition_and_regex_characters(session: AsyncSession, library_a: Tenant) -> None:
+    """판본 표기는 짧은 질의에서도 무시하고, 정규식 기호와 `%`는 글자 그대로 찾는다."""
+    await _add_titles(session, library_a.id, "여행 (마법판)", "C+ 언어", "Cc 언어", "5% 저축")
+    assert await _found(session, library_a.id, "마법") == []
+    assert await _found(session, library_a.id, "c+") == ["C+ 언어"]
+    assert await _found(session, library_a.id, "5%") == ["5% 저축"]
+    assert await _found(session, library_a.id, "..") == []
+
+
+async def test_short_correct_word(session: AsyncSession, library_a: Tenant) -> None:
+    """[catalog/book-lookup] 짧은 질의의 오타 유사 / 바르게 친 낱말"""
+    await _add_titles(session, library_a.id, "사과가 쿵!", "파과", "사강의 편지")
+    assert await _found(session, library_a.id, "사과") == ["사과가 쿵!"]
+
+
+async def test_short_word_only_inside(session: AsyncSession, library_a: Tenant) -> None:
+    """[catalog/book-lookup] 짧은 질의의 오타 유사 / 낱말 안에만 있는 말"""
+    await _add_titles(session, library_a.id, "의사 이야기", "전문의가 쓴 책")
+    assert await _stages(session, library_a.id, "의가") == [
+        ("전문의가 쓴 책", Stage.TITLE_CONTAINS),
+        ("의사 이야기", Stage.FUZZY),
+    ]
+
+
+async def test_short_other_length(session: AsyncSession, library_a: Tenant) -> None:
+    """[catalog/book-lookup] 짧은 질의의 오타 유사 / 글자 수가 다른 낱말"""
+    await _add_titles(session, library_a.id, "맛 이야기")
+    assert await _found(session, library_a.id, "마사") == []
+
+
+async def test_short_few_jamo(session: AsyncSession, library_a: Tenant) -> None:
+    """[catalog/book-lookup] 짧은 질의의 오타 유사 / 자모가 적은 두 글자"""
+    await _add_titles(session, library_a.id, "7살 첫 수학")
+    assert await _stages(session, library_a.id, "7사") == [("7살 첫 수학", Stage.FUZZY)]
+
+
+async def test_one_syllable_no_typo(session: AsyncSession, library_a: Tenant) -> None:
+    """[catalog/book-lookup] 짧은 질의의 오타 유사 / 한 글자"""
+    await _add_titles(session, library_a.id, "달 이야기")
+    assert await _found(session, library_a.id, "닭") == []
+
+
+async def test_short_correct_word_in_other_library(
+    session: AsyncSession, library_a: Tenant, library_b: Tenant
+) -> None:
+    """[catalog/book-lookup] 짧은 질의의 오타 유사 / 다른 기관에만 있는 바른 낱말"""
+    await _add_titles(session, library_a.id, "안녕 하루")
+    await _add_titles(session, library_b.id, "안넝 마을")
+    assert await _stages(session, library_a.id, "안넝") == [("안녕 하루", Stage.FUZZY)]
+
+
+async def test_short_common_word_first(session: AsyncSession, library_a: Tenant) -> None:
+    """[catalog/book-lookup] 짧은 질의의 유사 순서 / 많이 나오는 낱말이 먼저"""
+    await _add_titles(session, library_a.id, "모두 함께", "모자 도둑", "모자 가게")
+    expected = ["모자 가게", "모자 도둑", "모두 함께"]
+    assert await _found(session, library_a.id, "모다") == expected
+
+
+async def test_short_title_before_author(session: AsyncSession, library_a: Tenant) -> None:
+    """[catalog/book-lookup] 짧은 질의의 유사 순서 / 서명이 저자보다 먼저"""
+    await add_held_book(session, library_a.id, title="가나다", author="안성기")
+    await _add_titles(session, library_a.id, "안녕 하루")
+    assert await _found(session, library_a.id, "안넝") == ["안녕 하루", "가나다"]
+
+
+async def test_short_ignores_lost_books(session: AsyncSession, library_a: Tenant) -> None:
+    """[catalog/book-lookup] 짧은 질의의 유사 순서 / 찾을 수 없는 책은 세지 않음"""
+    await _add_titles(session, library_a.id, "모두 함께")
+    for title in ("모자 가게", "모자 도둑"):
+        await add_held_book(session, library_a.id, "lost", title=title)
+    assert await _found(session, library_a.id, "모다") == ["모두 함께"]
+
+
+async def test_short_counts_only_this_library(
+    session: AsyncSession, library_a: Tenant, library_b: Tenant
+) -> None:
+    """[catalog/book-lookup] 짧은 질의의 유사 순서 / 다른 기관의 책은 세지 않음"""
+    await _add_titles(session, library_a.id, "모두 함께", "모두 안녕", "모자 가게")
+    await _add_titles(session, library_b.id, *(f"모자 {i}" for i in range(5)))
+    expected = ["모두 안녕", "모두 함께", "모자 가게"]
+    assert await _found(session, library_a.id, "모다") == expected
+
+
+async def test_short_similar_text(session: AsyncSession, library_a: Tenant) -> None:
+    """[catalog/book-lookup] 비슷한 말 / 짧은 질의의 비슷한 말"""
+    await _add_titles(session, library_a.id, "나는 나의 주인", "나의 하루")
+    found = await find_books(session, library_a.id, "나늬")
+    assert [f.similar_text for f in found] == ["나의", "나의"]
+
+
+async def test_short_continuing_similar_text(session: AsyncSession, library_a: Tenant) -> None:
+    """[catalog/book-lookup] 비슷한 말 / 이어지는 글자의 비슷한 말"""
+    await _add_titles(session, library_a.id, "소년이 온다")
+    [found] = await find_books(session, library_a.id, "소녀")
+    assert (found.stage, found.similar_text) == (Stage.FUZZY, "소년")
+
+
+async def test_short_limit(session: AsyncSession, library_a: Tenant) -> None:
+    """[catalog/book-lookup] 서명·저자 찾기 / 개수 제한: 포함과 유사를 더해도 10권이다."""
+    await _add_titles(session, library_a.id, *(f"전문의가 {i}" for i in range(4)))
+    await _add_titles(session, library_a.id, *(f"의사 {i}" for i in range(FIND_LIMIT)))
+    stages = [stage for _, stage in await _stages(session, library_a.id, "의가")]
+    assert stages == [Stage.TITLE_CONTAINS] * 4 + [Stage.FUZZY] * (FIND_LIMIT - 4)
+
+
 # --- 자동완성 ---
 
 

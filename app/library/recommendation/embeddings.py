@@ -1,16 +1,16 @@
 """기관 도서 벡터의 적재와 두 층 유사도 조회.
 
-책 하나는 한 층에만 속한다. 공식 서지에 연결된 책은 공식 서지 벡터
-(`app/central/official_embeddings.py`)를, 연결되지 않은 책(ISBN 없음, 못 찾음)은 여기서 만드는
-기관 도서 벡터를 쓴다. 기관 도서 벡터의 대상은
-연결되지 않은 추천 가능한 기관 도서다(`search.py`의 추천 가능 조건). 배치 흐름은 운영자 층의
+책 하나는 한 층에만 속하고 `IN_LIBRARY_LAYER`가 층을 정한다. 공식 서지에 연결되지 않은 책(ISBN 없음,
+못 찾음)과 기관 소개가 있는 책은 여기서 만드는 기관 도서 벡터를, 나머지는 공식 서지 벡터
+(`app/central/official_embeddings.py`)를 쓴다. 기관 도서 벡터의 대상은 그 층의 추천 가능한 기관
+도서다(`search.py`의 추천 가능 조건). 배치 흐름은 운영자 층의
 `run_layer`와 같다. 텍스트 원문은 저장하지 않는다. 벡터, 모델 이름, 텍스트 버전, 종류, 해시만 둔다.
 """
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 
-from sqlalchemy import Select, and_, func, literal, select, union_all
+from sqlalchemy import Exists, Select, and_, exists, func, literal, or_, select, union_all
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.central.embedding import (
@@ -20,7 +20,7 @@ from app.central.embedding import (
     run_layer,
     upsert_vectors,
 )
-from app.central.models import Book, OfficialBookEmbedding
+from app.central.models import OfficialBookEmbedding
 from app.core import embedding_text as rules
 from app.core.embedding_text import TextKind, content_hash
 from app.library.models.catalog import Holding, LibraryBook
@@ -29,6 +29,10 @@ from app.library.recommendation.embedding_text import library_embedding_text
 from app.library.recommendation.search import RECOMMENDABLE_STATUSES, recommendable_ids
 
 SIMILAR_LIMIT = 5
+
+# 기관 도서 벡터를 쓰는 책. 나머지는 공식 서지 벡터를 쓴다. 관리자가 고친 소개는 그 기관만의 값이라
+# 여러 기관이 함께 쓰는 공식 서지 벡터에 넣을 수 없다. 적재, 조회, 현황판, 벡터 준비가 함께 쓴다
+IN_LIBRARY_LAYER = or_(LibraryBook.book_id.is_(None), LibraryBook.description.is_not(None))
 
 
 @dataclass(frozen=True)
@@ -47,15 +51,39 @@ def _recommendable(library_id: int | None) -> Select:
 
 
 def held_official_ids(library_id: int) -> Select:
-    """그 기관의 추천 가능한 책에 연결된 공식 서지 id. 기관을 지정한 공식 서지 벡터 적재에 쓴다."""
+    """그 기관의 추천 가능한 책이 벡터로 쓰는 공식 서지 id. 기관을 지정한 적재에 쓴다."""
     return (
         select(LibraryBook.book_id)
         .where(
             LibraryBook.library_id == library_id,
             LibraryBook.id.in_(recommendable_ids(library_id)),
-            LibraryBook.book_id.is_not(None),
+            ~IN_LIBRARY_LAYER,
         )
         .distinct()
+    )
+
+
+def without_vector(library_id: int, model_name: str) -> Select:
+    """그 기관의 추천 가능한 책 중 속한 층에 지금 모델·텍스트 버전의 `full` 벡터가 없는 책의 id."""
+
+    def has(table: type[BookEmbedding] | type[OfficialBookEmbedding], *same_book) -> Exists:  # noqa: ANN002
+        return exists().where(
+            *same_book,
+            table.model_name == model_name,
+            table.text_version == rules.TEXT_VERSION,
+            table.kind == TextKind.FULL,
+        )
+
+    own = has(
+        BookEmbedding,
+        BookEmbedding.library_id == LibraryBook.library_id,
+        BookEmbedding.library_book_id == LibraryBook.id,
+    )
+    official = has(OfficialBookEmbedding, OfficialBookEmbedding.book_id == LibraryBook.book_id)
+    return select(LibraryBook.id).where(
+        LibraryBook.library_id == library_id,
+        LibraryBook.id.in_(recommendable_ids(library_id)),
+        or_(and_(IN_LIBRARY_LAYER, ~own), and_(~IN_LIBRARY_LAYER, ~official)),
     )
 
 
@@ -65,11 +93,13 @@ class _LibraryLayer:
     kind: TextKind
     text_version: int
     library_id: int | None
+    within: Select | None = None  # 기관 도서 id 조건
 
     def _targets(self) -> Select:
-        return select(LibraryBook.id).where(
-            LibraryBook.id.in_(_recommendable(self.library_id)), LibraryBook.book_id.is_(None)
+        targets = select(LibraryBook.id).where(
+            LibraryBook.id.in_(_recommendable(self.library_id)), IN_LIBRARY_LAYER
         )
+        return targets if self.within is None else targets.where(LibraryBook.id.in_(self.within))
 
     async def count(self, session: AsyncSession) -> int:
         return await session.scalar(select(func.count()).select_from(self._targets().subquery()))
@@ -131,25 +161,14 @@ async def run_library_embedding(
     batch_size: int | None = None,
     kind: TextKind = TextKind.FULL,
     library_id: int | None = None,
+    within: Select | None = None,
     on_progress: Callable[[EmbeddingRun], None] | None = None,
 ) -> EmbeddingRun:
-    """공식 서지에 연결되지 않은 추천 가능한 기관 도서의 벡터를 적재한다."""
-    layer = _LibraryLayer(embedder.name, TextKind(kind), rules.TEXT_VERSION, library_id)
+    """기관 도서 층의 추천 가능한 책의 벡터를 적재한다. within은 대상을 좁히는 책 id 조건이다."""
+    layer = _LibraryLayer(embedder.name, TextKind(kind), rules.TEXT_VERSION, library_id, within)
     return await run_layer(
         session, embedder, layer, full=full, batch_size=batch_size, on_progress=on_progress
     )
-
-
-async def missing_official_descriptions(session: AsyncSession) -> tuple[int, int]:
-    """(공식 소개 없는 공식 서지 수, 그중 연결된 기관 도서에 소개가 있는 수). 적재 출력용."""
-    blank = func.coalesce(func.btrim(Book.description), "") == ""
-    total = await session.scalar(select(func.count()).select_from(Book).where(blank))
-    with_own = await session.scalar(
-        select(func.count(func.distinct(Book.id)))
-        .join(LibraryBook, LibraryBook.book_id == Book.id)
-        .where(blank, func.coalesce(func.btrim(LibraryBook.description), "") != "")
-    )
-    return total or 0, with_own or 0
 
 
 def _vector_branches(
@@ -173,6 +192,7 @@ def _vector_branches(
         .join(OfficialBookEmbedding, OfficialBookEmbedding.book_id == LibraryBook.book_id)
         .where(
             *scope,
+            ~IN_LIBRARY_LAYER,
             OfficialBookEmbedding.model_name == model_name,
             OfficialBookEmbedding.text_version == rules.TEXT_VERSION,
             OfficialBookEmbedding.kind == kind,
@@ -189,7 +209,7 @@ def _vector_branches(
         )
         .where(
             *scope,
-            LibraryBook.book_id.is_(None),
+            IN_LIBRARY_LAYER,
             BookEmbedding.library_id == library_id,
             BookEmbedding.model_name == model_name,
             BookEmbedding.text_version == rules.TEXT_VERSION,
@@ -212,7 +232,7 @@ async def similar_books(
 ) -> list[SimilarBook]:
     """질의와 코사인 유사도가 높은 그 기관의 추천 가능한 책.
 
-    연결된 책은 공식 서지 벡터로, 연결되지 않은 책은 기관 도서 벡터로 비교해 한 순위로 합친다.
+    책마다 속한 층의 벡터로 비교해 한 순위로 합친다.
     조회에 쓴 인코더의 모델 이름, 현재 텍스트 버전, 종류의 벡터만 비교한다. 공식 서지 벡터가
     결과에 오르는 길은 이 기관의 추천 가능한 기관 도서가 그 공식 서지를 가리키는 것뿐이다.
 

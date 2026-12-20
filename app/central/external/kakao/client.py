@@ -15,9 +15,11 @@ from app.central.external.kakao.definitions import (
     DOCUMENTS_KEY,
     MIN_CALL_INTERVAL_SECONDS,
     QUERY_PARAM,
+    SIZE_PARAM,
     SOURCE_NAME,
     TARGET_ISBN,
     TARGET_PARAM,
+    TARGET_TITLE,
     Endpoint,
 )
 from app.central.external.kakao.parsing import KakaoRecord, parse_document
@@ -64,7 +66,10 @@ class KakaoClient:
 
 async def raw_documents_by_isbn(client: KakaoClient, isbn: str) -> list[dict[str, Any]]:
     """ISBN으로 찾은 문서 원본. 찾지 못하면 빈 목록이다. 원본을 파일에 남길 때 쓴다."""
-    body = await client.get(BOOK_SEARCH, {QUERY_PARAM: isbn, TARGET_PARAM: TARGET_ISBN})
+    return _documents(await client.get(BOOK_SEARCH, {QUERY_PARAM: isbn, TARGET_PARAM: TARGET_ISBN}))
+
+
+def _documents(body: dict[str, Any]) -> list[dict[str, Any]]:
     documents = body.get(DOCUMENTS_KEY)
     if not isinstance(documents, list):
         raise _stopped(StopReason.UPSTREAM_UNAVAILABLE)
@@ -74,3 +79,13 @@ async def raw_documents_by_isbn(client: KakaoClient, isbn: str) -> list[dict[str
 async def get_documents_by_isbn(client: KakaoClient, isbn: str) -> list[KakaoRecord]:
     """ISBN으로 책을 검색한다. 찾지 못하면 빈 목록이다. 다른 ISBN의 문서가 섞여 올 수 있다."""
     return [parse_document(document) for document in await raw_documents_by_isbn(client, isbn)]
+
+
+async def search_documents_by_title(
+    client: KakaoClient, title: str, size: int
+) -> list[KakaoRecord]:
+    """제목으로 책을 검색한다. 제목이 다른 책도 섞여 오므로 부르는 쪽이 거른다."""
+    body = await client.get(
+        BOOK_SEARCH, {QUERY_PARAM: title, TARGET_PARAM: TARGET_TITLE, SIZE_PARAM: str(size)}
+    )
+    return [parse_document(document) for document in _documents(body)]

@@ -2,7 +2,7 @@
 
 from app.central.embedding_text import official_embedding_text
 from app.central.models import Book
-from app.core.embedding_text import TextKind
+from app.core.embedding_text import TextKind, content_hash
 from app.library.models.catalog import LibraryBook
 from app.library.recommendation.embedding_text import library_embedding_text
 
@@ -61,13 +61,27 @@ def test_book_without_isbn_uses_own_values() -> None:
     assert text == "기관 서명\n자연과학\n동물 도감"
 
 
-def test_library_text_ignores_linked_official_values() -> None:
-    """[catalog/book-embeddings] 임베딩 텍스트 구성
+def test_linked_book_with_library_description() -> None:
+    """[catalog/book-embeddings] 임베딩 텍스트 구성 / 연결됐고 기관 소개가 있는 책"""
+    official = Book(
+        title="공식 서명",
+        author="공식 저자",
+        subtitle="부제",
+        external_category="국내도서>어린이",
+        kdc="813.7",
+        description="공식 소개",
+    )
+    text = library_embedding_text(_own(book=official, kdc="490", description="고친 소개"))
+    assert text == "공식 서명: 부제\n국내도서>어린이 문학\n고친 소개"
 
-    기관 도서 텍스트는 기관 값만 쓴다(`shown`을 쓰지 않는다).
+
+def test_unlinked_text_hash_is_fixed() -> None:
+    """[catalog/book-embeddings] 임베딩 텍스트 구성 (연결되지 않은 책의 글과 해시는 그대로다)
+
+    달라지면 저장된 벡터를 모두 다시 만들어야 하고 `TEXT_VERSION`을 올려야 한다.
     """
-    official = Book(title="공식 서명", author="공식 저자", description="공식 소개")
-    assert library_embedding_text(_own(book=official, description=None)) == "기관 서명"
+    text = library_embedding_text(_own(isbn=None, kdc="490", description="동물 도감"))
+    assert content_hash(text) == "2258a4ff91e2deb8c9cfbbb2c7f389fa14526955d0d538beacc71fb4bef29108"
 
 
 def test_same_values_same_text() -> None:

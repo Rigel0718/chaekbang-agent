@@ -52,3 +52,13 @@ export function alertBox(text, { warn = false, action = null, tag = "div" } = {}
 export function emptyLine(text, tag = "p") {
   return el(tag, { className: "empty-note", text });
 }
+
+// 등록일(시각 값)은 그 지역 날짜로
+export function registeredOn(value) {
+  return new Date(value).toLocaleDateString("ko-KR", { dateStyle: "medium" });
+}
+
+// 창의 이름표와 값 한 줄. 값이 없으면 "-"
+export function fact(label, value) {
+  return el("div", { className: "fact", children: [el("dt", { text: label }), el("dd", { text: value || "-" })] });
+}

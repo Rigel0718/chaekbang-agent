@@ -113,7 +113,8 @@ class Settings(BaseSettings):
     seed_admin_password: str | None = None
     seed_kiosk_password: str | None = None
 
-    # 공식 서지의 출처 셋(YES24, 정보나루, 카카오). 키는 서지정보 채움과 실험용 도서 받기에만 쓴다.
+    # 공식 서지의 출처 셋(YES24, 정보나루, 카카오). 키는 서지정보 채움, 등록 후보의
+    # 도서 정보 확인, 구매 요청서의 정가 조회(YES24), 전국 인기 순위 갱신(정보나루)에 쓴다.
     yes24_api_key: SecretStr | None = None
     library_bigdata_key: SecretStr | None = None
     kakao_rest_api_key: SecretStr | None = None
@@ -191,6 +192,8 @@ class Settings(BaseSettings):
     embedding_batch_size: int = 4
     embedding_timeout_seconds: float = 600.0  # CPU에서 512토큰 32권에 2분쯤 걸린다
     # 서비스 중 질의 인코딩. 꺼지거나 느리면 키워드 순위로 내려간다.
+    # 관리자 화면의 벡터 준비가 한 권을 기다리는 시간. CPU에서 한 권에 약 1.5초
+    embedding_build_timeout_seconds: float = 30.0
     embedding_query_timeout_seconds: float = 2.0  # 질의 하나는 CPU에서 약 0.2초
     embedding_query_pause_seconds: float = 30.0  # 실패 뒤 이 시간 동안 서버를 부르지 않는다
 

@@ -33,10 +33,18 @@ from evals.catalog_search.metrics import (
     typo_scores,
 )
 from evals.catalog_search.queries import SEARCH_KINDS, Book, Query, make_queries
+from evals.catalog_search.short_words import (
+    ShortOutcome,
+    ShortWord,
+    pick_words,
+    short_outcomes,
+    short_table_lines,
+)
 from evals.librarian.__main__ import rollback_session
 from evals.librarian.catalog import SampleMissingError, load_catalog, load_sample
 
 RUNS_DIR = Path(__file__).parent / "data" / "runs"
+SHORT_SEED = 1  # 바른 짧은 말을 고르는 씨앗 값
 HEADER = (
     "| 종류 | 질의 | 1위 | 5위 안 | MRR | 결과에 있음 | 결과 있음 "
     "| 기준선 1위 | 기준선 5위 안 | 기준선 MRR |"
@@ -73,6 +81,15 @@ async def outcomes(session, library_id: int, queries: Sequence[Query]) -> tuple[
             )
         new.append(Outcome(q.kind, q.text, q.target, ranked, q.base))
     return new, base
+
+
+async def find_short(session, library_id: int, words: Sequence[ShortWord]) -> list[ShortOutcome]:
+    async def find(text: str) -> list[int]:
+        return [
+            f.candidate.library_book.id for f in await lookup.find_books(session, library_id, text)
+        ]
+
+    return await short_outcomes(words, find)
 
 
 def _pct(value: float) -> str:
@@ -149,6 +166,7 @@ async def evaluate(fuzzy: float, found: float, sweep: bool) -> int:
         books = await _books(session, catalog)
         titles = {b.library_book_id: b.title for b in books}
         queries = make_queries(books)
+        words = pick_words(books, SHORT_SEED)
         lines.append(f"찾을 수 있는 책 {len(books)}권, 질의 {len(queries)}개")
         for fuzzy_t, found_t in settings_list:
             lookup.FUZZY_THRESHOLD, lookup.FOUND_THRESHOLD = fuzzy_t, found_t
@@ -156,6 +174,8 @@ async def evaluate(fuzzy: float, found: float, sweep: bool) -> int:
             lines += ["", f"### 오타 문턱 {fuzzy_t}, 찾은 책 문턱 {found_t}", ""]
             lines += table_lines(summarize(new), summarize(base))
             lines += ["", *typo_table_lines(new, titles)]
+            short = await find_short(session, catalog.library_id, words)
+            lines += ["", *short_table_lines(short, books)]
             write_misses(out, f"{fuzzy_t}-{found_t}", new, titles)
     text = "\n".join(lines) + "\n"
     (out / "summary.md").write_text(text, encoding="utf-8")

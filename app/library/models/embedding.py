@@ -1,6 +1,7 @@
-"""기관 도서 벡터. 공식 서지에 연결되지 않은 책만 둔다. 텍스트 원문은 두지 않고 해시만 둔다.
+"""기관 도서 벡터. 텍스트 원문은 두지 않고 해시만 둔다.
 
-연결된 책은 공식 서지 벡터(`app/central/models.py`의 `OfficialBookEmbedding`)를 쓴다.
+공식 서지에 연결되지 않은 책과 기관 소개가 있는 책이 쓴다.
+나머지는 공식 서지 벡터(`app/central/models.py`의 `OfficialBookEmbedding`)를 쓴다.
 """
 
 from pgvector.sqlalchemy import Vector

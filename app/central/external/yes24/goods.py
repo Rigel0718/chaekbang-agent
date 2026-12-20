@@ -22,7 +22,10 @@ async def get_items_by_isbn(client: Yes24Client, isbn: str) -> list[Yes24Item]:
 
 
 async def search_items(client: Yes24Client, query: str, page_size: int) -> list[Yes24Item]:
-    """검색어로 도서를 찾는다. 평가 표본 전용이고 서비스 경로에서 부르지 않는다."""
+    """검색어로 도서를 찾는다. ISBN이 없는 등록 후보와 평가 표본이 쓴다.
+
+    결과가 없으면 YES24가 검색어를 스스로 고쳐 다른 책을 줄 수 있어 부르는 쪽이 거른다.
+    """
     data = await client.get(
         GOODS_ITEM_LIST,
         {

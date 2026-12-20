@@ -3,7 +3,8 @@
 기관마다 추천 가능한 책에서 씨앗 값으로 표본(기본 100권)을 고르고, 서명·저자 찾기 평가와 같은
 규칙(`evals/catalog_search/queries.py`)으로 질의를 만들어 같은 지표(`metrics.py`)로 잰다. 판본
 표기를 뺀 서명이 같은 다른 책이 그 기관에 있으면 정답이 하나로 정해지지 않아 표본에서 뺀다.
-오타 질의는 치려던 낱말이 서명에 든 책을 모두 정답으로 본 표를 하나 더 낸다.
+오타 질의는 치려던 낱말이 서명에 든 책을 모두 정답으로 본 표를 하나 더 낸다. 바르게 친 한두 글자에
+무관한 책이 섞이는 정도도 잰다(`short_words.py`).
 """
 
 import random
@@ -18,6 +19,7 @@ from app.core.text import compact
 from app.library.recommendation.search import get_candidates, recommendable_ids
 from evals.bench_eval.common import LIBRARY_NAMES, Basis
 from evals.catalog_search.__main__ import (
+    find_short,
     outcomes,
     table_lines,
     typo_table_lines,
@@ -25,6 +27,7 @@ from evals.catalog_search.__main__ import (
 )
 from evals.catalog_search.metrics import Outcome, summarize
 from evals.catalog_search.queries import Book, Query, clean_title, make_queries
+from evals.catalog_search.short_words import ShortOutcome, pick_words, short_table_lines
 
 DEFAULT_SAMPLE = 100  # 2026-12-11 사용자 결정(300에서 줄임)
 
@@ -43,7 +46,12 @@ class LibraryReport:
     queries: list[Query]
     new: list[Outcome]
     base: list[Outcome]
-    titles: dict[int, str]  # 추천 가능한 책 전체의 서명. 오타 질의의 정답 묶음을 구한다
+    books: list[Book]  # 추천 가능한 책 전체. 오타 질의의 정답 묶음과 무관한 책을 본다
+    short: list[ShortOutcome]  # 바르게 친 한두 글자의 결과
+
+    @property
+    def titles(self) -> dict[int, str]:
+        return {b.library_book_id: b.title for b in self.books}
 
 
 def title_key(title: str) -> str:
@@ -77,8 +85,8 @@ async def evaluate_library(
     sample = pick_sample(books, size, seed, code)
     queries = make_queries(sample.books)
     new, base = await outcomes(session, library_id, queries)
-    titles = {b.library_book_id: b.title for b in books}
-    return LibraryReport(code, sample, queries, new, base, titles)
+    short = await find_short(session, library_id, pick_words(books, f"{seed}-{code}"))
+    return LibraryReport(code, sample, queries, new, base, books, short)
 
 
 def summary_lines(basis: Basis, reports: Sequence[LibraryReport], seconds: float) -> list[str]:
@@ -98,6 +106,8 @@ def summary_lines(basis: Basis, reports: Sequence[LibraryReport], seconds: float
             *table_lines(summarize(r.new), summarize(r.base)),
             "",
             *typo_table_lines(r.new, r.titles),
+            "",
+            *short_table_lines(r.short, r.books),
         ]
     return lines
 

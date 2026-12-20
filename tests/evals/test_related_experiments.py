@@ -380,3 +380,10 @@ def test_supplement_only_sample(tmp_path: Path) -> None:
     assert new_pairs(labels, tmp_path / "없음.json") == {
         (i, k) for i, entries in labels.items.items() for k in entries
     }
+
+
+def test_old_variants_keep_title_order() -> None:
+    """`improve-similar-books` design D5: 제품 기본값이 바뀌어도 옛 변형은 세목 안 서명 순이다."""
+    orders = {name: variant.settings.kdc_order for name, variant in SIMILAR_VARIANTS.items()}
+    assert orders.pop("sim-rrf-kdcv") == "vector"
+    assert orders["sim-rrf"] == "title" and set(orders.values()) == {"title"}

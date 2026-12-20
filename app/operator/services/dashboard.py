@@ -22,6 +22,7 @@ from app.library.models.chat import RecommendationEvent
 from app.library.models.circulation import Loan, Member
 from app.library.models.embedding import BookEmbedding
 from app.library.models.library import Library, StaffRole, StaffUser
+from app.library.recommendation.embeddings import IN_LIBRARY_LAYER
 from app.library.recommendation.search import RECOMMENDABLE_STATUSES
 from app.operator.schemas import (
     AgentGroup,
@@ -179,7 +180,7 @@ async def catalog_overview(session: AsyncSession) -> CatalogOverview:
     missing = await _by_library(
         session,
         select(LibraryBook.library_id, func.count())
-        .where(LibraryBook.book_id.is_(None), recommendable, ~has_vector)
+        .where(IN_LIBRARY_LAYER, recommendable, ~has_vector)
         .group_by(LibraryBook.library_id),
     )
     return CatalogOverview(

@@ -11,6 +11,7 @@
 - 외부 서지 출처 셋의 호출과 응답 해석: 도서관 정보나루, 카카오 책 검색, YES24
 - 세 출처의 값을 필드별 기준 출처로 합치기
 - 서지정보 채움 실행. 운영자가 `scripts/enrich_books.py`로 돌린다.
+- 책 하나 찾기(`book_finder.py`): 세 출처를 순서대로 불러 먼저 찾은 값으로 끝낸다. 기관의 등록 후보 확인이 쓴다.
 - 임베딩 인코더 접점과 임베딩 서버 호출. 인코더는 문자열을 받아 벡터를 돌려줄 뿐이고 어떤 책인지 모른다.
 - 공식 서지 벡터 적재와 두 층이 함께 쓰는 배치 흐름.
 
@@ -22,6 +23,7 @@
 | `popular_loans.py` | 전국 인기 순위: 갱신 `refresh`, 상태 `status`, 조회 `StoredLoanSignals`, 출처 문구 `source_text` |
 | `contributors.py` | 출처별 저자 해석기 고르기, 기여자 저장 `sync_contributors`, 다시 맞추기 `rebuild_contributors` |
 | `enrichment.py` | 채움 실행 `run_enrichment`, 접점 `EnrichmentTargets`, 세 출처를 부르는 조회 `lookup_sources` |
+| `book_finder.py` | 책 하나 찾기 `BookFinder`·`FinderRun`(`by_isbn`, `by_title`), 찾은 값 `FoundBook`, 검색 결과 거르기 `pick_books`, 세 키로 여는 `open_book_finder` |
 | `sources.py` | 출처 중립 값 `OfficialValues`, 필드별 기준 출처로 합치기 `merge`, YES24 값 변환 `from_yes24` |
 | `official_books.py` | 공식 서지를 만드는 함수 `create_official`(기여자, 시리즈 키), `series_keys` |
 | `external/http.py` | 출처 공통: 호출 간격 `RateLimiter`, 중단 사유 `StopReason`, 중단 예외 `SourceStopped` |
@@ -52,6 +54,14 @@
 ## 공식 서지의 출처
 
 채움은 ISBN마다 정보나루 도서 상세(`srchDtlList`), 카카오 책 검색(`target=isbn`), YES24 상품 상세(`itemDetail`)를 한 번씩 부르고 `sources.merge`로 합친다. 필드마다 가장 잘 주는 출처를 먼저 본다(근거는 `add-bibliographic-sources` design 결정 3과 확인 호출).
+
+책 하나 찾기(`book_finder.py`)는 합치지 않는다. 아래 표는 채움에만 쓴다.
+
+- ISBN이 있으면 YES24 → 카카오 → 정보나루 순서로 부르고, 같은 ISBN의 서명과 저자를 준 첫 출처에서 멈춘다.
+- ISBN이 없으면 YES24 상품 검색 → 카카오 제목 검색이다(정보나루는 쓰지 않는다). 검색은 다른 책도 주므로 제목과 저자로 거르고, 같은 제목이 한 권일 때만 스스로 정한다.
+- YES24가 한도 초과·인증 실패·장애면 전체를 멈추고, 카카오나 정보나루면 그 책만 찾지 못한 것으로 둔다.
+- 공식 서지를 만들지 않는다. 기관이 등록할 때 `create_official`로 만든다.
+- 서버에 하나만 두고 잠금으로 줄을 세워 호출 간격을 지킨다.
 
 | 필드 | 1순위 | 2순위 | 3순위 |
 | --- | --- | --- | --- |
@@ -94,7 +104,7 @@
   - 판매가(`sale_price`)와 판매 상태(`status`)는 읽지 않고 원본 파일에도 넣지 않는다.
   - 운영정책이 받은 데이터의 캐시를 "사용자 환경 개선 목적, 최신 유지"로 제한한다. 카카오 값은 정가·출간일과 다른 출처에 없는 책의 보완으로 한정하고, 서비스 전에 카카오에 확인한다(`docs/backlog.md`).
 - **정보나루 한도**: 하루 1,000건을 넘게 부르려면 정보나루에 서버 IP를 등록한다(세미콜론으로 최대 3개).
-- 키는 `.env`의 `LIBRARY_BIGDATA_KEY`, `KAKAO_REST_API_KEY`, `YES24_API_KEY`에서만 읽는다. 채움은 셋 다 있어야 돈다.
+- 키는 `.env`의 `LIBRARY_BIGDATA_KEY`, `KAKAO_REST_API_KEY`, `YES24_API_KEY`에서만 읽는다. 채움과 책 하나 찾기는 셋 다 있어야 돈다.
 - 호출 간격은 정보나루 0.5초, 카카오·YES24 0.2초다. API 문서는 `api-guides/`에 있다.
 
 ## 기여자
@@ -114,8 +124,8 @@
 
 ## 임베딩
 
-- **벡터는 두 층이다.** 공식 서지에 연결된 책은 공식 서지 벡터(여기, `official_book_embeddings`), 연결되지 않은 책은 기관 도서 벡터(`app/library/recommendation/embeddings.py`, `book_embeddings`)를 쓴다. 공식 서지 벡터는 `Book`만 받는 `official_embedding_text`로 만들어 기관 값이 들어갈 길이 없다. 적재 대상은 공식 서지 전부다. 기관을 지정한 실행은 부르는 쪽이 공식 서지 id 조건(`within`)을 넘긴다.
-- 텍스트는 서명(: 부제), 분류, 소개다. 저자는 넣지 않는다(텍스트 버전 2). 공식 소개가 없으면 소개 없이 만든다(기관 소개로 채우지 않는다). `scripts/embed_books.py`가 끝에 "공식 소개 없음 N건(그중 기관 소개 있음 M건)"을 출력한다.
+- **벡터는 두 층이다.** 공식 서지에 연결된 책은 공식 서지 벡터(여기, `official_book_embeddings`), 연결되지 않은 책과 기관 소개가 있는 책은 기관 도서 벡터(`app/library/recommendation/embeddings.py`, `book_embeddings`)를 쓴다. 공식 서지 벡터는 `Book`만 받는 `official_embedding_text`로 만들어 기관 값이 들어갈 길이 없다. 적재 대상은 공식 서지 전부다. 기관을 지정한 실행은 부르는 쪽이 공식 서지 id 조건(`within`)을 넘긴다.
+- 텍스트는 서명(: 부제), 분류, 소개다. 저자는 넣지 않는다(텍스트 버전 2). 공식 소개가 없으면 소개 없이 만든다(기관 소개로 채우지 않는다).
 - **텍스트 종류**(`TextKind`, `scripts/embed_books.py --kind`): 기본 `full` 밖에 추천 실험의 비교용으로 `with_author`(서명, 저자 원문, 분류, 소개. 버전 1과 같은 필드), `description`(소개만), `title`·`category`(필드별 벡터)가 있다. 텍스트 버전은 2 그대로이고 종류마다 벡터가 따로 저장된다. 조립 규칙은 `app/core/embedding_text.py` 한 곳이다.
 - **빈 텍스트는 벡터를 만들지 않는다.** 그 종류의 값이 없는 책(소개 없는 책의 `description`)은 인코딩하지 않고 "빈 텍스트 N건"으로 센다. 빈 문자열을 인코딩하면 그런 책들이 모두 같은 벡터를 갖게 된다.
 - 배치 기본값은 4권이다(`embedding_batch_size`). CPU ONNX에서는 배치가 클수록 느리고 1과 4가 같다(아래 표). GPU에서는 큰 배치가 빠를 수 있어 설정과 `--batch-size`를 남겼다.
@@ -172,13 +182,13 @@
 
 ## YES24 이용 조건
 
-YES24는 세 출처 중 하나로 채움에 쓴다(소개, 목차, 시리즈, 분류 원문, 표지).
+YES24는 세 출처 중 하나로 채움에 쓰고(소개, 목차, 시리즈, 분류 원문, 표지), 책 하나 찾기에서는 첫 출처다.
 
-- 소장 도서의 ISBN만 조회한다. 베스트셀러나 카테고리를 돌며 도서 정보를 쌓지 않는다.
+- 소장 도서와 관리자가 올린 등록 후보만 조회한다. 베스트셀러나 카테고리를 돌며 도서 정보를 쌓지 않는다.
 - 예외: 구매 요청서 항목의 ISBN은 소장하지 않은 책이어도 상품 상세로 조회한다(`list_prices.py`). 정가(`shopPrice`)만 읽고, 요청서 상세 응답에만 쓰며, 승인할 때 확정본 항목의 단가·금액·총액으로만 기록한다. 공식 서지에 쓰지 않는다. 판매가·판매 상태·응답 원본은 읽지도 내보내지도 않는다.
-- 도서 정보를 받아 두는 예외는 둘이고 둘 다 한 번만 받아 저장소 밖 파일(`.gitignore`)에 둔다. 서비스 경로에서 부르지 않는다.
-  - 상품 검색 `search_items`: 평가 표본 약 100권(`evals/librarian/fetch_sample.py`). 테스트 DB 트랜잭션에서만 쓴다.
-  - 카테고리 스테디셀러 `category.steady_sellers`: 실험용 도서 약 500권(`evals/collection/fetch.py`). 개발 DB의 가상 기관에만 넣는다(`scripts/seed_experiment.py`). 파일이 있으면 받기가 멈춘다. `add-bibliographic-sources`에서도 지우지 않고, 정보나루·카카오 값은 따로 받은 파일(`evals/collection/sources.py`)에 둔다.
+- 도서 정보를 받아 두는 예외는 둘이고 둘 다 한 번만 받아 저장소 밖 파일(`.gitignore`)에 둔다.
+  - 상품 검색 `search_items`로 받은 평가 표본 약 100권(`evals/librarian/fetch_sample.py`). 테스트 DB 트랜잭션에서만 쓴다. 이 함수는 서비스에서 ISBN 없는 등록 후보를 찾을 때도 부른다.
+  - 카테고리 스테디셀러 `category.steady_sellers`: 실험용 도서 약 500권(`evals/collection/fetch.py`). 서비스 경로에서 부르지 않는다. 개발 DB의 가상 기관에만 넣는다(`scripts/seed_experiment.py`). 파일이 있으면 받기가 멈춘다. `add-bibliographic-sources`에서도 지우지 않고, 정보나루·카카오 값은 따로 받은 파일(`evals/collection/sources.py`)에 둔다.
 - 벤치 평가용 도서(`evals/bench/enrich.py`, `prepare-bench-eval-collections`): 벤치용 DB의 작은도서관 셋이 소장한 공식 서지(약 26,630종)를 상품 상세와 카카오 ISBN 검색으로 한 번씩 채운다. 실제 도서관 규모의 에이전트 평가용이고 서비스 경로가 아니다. 값은 벤치용 DB(내 PC)에만 있다(`docs/data-sources.md`).
 - 판매가, 판매 상태, 포인트, 판매지수, 평점은 저장하지 않는다. 받은 원본 파일에도 넣지 않는다(키 목록은 `definitions.py`의 `VOLATILE_ITEM_KEYS`).
 - 표지는 원본 URL만 저장하고, 조회 응답에 출처와 상품 링크를 함께 돌려준다.

@@ -353,6 +353,7 @@ def test_tabs_and_login_title() -> None:
         "승인 목록",
         "희망도서",
         "오늘의 연체",
+        "도서 등록",
         "도서 목록",
         "회원",
         "도서관 안내",
@@ -370,7 +371,6 @@ def test_admin_labels_use_doseo() -> None:
     admin = {name: text for name, text in _screen_files().items() if name.startswith("admin/")}
     old = ("책 목록", "책 등록", "책 가져오기")
     assert not [(name, w) for name, text in admin.items() for w in old if w in text]
-    # 파일 등록은 도서 등록의 한 방법이다(register-books-from-file)
     filed = ("가져오기", "파일로 넣기", "적용")
     assert not [(name, w) for name, text in admin.items() for w in filed if w in text]
     html = admin["admin/index.html"]
@@ -465,6 +465,6 @@ def test_confirm_question_first() -> None:
 def test_delete_confirms_use_delete() -> None:
     """[platform/web-ui] 확인창 / 버튼과 같은 동사"""
     files = _screen_files()
-    for name in ("admin/closures.js", "admin/members.js", "admin/imports.js"):
+    for name in ("admin/closures.js", "admin/members.js"):
         text = re.search(r'const DELETE_CONFIRM =\s*"([^"]+)"', files[name])
         assert text and "삭제할까요?" in text.group(1), name

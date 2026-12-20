@@ -5,7 +5,7 @@ import { api, GENERIC_ERROR } from "../shared/api.js";
 import { createDialog } from "../shared/dialog.js";
 import { button, el } from "../shared/dom.js";
 import { attachPhoneInput, formatPhone } from "../shared/phone.js";
-import { alertBox, emptyLine, skeletonItems, skeletonTable } from "./ui.js";
+import { alertBox, emptyLine, fact, registeredOn, skeletonItems, skeletonTable } from "./ui.js";
 
 const PAGE = 20;
 const INVALID_INPUT = "입력한 값을 확인해 주세요.";
@@ -31,11 +31,6 @@ function textInput(value, label, type = "text") {
   const input = el("input", { attrs: { type, "aria-label": label, autocomplete: "off" } });
   input.value = value;
   return input;
-}
-
-// 등록일(시각 값)은 그 지역 날짜로
-function registeredOn(value) {
-  return new Date(value).toLocaleDateString("ko-KR", { dateStyle: "medium" });
 }
 
 // 날짜만 있는 값(YYYY-MM-DD)은 그 지역 날짜로 읽어 "12월 4일"
@@ -120,10 +115,6 @@ export function createMembers(ui) {
     const input = el("input", { attrs: { type: "checkbox", autocomplete: "off" } });
     input.checked = checked;
     return { input, label: el("label", { className: "check entry-wide", children: [input, OPTED_OUT] }) };
-  }
-
-  function fact(label, value) {
-    return el("div", { className: "fact", children: [el("dt", { text: label }), el("dd", { text: value || "-" })] });
   }
 
   // 회원 정보 창 위쪽: 보기(기본 정보와 [수정]·[삭제]) 또는 고치기(입력칸 둘, 문자 수신 거부, [저장]·[취소])
