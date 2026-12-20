@@ -15,6 +15,7 @@
 
 - Ubuntu 24.04, 메모리 8GB, 디스크 40GB 이상.
 - 방화벽(클라우드 콘솔의 보안 그룹)은 들어오는 22(SSH), 80, 443(TCP·UDP)만 연다. 22는 인터넷 전체가 아니라 IAP 범위(`35.235.240.0/20`)에서만 연다(14번). DB(5432)·앱(8000)·임베딩(8090)은 열지 않는다. GCP는 VM을 만들 때 "HTTP 트래픽 허용"·"HTTPS 트래픽 허용"을 체크해야 80·443 규칙이 생긴다(빠뜨렸으면 VM [수정]에서 체크한다).
+- VM의 서비스 계정은 백업 버킷에 파일을 만들 수만 있는 전용 계정(`chaekbang-vm`)으로 쓴다(9번).
 - 스왑 2GB를 만든다. 임베딩 서버와 이미지 빌드가 겹치면 메모리가 모자랄 수 있다.
 
 ```bash
@@ -170,21 +171,152 @@ docker compose -f deploy/docker-compose.yml up -d --build
 
 ## 9. 백업
 
-자동 백업은 없다. 업데이트 전과, 소장 도서를 크게 바꾼 뒤에 받는다.
+매일 03:00(서울 시간)에 VM이 [backup.sh](backup.sh)로 DB를 백업한다(아래 "한 번 할 설정"을 마친 뒤). VM이 꺼져 있어 놓치면 켜진 뒤 한 번 한다. 순서는 백업 → GCS 버킷에 업로드 → VM의 오래된 백업 정리다.
+
+| 종류 | 파일 이름 | 남기는 곳 |
+| --- | --- | --- |
+| 매일 백업 | `chaekbang-daily-날짜-시분초.dump` | VM `~/backups`에 최근 3개, 버킷 `daily/`에 30일 |
+| 배포 백업(14번) | `chaekbang-날짜-시분초.dump` | VM `~/backups`에 최근 5개 |
+| 손 백업 | `chaekbang-날짜-시분.dump` | VM `~/backups`. 스스로 지워지지 않는다 |
+
+- 업로드가 실패하면 VM의 백업을 하나도 지우지 않는다.
+- **실패해도 알림이 없다.** 일주일에 한 번 아래 "확인"을 한다.
+- 매일 한 번이므로 최악의 경우 하루치 대출·신청이 사라질 수 있다.
+- 백업에는 회원 이름·전화번호가 들어 있다. 공유하지 않는다. 회원을 지워도 백업에는 30일(버킷의 소프트 삭제 7일을 더하면 최대 약 37일) 남는다.
+- **`deploy/.env`는 백업에 없다.** API 키와 비밀번호를 비밀번호 관리자에 따로 보관한다. 없으면 새 VM에서 다시 띄울 수 없다.
+
+### 확인
+
+VM의 브라우저 SSH에서 한다. `<사용자>`는 VM에서 `whoami`로 본 이름이다.
+
+마지막 실행이 성공했는지(`status=0/SUCCESS`) 본다.
 
 ```bash
-mkdir -p ~/backups && chmod 700 ~/backups && docker compose -f deploy/docker-compose.yml exec -T db sh -c 'pg_dump -Fc -U "$POSTGRES_USER" "$POSTGRES_DB"' > ~/backups/chaekbang-$(date +%Y%m%d-%H%M).dump && ls -lh ~/backups
+systemctl status chaekbang-backup@<사용자>.service --no-pager
 ```
 
-백업에는 회원 이름·전화번호가 들어 있다. 내 PC로 내려받고(VM이 없어져도 남게) 공유하지 않는다.
+다음 실행 시각을 본다.
 
 ```bash
-scp <사용자>@<VM IP>:backups/<파일 이름>.dump .
+systemctl list-timers 'chaekbang-backup@*' --no-pager
 ```
 
-GCP의 브라우저 SSH를 쓰면 `scp` 대신 창 오른쪽 위의 [파일 다운로드]에 전체 경로(`/home/<사용자>/backups/<파일 이름>.dump`)를 넣는다. 받은 파일의 크기가 VM의 `ls -l ~/backups`와 같은지 본다.
+실패했으면 까닭을 본다.
+
+```bash
+sudo journalctl -u chaekbang-backup@<사용자>.service -n 30 --no-pager
+```
+
+디스크가 모자라지 않은지 본다.
+
+```bash
+du -sh ~/backups && df -h /
+```
+
+버킷에 올라간 파일과 날짜는 GCP 콘솔의 [Cloud Storage] → 버킷 → `daily/`에서 본다. VM에서는 버킷을 볼 수 없다(만들기 권한만 준다).
+
+### 손 백업
+
+소장 도서를 크게 바꾸기 전처럼 바로 하나가 필요할 때 VM의 저장소 폴더에서 받는다.
+
+```bash
+mkdir -p ~/backups && chmod 700 ~/backups && (umask 077 && docker compose -f deploy/docker-compose.yml exec -T db sh -c 'pg_dump -Fc -U "$POSTGRES_USER" "$POSTGRES_DB"' > ~/backups/chaekbang-$(date +%Y%m%d-%H%M).dump) && ls -lh ~/backups
+```
+
+내 PC로 내려받으려면 브라우저 SSH 창 오른쪽 위의 [파일 다운로드]에 전체 경로(`/home/<사용자>/backups/<파일 이름>.dump`)를 넣는다. 받은 파일의 크기가 VM의 `ls -l ~/backups`와 같은지 본다.
+
+### 한 번 할 설정: 버킷과 VM의 서비스 계정
+
+**Cloud Shell**에서 한다(창 구분과 `<...>` 자리의 값은 14번의 "한 번 할 설정: GCP"와 같다). 새로 나오는 값은 `<버킷>` 하나다. 전 세계에서 하나뿐이어야 하니 뒤에 임의의 글자를 붙인다(예: `chaekbang-backup-` 뒤에 영문 소문자·숫자 8자).
+
+지금 VM의 서비스 계정, 접근 범위, 외부 IP를 본다. 계정 이메일을 적어 둔다(되돌릴 때 쓴다).
+
+```bash
+gcloud compute instances describe <VM 이름> --zone <영역> --format="yaml(serviceAccounts,networkInterfaces[].accessConfigs[].natIP)"
+```
+
+그 외부 IP가 고정인지 본다. 목록에 같은 주소가 있고 `IN_USE`여야 한다. 없으면 VM을 멈출 때 주소가 바뀌니 콘솔의 [VPC 네트워크] → [IP 주소]에서 먼저 고정한다.
+
+```bash
+gcloud compute addresses list
+```
+
+버킷을 서울에 만든다. 인터넷 공개는 막는다.
+
+```bash
+gcloud storage buckets create gs://<버킷> --project <프로젝트 ID> --location asia-northeast3 --default-storage-class STANDARD --uniform-bucket-level-access --public-access-prevention
+```
+
+30일 지난 매일 백업을 지우는 규칙([backup-lifecycle.json](backup-lifecycle.json))을 받아 적용한다.
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/<소유자>/<저장소>/main/deploy/backup-lifecycle.json -o backup-lifecycle.json
+```
+
+```bash
+gcloud storage buckets update gs://<버킷> --lifecycle-file backup-lifecycle.json
+```
+
+VM 전용 서비스 계정을 만든다. 키는 만들지 않는다.
+
+```bash
+gcloud iam service-accounts create chaekbang-vm --project <프로젝트 ID> --display-name "chaekbang VM"
+```
+
+이 계정에는 버킷에 새 파일을 만드는 권한만 준다. 읽기, 덮어쓰기, 지우기는 할 수 없다.
+
+```bash
+gcloud storage buckets add-iam-policy-binding gs://<버킷> --member "serviceAccount:chaekbang-vm@<프로젝트 ID>.iam.gserviceaccount.com" --role roles/storage.objectCreator
+```
+
+버튼 배포(14번)가 계속 되도록 배포용 서비스 계정이 새 계정을 쓸 수 있게 한다. **VM을 바꾸기 전에 한다.**
+
+```bash
+gcloud iam service-accounts add-iam-policy-binding chaekbang-vm@<프로젝트 ID>.iam.gserviceaccount.com --project <프로젝트 ID> --member "serviceAccount:deploy-demo@<프로젝트 ID>.iam.gserviceaccount.com" --role roles/iam.serviceAccountUser
+```
+
+손 백업을 하나 받아 내 PC로 내려받은 뒤, 이용자가 없을 때 VM을 멈추고 계정을 바꾼다. 다시 켤 때까지 몇 분 동안 화면이 열리지 않는다.
+
+```bash
+gcloud compute instances stop <VM 이름> --zone <영역>
+```
+
+```bash
+gcloud compute instances set-service-account <VM 이름> --zone <영역> --service-account chaekbang-vm@<프로젝트 ID>.iam.gserviceaccount.com --scopes cloud-platform
+```
+
+```bash
+gcloud compute instances start <VM 이름> --zone <영역>
+```
+
+로그인 화면이 열리는지 보고, 버튼 배포를 한 번 해 본다. 문제가 있으면 다시 멈추고 `--service-account`에 적어 둔 예전 계정을 넣어 되돌린다.
+
+### 한 번 할 설정: 타이머
+
+**VM의 브라우저 SSH**에서, `backup.sh`가 든 버전을 배포한 뒤에 한다.
+
+```bash
+cd ~/chaekbang-agent && nano deploy/.env
+```
+
+`BACKUP_BUCKET=<버킷>` 한 줄을 더하고 저장한다(`gs://`는 붙이지 않는다). 손으로 한 번 돌려 본다. "백업 끝"이 나와야 한다.
+
+```bash
+bash ~/chaekbang-agent/deploy/backup.sh
+```
+
+타이머를 설치하고 켠다.
+
+```bash
+sudo cp ~/chaekbang-agent/deploy/systemd/chaekbang-backup@.service ~/chaekbang-agent/deploy/systemd/chaekbang-backup@.timer /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now "chaekbang-backup@$(whoami).timer"
+```
+
+- `deploy/systemd/`의 파일이 바뀐 버전을 배포하면 이 명령을 다시 한다. `backup.sh`만 바뀌면 하지 않아도 된다.
+- 끄기: `sudo systemctl disable --now "chaekbang-backup@$(whoami).timer"`
 
 ## 10. 되돌리기
+
+지금 VM의 DB 서버가 살아 있을 때의 절차다. VM을 잃어 새로 시작할 때는 15번을 본다.
 
 업데이트 전 커밋과 업데이트 전 백업으로 함께 돌아간다. DB만 낮추는 downgrade에는 기대지 않는다. **복원하면 그 백업 뒤의 대출·신청·승인은 사라진다.**
 
@@ -262,6 +394,7 @@ docker compose -f deploy/docker-compose.yml up -d caddy
 3. **고정 외부 IP를 해제한다.** VM에 붙어 있지 않은 고정 IP는 요금이 나온다.
 4. 도메인의 A 레코드를 지운다.
 5. 버튼 배포를 위해 만든 것을 지운다(14번): 배포용 서비스 계정, Workload Identity 풀, 방화벽 규칙. GitHub의 Environment `demo`도 지운다.
+6. 매일 백업을 위해 만든 것을 지운다(9번): 버킷, 서비스 계정 `chaekbang-vm`. **버킷을 지우면 안의 백업도 사라진다.** 무료 체험이나 결제가 끝나도 버킷을 쓸 수 없게 되니 1번의 내려받기를 먼저 한다.
 
 ## 14. 버튼으로 배포
 
@@ -275,7 +408,7 @@ GitHub의 [Actions] → [Deploy] → [Run workflow]로 배포한다([워크플�
 
 - main에서만, 한 번에 하나만 돈다. 입력 칸은 없고 늘 main의 최신을 배포한다.
 - 배포하는 동안 몇 초에서 몇 분 화면이 열리지 않는다. 이용자가 없을 때 누른다.
-- 배포할 때마다 백업 파일이 하나 생긴다(소유자만 읽는 권한). 지우는 것은 손으로 한다. 내 PC로 내려받기는 9번을 따른다.
+- 배포할 때마다 백업 파일이 하나 생긴다(소유자만 읽는 권한). 매일 백업이 성공할 때 최근 5개만 남긴다. 내 PC로 내려받기는 9번을 따른다.
 - 실행 기록은 누구나 볼 수 있다(공개 저장소). 그래서 앱 로그와 `.env` 값은 실행 기록에 나오지 않는다.
 
 ### 누르기 전: develop을 main에 합치기
@@ -369,7 +502,7 @@ gcloud iam workload-identity-pools providers create-oidc github-actions --locati
 gcloud iam service-accounts add-iam-policy-binding deploy-demo@<프로젝트 ID>.iam.gserviceaccount.com --role roles/iam.workloadIdentityUser --member "principalSet://iam.googleapis.com/projects/<프로젝트 번호>/locations/global/workloadIdentityPools/github/attribute.repository/<소유자>/<저장소>"
 ```
 
-서비스 계정에 역할 넷을 준다: IAP 터널 쓰기, 프로젝트의 Compute 정보 읽기, 그 VM에 SSH 키 넣기, VM에 붙은 서비스 계정 쓰기. `<VM의 서비스 계정>`은 VM 세부 정보의 "서비스 계정" 칸에 있는 이메일이다.
+서비스 계정에 역할 넷을 준다: IAP 터널 쓰기, 프로젝트의 Compute 정보 읽기, 그 VM에 SSH 키 넣기, VM에 붙은 서비스 계정 쓰기. `<VM의 서비스 계정>`은 VM 세부 정보의 "서비스 계정" 칸에 있는 이메일이다(9번의 설정을 했으면 `chaekbang-vm@…`).
 
 ```bash
 gcloud projects add-iam-policy-binding <프로젝트 ID> --member "serviceAccount:deploy-demo@<프로젝트 ID>.iam.gserviceaccount.com" --role roles/iap.tunnelResourceAccessor --condition=None
@@ -452,3 +585,71 @@ gcloud compute firewall-rules delete default-allow-ssh
 ```
 
 그 뒤로 이 프로젝트의 VM에는 내 PC의 `ssh`로 바로 들어갈 수 없다. 브라우저 SSH와 `gcloud compute ssh --tunnel-through-iap`은 된다.
+
+## 15. 새 DB 서버에 복원
+
+VM이나 DB 볼륨을 잃었을 때 매일 백업 하나로 새로 시작하는 절차다. **그 백업 뒤의 대출·신청·승인은 돌아오지 않는다.**
+
+필요한 것은 셋이다: 버킷의 백업 파일, 따로 보관한 `deploy/.env` 값(백업에 없다), 이 저장소.
+
+1. 새 VM을 준비하고 저장소를 받고 `.env`를 채운다(1~4번). `POSTGRES_USER`와 `POSTGRES_DB`는 예전과 같게 쓴다.
+2. GCP 콘솔의 [Cloud Storage] → 버킷 → `daily/`에서 가장 최근 파일을 내 PC로 내려받는다. 브라우저 SSH 창의 [파일 업로드]로 VM에 올리고 소유자만 읽게 한다.
+
+```bash
+mkdir -p ~/backups && chmod 700 ~/backups && mv ~/<파일 이름>.dump ~/backups/ && chmod 600 ~/backups/<파일 이름>.dump
+```
+
+3. **DB만** 띄운다. 앱을 먼저 띄우면 빈 DB에 표를 만들어 복원이 겹친다.
+
+```bash
+docker compose -f deploy/docker-compose.yml up -d --wait db
+```
+
+4. 분석용 DB 역할을 만든다. 역할은 DB 서버에 속해서 백업에 들어 있지 않고, 없으면 다음 단계가 `role "chaekbang_analytics" does not exist`로 멈춘다.
+
+```bash
+docker compose -f deploy/docker-compose.yml exec -T db sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "CREATE ROLE chaekbang_analytics NOLOGIN"'
+```
+
+5. 복원한다. 아무것도 나오지 않고 끝나면 된 것이다.
+
+```bash
+docker compose -f deploy/docker-compose.yml exec -T db sh -c 'pg_restore --exit-on-error -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < ~/backups/<파일 이름>.dump
+```
+
+6. 행 수를 본다. 0이 아니어야 할 표가 0이면 멈추고 다른 날의 백업을 본다.
+
+```bash
+docker compose -f deploy/docker-compose.yml exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "select (select version_num from alembic_version), (select count(*) from libraries), (select count(*) from library_books), (select count(*) from holdings), (select count(*) from members), (select count(*) from loans)"'
+```
+
+7. 나머지를 띄운다(5번의 명령). 로그인 화면이 열리고 관리자로 로그인되는지 본다.
+8. 도메인이 새 VM을 가리키게 하고(2번), 매일 백업(9번)과 버튼 배포(14번)의 설정을 새 VM에 다시 한다.
+
+복원이 중간에 멈췄거나 앱을 먼저 띄웠으면 10번의 `dropdb … createdb` 명령으로 DB를 비우고 5번부터 다시 한다.
+
+### 복원 연습
+
+백업이 실제로 되는지 내 PC에서 가끔 확인한다. 개발 DB를 건드리지 않게 임시 컨테이너를 쓴다.
+
+```bash
+docker run -d --rm --name chaekbang-restore -e POSTGRES_USER=chaekbang -e POSTGRES_PASSWORD=restore-only -e POSTGRES_DB=chaekbang pgvector/pgvector:0.8.6-pg16-trixie
+```
+
+```bash
+docker exec chaekbang-restore psql -v ON_ERROR_STOP=1 -U chaekbang -d chaekbang -c "CREATE ROLE chaekbang_analytics NOLOGIN"
+```
+
+```bash
+docker exec -i chaekbang-restore pg_restore --exit-on-error -U chaekbang -d chaekbang < <파일 이름>.dump
+```
+
+```bash
+docker exec chaekbang-restore psql -U chaekbang -d chaekbang -Atc "select (select version_num from alembic_version), (select count(*) from libraries), (select count(*) from library_books), (select count(*) from holdings), (select count(*) from members), (select count(*) from loans)"
+```
+
+끝나면 컨테이너와 내려받은 파일을 지운다(회원 정보가 들어 있다).
+
+```bash
+docker stop chaekbang-restore
+```
