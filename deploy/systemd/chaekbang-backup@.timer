@@ -1,0 +1,10 @@
+# 매일 03:00(서울 시간)에 백업한다. VM이 꺼져 있어 놓치면 켜진 뒤 한 번 한다.
+[Unit]
+Description=chaekbang DB backup every day
+
+[Timer]
+OnCalendar=*-*-* 03:00:00 Asia/Seoul
+Persistent=true
+
+[Install]
+WantedBy=timers.target

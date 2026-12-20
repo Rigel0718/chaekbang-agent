@@ -217,6 +217,7 @@ def test_operator_allowed_ips_come_from_env() -> None:
 DEPLOY_ENV_KEYS = {
     "DOMAIN",
     "OPERATOR_ALLOWED_IPS",
+    "BACKUP_BUCKET",
     "POSTGRES_USER",
     "POSTGRES_PASSWORD",
     "POSTGRES_DB",
@@ -227,8 +228,15 @@ DEPLOY_ENV_KEYS = {
     "SEED_ADMIN_PASSWORD",
     "SEED_KIOSK_PASSWORD",
 }
-# 앱이 읽지 않고 compose와 앞단만 쓰는 키
-FRONT_KEYS = {"DOMAIN", "OPERATOR_ALLOWED_IPS", "POSTGRES_USER", "POSTGRES_PASSWORD", "POSTGRES_DB"}
+# 앱이 읽지 않고 compose, 앞단, 백업 스크립트만 쓰는 키
+FRONT_KEYS = {
+    "DOMAIN",
+    "OPERATOR_ALLOWED_IPS",
+    "BACKUP_BUCKET",
+    "POSTGRES_USER",
+    "POSTGRES_PASSWORD",
+    "POSTGRES_DB",
+}
 SECRET_KEYS = DEPLOY_ENV_KEYS - {"DOMAIN", "POSTGRES_USER", "POSTGRES_DB"}
 
 

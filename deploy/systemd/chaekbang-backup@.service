@@ -1,0 +1,12 @@
+# 매일 DB 백업. @ 뒤는 저장소와 ~/backups가 있는 리눅스 사용자 이름이다(docker 그룹에 있어야 한다).
+# 설치와 확인은 deploy/README.md 9절에 있다.
+[Unit]
+Description=chaekbang DB backup
+Wants=network-online.target
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+User=%i
+ExecStart=/bin/bash /home/%i/chaekbang-agent/deploy/backup.sh
+TimeoutStartSec=2h

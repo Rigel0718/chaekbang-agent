@@ -39,7 +39,7 @@ RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
         ),
     ),
     ("evals/", ("tests/evals", "tests/importing", "tests/samples")),
-    ("deploy/", ("tests/platform/test_deployment.py",)),
+    ("deploy/", ("tests/platform/test_backup.py", "tests/platform/test_deployment.py")),
     (".github/", ("tests/platform/test_deployment.py",)),
     # 평가 시나리오가 스펙(진행 중인 change의 delta 포함)에 있는지 보는 테스트
     ("openspec/", ("tests/evals/test_librarian_eval.py",)),
