@@ -15,9 +15,9 @@ MVP 대상은 작은도서관이다. 독립서점은 2단계 '모드'(대출 대
 
 ## 현재 단계
 
-<!-- 이 절은 세 줄까지만. 결정·수치·미룬 일은 docs/roadmap.md에 쓴다. -->
-진행 중: 없음 · 끝난 최근 change: `finish-registration-review`(등록 흐름 마무리: 소개 고치기, 추천 준비, 이미 있는 책 바로 추가, 예전 등록 창 제거) · 다음: `docs/roadmap.md`에서 고름
-change 순서와 상태, 확정된 기본값(임베딩 텍스트, 주제로 찾기, 비슷한 책, 최근 기록), 미룬 일은 `docs/roadmap.md`에 있다.
+<!-- 이 절은 세 줄까지만. 결정·수치는 docs/decisions.md, 미룬 일은 docs/deferred.md에 쓴다. -->
+진행 중: `add-automatic-backup`(매일 DB 백업을 VM 밖에 보관. 구현은 합침, 타이머 확인 5.4와 마무리 6.1·archive가 남음) · 끝난 최근 change: `finish-registration-review`(등록 흐름 마무리: 소개 고치기, 추천 준비, 이미 있는 책 바로 추가, 예전 등록 창 제거) · 다음: `docs/roadmap.md`에서 고름
+앞으로 할 일은 `docs/roadmap.md`에 있다. 확정된 기본값(`docs/decisions.md`)과 미룬 일(`docs/deferred.md`)은 고치려는 부분만 찾아 보고, 끝난 change(`docs/roadmap-history.md`)는 예전 일이 필요할 때만 본다.
 
 ## OpenSpec 작업 규칙
 
@@ -27,7 +27,7 @@ change 순서와 상태, 확정된 기본값(임베딩 텍스트, 주제로 찾�
 
 | 위치 | 역할 |
 | --- | --- |
-| `docs/design.md` | 왜 만드는지, 전체 그림. 배경 참고용이며 요구사항의 기준은 아니다. 주제별 문서(`recommendation`, `data-sources`, `roadmap`, `backlog`, `glossary`)는 같은 `docs/`에 있다 |
+| `docs/design.md` | 왜 만드는지, 전체 그림. 배경 참고용이며 요구사항의 기준은 아니다. 주제별 문서(`recommendation`, `data-sources`, `roadmap`, `decisions`, `deferred`, `backlog`, `glossary`)는 같은 `docs/`에 있다 |
 | `app/*/README.md` | 패키지별 역할과 규칙. 패키지 파일을 다루면 그 패키지의 `CLAUDE.md`(`@README.md` 한 줄)가 불러온다. 새 패키지에 README를 두면 같은 `CLAUDE.md`도 둔다 |
 | `api-guides/` | 외부 API 문서. YES24(`yes24-open-api-guide/`), 도서관 정보나루(`data4library.md` 원본, `data4library_project.md` 이 프로젝트에 쓰는 부분, `data4library_ideas.md` 확장 아이디어), 카카오 책 검색(`kakao_search_api_guide.md`). 문서와 실제 응답이 다른 곳이 있어 새 필드는 실제 응답으로 확인한다 |
 | `CLAUDE.md` | 코딩 규칙과 설계 원칙. 모든 change에 적용된다 |
@@ -44,7 +44,7 @@ change 순서와 상태, 확정된 기본값(임베딩 텍스트, 주제로 찾�
 
 **브랜치**: change 브랜치는 `develop`에서 만들고 PR도 `develop`으로 보낸다(CI `test`). `develop` → `main` PR은 배포할 때만 새로 만들고(CI `test`·`release`) merge commit으로 합친다. 급한 수정은 `main`에서 브랜치를 만들어 `main`으로 보내고, 합친 뒤 `develop`에서 만든 브랜치에 `main`을 합쳐 `develop`으로 PR을 보낸다.
 
-**change 순서**는 `docs/roadmap.md`에 있다. archive할 때 그 문서의 상태와 확정된 기본값을 고친다.
+**change 순서**는 `docs/roadmap.md`에 있다. archive할 때 그 문서 앞에 적힌 대로 끝난 change, 확정된 기본값, 미룬 일을 각 문서에 옮긴다.
 
 **스펙 작성 규칙**
 
