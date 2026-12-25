@@ -50,6 +50,6 @@ Claude는 단계마다 줄이지 않은 명령과 어느 창인지 알려 주고
 
 ## Workflow follow-up
 
-- archive 전에 `docs/roadmap.md`를 고친다: 65번의 상태, 확정된 기본값 "배포 구성"에 백업 한 줄, 여러 change의 미룬 일에 남은 "자동 백업", 새로 미룬 일(백업 실패 알림, 백업 횟수 늘리기).
+- archive 전에 로드맵 문서를 고친다: 65번 줄을 `docs/roadmap.md`에서 `docs/roadmap-history.md`로, `docs/decisions.md`의 "배포 구성"에 백업 한 줄, `docs/deferred.md`에 남은 "자동 백업", 새로 미룬 일(백업 실패 알림, 백업 횟수 늘리기).
 - `CLAUDE.md`의 "현재 단계"를 고친다.
 - 사용자가 확인한 뒤 `/opsx:archive`로 반영한다.

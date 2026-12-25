@@ -10,7 +10,10 @@
 | --- | --- |
 | `docs/recommendation.md` | 추천 품질 평가: 지표, 평가 세트, 라벨, 실험별 요약 |
 | `docs/data-sources.md` | 외부 데이터 API(정보나루·카카오·YES24), 세 출처 합치기, 이용 조건과 저장 예외 |
-| `docs/roadmap.md` | change 순서와 상태, 확정된 기본값, 미룬 일 |
+| `docs/roadmap.md` | 다음 change와 앞으로 할 일 |
+| `docs/decisions.md` | 확정된 기본값과 근거 |
+| `docs/deferred.md` | 미룬 일과 개선 후보 |
+| `docs/roadmap-history.md` | 끝난 change와 끝난 미룬 일(필요할 때만) |
 | `docs/ui-ux.md` | 화면 UX 설계: 사람, 원칙, 흐름, 상태, 부품, 배치, 시각 체계 |
 | `docs/backlog.md` | 지금 범위 밖의 메모 |
 | `docs/glossary.md` | 도메인 용어 |
@@ -105,7 +108,7 @@ MVP는 작은도서관 하나에 집중하고, 독립서점은 같은 핵심 위
 - 계산에 쓰는 값(요일별 운영 시간, 공휴일 휴관, 임시 휴관일, 반납일 규칙)은 칸으로, 말로만 전하는 값(시설 위치, 이용 규칙, 알림)은 자유 항목으로 둔다. 연락처는 기관 대표 번호만 둔다.
 - 개관 여부와 반납 예정일은 코드가 계산한다. 반납일이 휴관이면 기본은 다음 개관일로 미룬다. 대출도 같은 계산을 쓴다. 공휴일은 오프라인 패키지(`holidays`)로 판정한다.
 - 화면의 안내 칸은 `GET /library/guide`로 LLM 없이 그린다. 대화로 물으면 `get_library_guide` tool 하나가 안내 전체와 7일 일정, 그날 빌리면 반납 예정일을 돌려준다. LLM은 날짜를 세지 않는다.
-- 등록되지 않은 내용은 지어내지 않고 대표 연락처를 안내한다. 안내가 비어 있는 기관에서는 담당자에게 직접 물어보라고 한다. "내 책 언제까지"는 로그인한 회원의 대출 목록이 필요해 MVP 뒤로 미뤘다(`docs/roadmap.md`).
+- 등록되지 않은 내용은 지어내지 않고 대표 연락처를 안내한다. 안내가 비어 있는 기관에서는 담당자에게 직접 물어보라고 한다. "내 책 언제까지"는 로그인한 회원의 대출 목록이 필요해 MVP 뒤로 미뤘다(`docs/deferred.md`).
 
 | Tool | 하는 일 | 종류 |
 | --- | --- | --- |
@@ -116,7 +119,7 @@ MVP는 작은도서관 하나에 집중하고, 독립서점은 같은 핵심 위
 | get_popular_loans | 이 도서관의 인기 대출 도서 | 조회 |
 | search_external_books | 소장하지 않은 책 검색 (희망도서 안내용) | 조회 |
 
-v1(`add-librarian-agent`)에는 `search_collection`, `get_book_detail`과 어린이 기능의 `search_children_books`, 최종 답 `submit_answer`만 넣는다. `get_curations`는 `add-approval-flow`에서 넣고, `get_popular_loans`는 나중에, `search_external_books`는 미뤘다(`docs/roadmap.md`).
+v1(`add-librarian-agent`)에는 `search_collection`, `get_book_detail`과 어린이 기능의 `search_children_books`, 최종 답 `submit_answer`만 넣는다. `get_curations`는 `add-approval-flow`에서 넣고, `get_popular_loans`는 나중에, `search_external_books`는 미뤘다(`docs/deferred.md`).
 
 **대출·반납·희망도서는 tool이 아니라 화면 기능이다**(`add-librarian-actions`). 이용자 화면의 입력칸이 기존 REST(회원 로그인 `POST /auth/member-login`, `POST /loans`, `POST /loans/return`, 새 `POST /book-requests`)로 바로 보내고, AI 사서는 화면의 [대출·반납]·[희망도서 신청]과 로그인 필요를 안내만 한다. 회원번호·휴대폰 번호·회원 토큰이 LLM·대화 기록·실행 기록에 들어갈 길을 구조로 없애기 위해서다(원칙 8). 이용자는 책을 손에 들고 있어 사본을 정하려면 등록번호가 필요하고, 대출은 LLM이 할 일이 없는 결정적인 입력 두 개이기도 하다(원칙 7). 그래서 AI 사서에 쓰기 tool을 두지 않는다. 휴대폰 번호는 칸이 열린 동안만 화면 메모리에 두고 로그인에 성공하거나 칸을 닫으면 지운다. 회원 토큰도 화면 메모리에만 두고(새로 고치면 로그아웃) 이용 상한 3분과 무입력 1분에 로그아웃한다(`add-member-login`).
 

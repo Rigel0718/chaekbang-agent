@@ -29,7 +29,7 @@
 ## Impact
 
 - 새 파일: `deploy/backup.sh`, `deploy/systemd/`의 서비스·타이머 파일, `deploy/backup-lifecycle.json`, `tests/platform/test_backup.py`
-- 고치는 파일: `deploy/.env.example`, `deploy/README.md`, `tests/platform/test_deployment.py`, `docs/roadmap.md`(archive 때)
+- 고치는 파일: `deploy/.env.example`, `deploy/README.md`, `tests/platform/test_deployment.py`, `docs/roadmap.md`·`docs/roadmap-history.md`·`docs/decisions.md`·`docs/deferred.md`(archive 때)
 - `deploy/deploy.sh`는 바뀌지 않는다. 배포 백업의 정리는 매일 백업이 맡는다
 - 저장소 밖(사용자가 한다): GCS 버킷, VM 전용 서비스 계정, VM의 서비스 계정 교체(VM을 한 번 멈춰야 해서 몇 분 동안 서비스가 끊긴다), VM에 타이머 설치
 - 비용: GCS 보관 요금이 더해진다. 실제 덤프 크기를 잰 뒤 예상 금액을 확인한다
