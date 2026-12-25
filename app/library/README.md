@@ -9,7 +9,7 @@
 - 사본(`holdings`), 회원, 대출, 희망도서 신청
 - 도서 등록: 한 권 또는 엑셀·CSV 파일로 등록 후보를 모아 확인한 뒤 등록. 아직 없는 등록번호만 새 사본(대출 가능)으로 더하고, 이미 있는 사본·파일에 없는 사본·파일의 대출 상태는 건드리지 않는다(`services/registration.py`, `services/book_registration.py`)
 - 서지 채움 처리 현황
-- 서명·저자 찾기와 자동완성(LLM 없음)
+- 도서명·저자 찾기와 자동완성(LLM 없음)
 - 도서관 안내: 대표 연락처, 운영 시간, 휴관일, 이용 규칙, 자유 항목, 개관 여부와 반납 예정일 계산
 - AI 사서: 후보 검색, 조회 tool, 프로필, 대화 세션, 개인정보 가리기, 추천 카드와 노출 기록
 - 운영 에이전트: 도서·대출 분석(정해진 분석 tool), 프로필, 관리자 대화
@@ -32,11 +32,11 @@
 | `services/member_auth.py`, `api/auth.py` | 회원 로그인(휴대폰 번호)·로그아웃 `POST /auth/member-login`·`/auth/member-logout`(키오스크·관리자), 회원 세션(`member_sessions`) |
 | `hooks.py` | 기관 개별 기능의 접점(사건, 관련 책 범위 제공자, 책 범위 `BookScope` 하나) |
 | `services/book_vectors.py`, `api/book_embeddings.py` | 벡터 준비: 벡터가 없는 책의 수 `count_without_vector`, 나눠 만들기 `build_vectors` |
-| `services/book_registration.py` | 행(`ParsedRow`)을 기관 도서와 사본으로 등록 `register_rows`: 도서 찾기(ISBN → 서명·저자, 그 기관 안에서만), 빈 칸 채우기, 기관 행 잠금 `lock_library`, 훅 알림 |
+| `services/book_registration.py` | 행(`ParsedRow`)을 기관 도서와 사본으로 등록 `register_rows`: 도서 찾기(ISBN → 도서명·저자, 그 기관 안에서만), 빈 칸 채우기, 기관 행 잠금 `lock_library`, 훅 알림 |
 | `services/registration.py`, `api/registration.py` | 등록 후보: 더하기·고치기·지우기, 묶음과 이유 계산, 도서 정보 확인 `look_up`, 책 고르기 `choose`, 등록 `register` |
 | `book_scope.py` | 한 턴의 책 범위 상태 `ScopeTurn`(토글을 켜고 끄는 규칙), 요청 이름 확인, 대화 밖의 조건 |
 | `enrichment_targets.py` | 운영자 층 접점 구현, 처리 현황 |
-| `recommendation/` | `search`(추천 가능 조건, 키워드 검색), `lookup`(서명·저자 찾기, 자동완성, 문장 속 서명, 고른 책 확인), `checks`(소장 검사), `cards`(요약과 카드), `events`(노출 기록) |
+| `recommendation/` | `search`(추천 가능 조건, 키워드 검색), `lookup`(도서명·저자 찾기, 자동완성, 문장 속 도서명, 고른 책 확인), `checks`(소장 검사), `cards`(요약과 카드), `events`(노출 기록) |
 | `api/catalog.py` | `GET /catalog/search`, `GET /catalog/suggest`, `GET /catalog/topic`(주제로 찾기), `GET /catalog/books/{id}/similar`(비슷한 책) |
 | `api/guide.py`, `services/guide.py` | `GET/PUT /library/guide`, `/library/closures`. 개관 여부(`day_status`), 반납 예정일(`due_date`, `compute_due_date`) |
 | `recommendation/authors.py` | 같은 지은이의 책 `same_author_books`, 지은이 키 SQL 식 `writer_keys_sql` |
@@ -51,7 +51,7 @@
 | `services/related.py` | 제품 경로: 비슷한 책 `similar_for_book`, 대화 세션의 책으로 최근 기록 `related_for_session`. REST와 tool이 이 함수만 부른다 |
 | `services/topic.py` | 제품 경로: 주제로 찾기 `search_by_topic`(기본 설정, 10권, 키워드 순위로 내려가기, 키워드 근거 없음), 질의 글을 낱말로 나눠 부르는 `search_topic_text`(REST용), 실행 값 이름 `QUERY_ENCODER`. 소장 도서 검색 tool이 이 함수만 부른다 |
 | `models/embedding.py` | `BookEmbedding`(기관 도서 층의 책·모델·텍스트 버전·종류마다 벡터 하나) |
-| `tools.py` | AI 사서의 조회 tool: `search_collection`(주제로 찾기), `find_book`(서명·저자 찾기), `find_related_books`(관련 책), `get_book_detail`, `get_library_guide`(안내), 범위를 좁힌 tool을 만드는 `search_tool`·`related_tool` |
+| `tools.py` | AI 사서의 조회 tool: `search_collection`(주제로 찾기), `find_book`(도서명·저자 찾기), `find_related_books`(관련 책), `get_book_detail`, `get_library_guide`(안내), 범위를 좁힌 tool을 만드는 `search_tool`·`related_tool` |
 | `prompts/librarian.md`, `prompts/admin.md` | 두 에이전트의 프롬프트. **내용이 모두 LLM에 가므로 설명이나 주석을 넣지 않는다.** 항목 하나가 한 줄이다. 글자를 고치면 `PROFILE_VERSION`을 올리고 까닭을 그 위 주석에 적는다. 서버가 켜질 때 한 번 읽는다. 기능의 문구는 여기 넣지 않는다(어린이는 `app/features/children/prompts/`) |
 | `librarian.py` | 답 구조, 프로필 하나(`build_librarian_profile`), 정리 규칙, `LibrarianExtension` |
 | `privacy.py` | 개인정보 가리기 |
@@ -86,16 +86,16 @@
 - 기관은 요청 값이 아니라 인증 토큰으로 정한다. 다른 기관의 데이터는 404다 (`app/core/tenancy.py`의 `get_owned`).
 - 표시 값은 `LibraryBook.shown`으로 읽는다. 공식 값이 먼저이고, 비어 있으면 기관 값이다. **소개만 반대로** 기관 값이 먼저다(`OWN_FIRST_FIELDS`). 관리자가 등록할 때 고친 소개를 쓰기 위해서이고, 다른 기관에는 보이지 않는다.
 - 공식 서지에 연결된 기관 도서는 ISBN만 고칠 수 있다.
-- 사본 찾기 `GET /holdings?q=`(관리자 화면 [도서 목록])는 등록번호가 같거나 서명·저자(기관 값과 공식 서지 값 중 하나라도)에 글자가 든 사본이다. 대소문자 무시, `%`·`_`는 글자 그대로, 오타 허용 없음. `q`만 있으면 제적까지 모든 상태를 돌려준다(분실·제적을 되돌리려고 찾기 때문). `/catalog/search`는 추천 가능한 책만 찾으므로 관리용으로 쓰지 않는다.
-- 서명·저자 찾기 `GET /catalog/search`의 `similar_text`는 오타 유사로만 맞은 책에서 질의와 가장 비슷한 서명·저자 부분이다(`lookup.similar_text`). 화면에 알리는 값이고 찾는 책과 순서에는 쓰지 않는다. 그대로 맞은 책은 null.
-- **공백을 뺀 두 글자 이하의 서명·저자 찾기는 규칙이 따로다**(`lookup._find_short`, change `improve-short-title-search`). 세 글자부터와 자동완성, 문장 속 서명 찾기에는 쓰지 않는다. 낱자모가 있는 질의(`데ㅁ`)는 입력 중인 글자라 세 글자 이상의 규칙을 쓴다.
+- 사본 찾기 `GET /holdings?q=`(관리자 화면 [도서 목록])는 등록번호가 같거나 도서명·저자(기관 값과 공식 서지 값 중 하나라도)에 글자가 든 사본이다. 대소문자 무시, `%`·`_`는 글자 그대로, 오타 허용 없음. `q`만 있으면 제적까지 모든 상태를 돌려준다(분실·제적을 되돌리려고 찾기 때문). `/catalog/search`는 추천 가능한 책만 찾으므로 관리용으로 쓰지 않는다.
+- 도서명·저자 찾기 `GET /catalog/search`의 `similar_text`는 오타 유사로만 맞은 책에서 질의와 가장 비슷한 도서명·저자 부분이다(`lookup.similar_text`). 화면에 알리는 값이고 찾는 책과 순서에는 쓰지 않는다. 그대로 맞은 책은 null.
+- **공백을 뺀 두 글자 이하의 도서명·저자 찾기는 규칙이 따로다**(`lookup._find_short`, change `improve-short-title-search`). 세 글자부터와 자동완성, 문장 속 도서명 찾기에는 쓰지 않는다. 낱자모가 있는 질의(`데ㅁ`)는 입력 중인 글자라 세 글자 이상의 규칙을 쓴다.
   - 포함: 온 글자로, 낱말 첫머리(다음 낱말로 이어져도 된다)나 한 낱말 안에서 맞아야 한다. 한 글자는 낱말 첫머리만 본다(`꿈`은 `달러구트 꿈 백화점`에 맞고 `별`은 `특별한`에 맞지 않는다). `마`는 `만복이네`에, `사과`는 `한국사 과학`에 맞지 않는다. 글자 끝은 자모 키에 `app/core/text.py`의 정규식을 써서 본다(저장한 키는 그대로).
-  - 오타 유사: 두 글자에만 쓰고 낱말의 첫 두 글자끼리 비교한다. 질의로 시작하는 낱말이 그 기관에 있으면 바르게 친 것으로 보고 더하지 않는다. 순서는 자모 차이 → 서명 → 서명에 그 낱말이 든 책 수다. `similar_text`는 이 순서를 정한 낱말이다.
+  - 오타 유사: 두 글자에만 쓰고 낱말의 첫 두 글자끼리 비교한다. 질의로 시작하는 낱말이 그 기관에 있으면 바르게 친 것으로 보고 더하지 않는다. 순서는 자모 차이 → 도서명 → 도서명에 그 낱말이 든 책 수다. `similar_text`는 이 순서를 정한 낱말이다.
   - 정규식은 느리므로 `LIKE`와 자모 거리로 먼저 거른 낱말에만 쓴다.
 - 저자 키(`library_books.author_keys`)는 저자를 쓸 때 모델(`LibraryBook._set_author_keys`)이 함께 정한다. 등록과 수정이 모두 ORM이라 따로 부르지 않는다. Core `insert`로 기관 도서를 넣는 곳(시드)은 `app/core/contributors.py`의 `author_keys`로 값을 넣어야 하고, 빠뜨리면 DB가 거부한다(기본값 없음). Core `update`로 저자를 바꾸지 않는다(`tests/catalog/test_library_book_author_keys.py`가 소스를 검사한다).
 - 분류기호(`kdc`)는 쓸 때 KDC 숫자 문자열로 맞춘다(`813.7`). 읽을 수 없는 값은 공백만 정리해 둔다. 이미 저장된 행은 바꾸지 않는다.
 - 키워드 검색의 비교용 값 열(`books`의 `title_compact`·`subtitle_compact`·`series_name_compact`·`author_compact`·`description_compact`, `library_books`의 `title_compact`·`author_compact`·`description_compact`)은 DB가 SQL 함수 `ko_compact`로 계산하는 생성 열이다. 코드에서 쓰지 않고, 원래 값이 NULL이면 NULL이다. 규칙은 `app/core/text.py`의 `compact`이고 `compact_sql`도 같은 함수를 부른다. 규칙을 바꾸면 함수만 바꿔서는 저장된 값이 그대로라 새 리비전에서 열을 지우고 다시 만든다.
-- 서명·저자 찾기 키(`title_jamo_starts`, `author_jamo_starts`)는 DB가 계산하는 생성 열이다. 코드에서 쓰지 않는다. 규칙은 `app/core/text.py`의 `jamo_starts`이고 SQL 함수 `ko_jamo_starts`와 같아야 한다. SQL 함수 안에서 우리 함수는 `public.ko_jamo`처럼 스키마 이름을 붙여 부른다(`pg_restore`는 `search_path`를 비워 복원하므로, 빠지면 백업이 복원되지 않는다. `test_lookup_keys_with_empty_search_path`).
+- 도서명·저자 찾기 키(`title_jamo_starts`, `author_jamo_starts`)는 DB가 계산하는 생성 열이다. 코드에서 쓰지 않는다. 규칙은 `app/core/text.py`의 `jamo_starts`이고 SQL 함수 `ko_jamo_starts`와 같아야 한다. SQL 함수 안에서 우리 함수는 `public.ko_jamo`처럼 스키마 이름을 붙여 부른다(`pg_restore`는 `search_path`를 비워 복원하므로, 빠지면 백업이 복원되지 않는다. `test_lookup_keys_with_empty_search_path`).
 - 화면에 그대로 나오는 오류 문구(`NotFoundError`, `ConflictError` 등과 `HTTPException`의 글자)는 해요체 문장에 마침표로 쓴다.
   - 내부 id, 영어 값(상태 값), 따옴표로 감싼 입력, "을(를)" 같은 겸용 조사는 넣지 않는다. 조사는 `app/core/text.py`의 `with_particle`로 고른다.
   - 대상 이름(`LABEL`)은 화면 말로 쓴다("책", "연체 안내 양식").
@@ -103,7 +103,7 @@
   - 없는 대상의 404는 `get_owned`와 승인 흐름이 같은 문구(`not_found_message`)를 쓴다. 이 문구는 tool 오류로 LLM에도 간다.
   - tool 결과로만 LLM에 가는 모듈(`*_tools.py`, `tools.py`, `analytics/`, `services/analytics.py`, `recommendation/`)의 문구는 이 규칙 밖이다.
   - `tests/platform/test_ui_copy.py`가 소스를 검사한다. 화면에 나오지 않아 그대로 둔 문구는 그 파일의 `KEPT`에 이유와 함께 둔다.
-- 대화의 책 표시(`[고른 책: …]`, `[찾은 책: …]`)는 `chat_messages.note`에 두고 LLM에게는 안내(`Instruction`)로 보낸다. 이용자 문장에 섞으면 어린이 요청 판단이 서명의 낱말을 읽는다.
+- 대화의 책 표시(`[고른 책: …]`, `[찾은 책: …]`)는 `chat_messages.note`에 두고 LLM에게는 안내(`Instruction`)로 보낸다. 이용자 문장에 섞으면 어린이 요청 판단이 도서명의 낱말을 읽는다.
 
 ## 등록 후보
 
@@ -147,10 +147,10 @@
 ## AI 사서
 
 - 추천 가능한 책은 대출 가능이나 대출 중 사본이 있는 그 기관의 책이다(`recommendation/search.py`의 `recommendable_ids`). 검색과 소장 검사가 이 한 곳을 쓴다.
-- 키워드 검색은 표시 값의 서명(4), 부제·시리즈·저자(3), 소개(1)를 공백을 지운 부분 문자열로 찾고 가중치를 더한다. 최대 10권이다. 비교는 검색할 때 맞추지 않고 DB가 저장한 비교용 값 열(`<칸>_compact`, 공식 서지 5칸·기관 도서 3칸)을 칸마다 `coalesce(공식, 기관)`으로 읽는다(소개는 기관 먼저, 부제·시리즈는 공식만). 공식 값과 기관 값을 한 칸에 합치지 않는다. 49,940권 벤치 기관에서 키워드 순위 p50이 1,493 → 174ms였다(`add-compact-search-columns`). AI 사서의 소장 도서 검색 tool은 이 순위와 벡터 순위를 합친 주제로 찾기(`services/topic.py`)를 쓰고, 결과는 `{books, note}`다.
+- 키워드 검색은 표시 값의 도서명(4), 부제·시리즈·저자(3), 소개(1)를 공백을 지운 부분 문자열로 찾고 가중치를 더한다. 최대 10권이다. 비교는 검색할 때 맞추지 않고 DB가 저장한 비교용 값 열(`<칸>_compact`, 공식 서지 5칸·기관 도서 3칸)을 칸마다 `coalesce(공식, 기관)`으로 읽는다(소개는 기관 먼저, 부제·시리즈는 공식만). 공식 값과 기관 값을 한 칸에 합치지 않는다. 49,940권 벤치 기관에서 키워드 순위 p50이 1,493 → 174ms였다(`add-compact-search-columns`). AI 사서의 소장 도서 검색 tool은 이 순위와 벡터 순위를 합친 주제로 찾기(`services/topic.py`)를 쓰고, 결과는 `{books, note}`다.
 - 기관 개별 기능은 `LibrarianExtension`(tool, 최종 검사, 프롬프트 문구)으로 끼운다. 이 패키지는 기능을 이름으로 부르지 않는다. 조립은 `app/main.py`가 하고, 평가도 같은 `build_librarian_profile`을 부른다.
 - 쓰기 tool은 없다. 회원 로그인·대출·반납·희망도서 신청은 이용자 화면의 입력칸이 REST(`/auth/member-login`, `POST /loans`, `/loans/return`, `/book-requests`)로 바로 처리하고, 프롬프트는 화면의 [대출·반납]·[희망도서 신청]과 로그인 필요를 안내만 한다. 회원번호·휴대폰 번호·회원 토큰이 LLM·대화 기록·실행 기록에 들어갈 길을 만들지 않기 위해서다.
-- `chat_messages`에는 가린 이용자 문장과 최종 답만 둔다. 최종 답에는 코드가 `[추천한 책: #id 서명]`을 덧붙인다. 끝난 세션은 `lifespan`의 작업이 1분마다 지운다.
+- `chat_messages`에는 가린 이용자 문장과 최종 답만 둔다. 최종 답에는 코드가 `[추천한 책: #id 도서명]`을 덧붙인다. 끝난 세션은 `lifespan`의 작업이 1분마다 지운다.
 - tool 입력은 실행 기록에 남기지 않는다. 키워드에 이용자 문장 일부가 들어 있을 수 있어서다.
 - **관련 책 tool** `find_related_books(library_book_id | None)`: id가 있으면 비슷한 책, 비우면 대화 세션의 책으로 최근 기록(모자라거나 세션에 책이 없으면 우리 도서관 인기, 그다음 전국 인기)이다. 비슷한 책 API와 같은 service(`services/related.py`)를 쓴다. 결과는 검색 결과와 같은 값에 `basis_text`를 더하고, 비면 `note`가 다음 할 일을 알린다. 입력의 책 id는 실행 기록에 남긴다(개인정보가 아니다).
 - **책 범위**: 대화 요청의 `scope`(범위 이름, null은 꺼짐)·`scope_auto`와 이번 문장으로 `ScopeTurn`을 만들어 실행 값(`SCOPE_TURN`)으로 tool과 최종 검사에 넘긴다. 바뀌면 SSE `scope` 사건(`session` 뒤나 `answer` 앞), 답에는 `suggest_scope`(켜 보라는 안내, 이때 희망도서 안내는 끔). 서버는 범위를 저장하지 않는다. `GET /catalog/topic?scope=`도 같은 조건이고 빼면 범위 밖의 책만이다.
@@ -162,7 +162,7 @@
 - 저자 키는 연결 여부와 상관없이 채운다. 연결이 풀리거나 생겨도 다시 계산하지 않기 위해서다. 읽는 쪽이 연결 여부로 고른다.
 - 그린이는 기본에 넣지 않는다. 추천 실험에서 어린이 도서일 때 넣는 변형을 비교한다.
 - `same_author_books`는 그 기관의 추천 가능한 책만 돌려준다. 비슷한 책의 같은 저자 신호로 제품에 나간다(`services/related.py`).
-- 서명·저자 찾기는 저자 키가 아니라 원문의 자모 키로 한다.
+- 도서명·저자 찾기는 저자 키가 아니라 원문의 자모 키로 한다.
 
 ## 도서 임베딩
 
@@ -170,7 +170,7 @@
   - 공식 서지에 연결되고 기관 소개가 없는 책: 공식 서지 벡터(`official_book_embeddings`, 운영자 층, 기관 공통 테이블). 공식 서지마다 하나라 여러 기관이 함께 쓴다. 텍스트는 공식 값만이다(`app/central/embedding_text.py`).
   - 연결되지 않은 책(ISBN 없음, 못 찾음)과 기관 소개가 있는 책: 기관 도서 벡터(`book_embeddings`). 고친 소개는 그 기관만의 값이라 함께 쓰는 벡터에 넣을 수 없다. 다른 기관 데이터 테이블처럼 `library_id`와 복합 외래 키로 나눈다. 기관 도서를 지우면 벡터도 지워진다(다시 만들 수 있는 값).
 - 기관 도서 벡터의 대상은 그 층의 추천 가능한 책이다(`search.py`의 추천 가능 조건). 제적·분실·파손 사본만 남은 책은 인코딩하지 않는다. 나중에 연결된 책의 기관 도서 벡터는 지우지 않고 조회가 쓰지 않는다.
-- 임베딩 텍스트의 조립 규칙은 `app/core/embedding_text.py` 한 곳이다. 서명(: 부제), 분류, 소개 순이고 빈 값은 건너뛴다. **저자는 넣지 않는다**(텍스트 버전 2). 같은 저자는 기여자·저자 키, 저자 이름 질의는 서명·저자 찾기가 맡는다. 소개가 마지막인 것은 입력 한도에서 잘릴 때 앞의 값이 남게 하기 위해서다. **규칙을 바꾸면 `TEXT_VERSION`을 올린다.** 기관 도서 텍스트(`library_embedding_text`)는 표시 값을 쓴다(연결된 책은 공식 서명·부제·분류에 기관 소개). 소개를 고쳐 등록하면 그 책의 예전 기관 도서 벡터를 지운다.
+- 임베딩 텍스트의 조립 규칙은 `app/core/embedding_text.py` 한 곳이다. 도서명(: 부제), 분류, 소개 순이고 빈 값은 건너뛴다. **저자는 넣지 않는다**(텍스트 버전 2). 같은 저자는 기여자·저자 키, 저자 이름 질의는 도서명·저자 찾기가 맡는다. 소개가 마지막인 것은 입력 한도에서 잘릴 때 앞의 값이 남게 하기 위해서다. **규칙을 바꾸면 `TEXT_VERSION`을 올린다.** 기관 도서 텍스트(`library_embedding_text`)는 표시 값을 쓴다(연결된 책은 공식 도서명·부제·분류에 기관 소개). 소개를 고쳐 등록하면 그 책의 예전 기관 도서 벡터를 지운다.
 - 벡터마다 종류(`kind`, `TextKind`)가 있다. 지금은 책 한 권을 벡터 하나로 만드는 `full`뿐이다. 필드별 벡터는 종류를 더해 같은 테이블에 둔다(DB에는 값 목록 제약이 없다).
 - 텍스트 원문은 저장하지 않는다. 벡터, 모델 이름, 텍스트 버전, 종류, 텍스트의 SHA-256만 둔다.
 - 증분 적재는 현재 모델·텍스트 버전·종류의 벡터가 없거나 해시가 다른 대상만 인코딩한다. 공식 서지 채움으로 공식 서지가 생기면 다음 증분이 잡는다. 기관 값을 고쳐도 공식 서지 벡터는 바뀌지 않는다. 해시는 자르기 전 전체 텍스트의 값이라, `embedding_max_tokens`를 바꾼 뒤에는 `--full`로 다시 적재한다.
@@ -199,9 +199,9 @@
 
 - `find_similar`는 기준 책 하나에서 후보 순위를 만든다. 신호는 같은 시리즈(공식 서지 시리즈 키), 같은 저자(`same_author_books`), 같은 KDC 세목(표시 KDC가 소수점 첫째 자리까지 같음), 벡터 이웃(기준 책의 **저장된** 벡터, `neighbors_of`)이다. 질의를 인코딩하지 않아 임베딩 서버 없이 돌고, 인코더 대신 모델 이름을 받는다.
 - 합치기는 RRF(`fuse_rrf`) 또는 규칙 신호 먼저(`fuse_priority`: 시리즈 → 저자 → KDC → 벡터)다. 결과마다 신호별 순위(근거)가 있다. 시리즈 묶기와 MMR은 주제로 찾기의 함수를 쓴다.
-- 기준 책 자신과 같은 책의 다른 판본은 내지 않는다. 판본 규칙은 `recommendation/editions.py`의 `editions_of`다: 판본·묶음 표기를 지운 표시 서명에서 공백·문장부호를 지운 값이 같고 지은이가 겹친다. 괄호 안 권 표기(`(봄·여름)`)도 판본으로 본다(한계).
+- 기준 책 자신과 같은 책의 다른 판본은 내지 않는다. 판본 규칙은 `recommendation/editions.py`의 `editions_of`다: 판본·묶음 표기를 지운 표시 도서명에서 공백·문장부호를 지운 값이 같고 지은이가 겹친다. 괄호 안 권 표기(`(봄·여름)`)도 판본으로 본다(한계).
 - `category_scope`는 벡터 이웃을 같은 외부 분류 원문 안으로 좁힌다. 외부 분류는 상위 분야라 KDC 세목 대신으로 쓰지 않는다.
-- 같은 KDC의 단위(`kdc_level`)는 세목(기본, 소수점 첫째 자리까지), 세 자리, 계층(세목 먼저, 그다음 세 자리)이고, 단위 안 순서(`kdc_order`)는 기준 책 벡터와 가까운 순(기본, `improve-similar-books`) 또는 서명 순이다. 벡터 순에서 벡터가 없는 책은 그 뒤에 서명 순으로 두고, 기준 책에 벡터가 없으면 모두 서명 순이다. 서명 순은 큰 세목에서 늘 같은 앞 서명의 책을 올려 기본에서 뺐다. `kdc_scope`는 진단용으로 벡터 이웃을 같은 KDC 단위 안으로 좁힌다.
+- 같은 KDC의 단위(`kdc_level`)는 세목(기본, 소수점 첫째 자리까지), 세 자리, 계층(세목 먼저, 그다음 세 자리)이고, 단위 안 순서(`kdc_order`)는 기준 책 벡터와 가까운 순(기본, `improve-similar-books`) 또는 도서명 순이다. 벡터 순에서 벡터가 없는 책은 그 뒤에 도서명 순으로 두고, 기준 책에 벡터가 없으면 모두 도서명 순이다. 도서명 순은 큰 세목에서 늘 같은 앞 도서명의 책을 올려 기본에서 뺐다. `kdc_scope`는 진단용으로 벡터 이웃을 같은 KDC 단위 안으로 좁힌다.
 - 함께 대출(`co_loan`)은 정보나루 함께 대출 ISBN 순위에서 그 기관이 가진 추천 가능한 책만 남긴 순위다(`held_ranking`: 공식 서지 ISBN 먼저, 없으면 기관 도서 ISBN). 순위는 `LoanSignals`가 준다(실험은 파일, 제품은 `app/central/popular_loans.py`의 저장된 전국 인기만 있고 함께 대출은 보류한 `add-loan-signal-store`에서). `mania`·`reader`는 진단 신호다. ISBN 없는 기준 책이나 공급이 없으면 비어 있다.
 - `find_from_history`는 최근 기록(책 목록)에서 고른다. `mean`은 기록 책 벡터의 평균, `per-book`은 책마다 만든 비슷한 책 순위의 RRF다(근거 이름 `book:<id>`). 기록 책 중 그 기관의 책만 근거로 쓴다. `mean`은 기록 신호(`signals`: 같은 KDC, 겹치는 저자, 기록 책마다의 함께 대출 RRF)를 벡터 평균 순위와 RRF로 합칠 수 있다(기본은 벡터만). 결과가 모자라면 `popular_ranking`(최근 180일 대출 행 수, 그 기관만)으로 먼저, 그다음 정보나루 인기(`national_popular_ranking`, `popular_group`: 기본은 조건 없음 `all`, 어린이 조건이면 부르는 쪽이 어린이 연령 묶음 이름을 넘긴다)로 채운다. 기록이 비어 있으면 인기로만 채우고, 둘 다 비면 빈 결과다(신착·무작위로 채우지 않는다). 인기는 순위 신호로 섞지 않는다.
 - 범위(그 기관, 추천 가능, `within`)는 신호마다 순위 전에 건다. 다른 기관의 기준 책은 NotFoundError다. 설정은 추천 실험이 정한다.
@@ -211,13 +211,13 @@
 
 - `services/related.py`가 제품 경로다. 비슷한 책 API(`GET /catalog/books/{id}/similar`)와 AI 사서 tool이 이 함수만 부른다.
   - 추천 실험의 기본 설정(`SimilarSettings()`, `HistorySettings()`)을 그대로 쓴다. 여기서 설정을 다시 고르지 않는다.
-  - 저장된 벡터만 쓴다. 모델 이름은 설정의 `embedding_model`이고 임베딩 서버를 부르지 않는다. 적재 전인 책은 벡터 이웃이 비어 규칙 신호만 남는다(같은 세목은 서명 순). 새로 등록한 책의 벡터는 관리자 화면이 등록 뒤에 준비한다.
+  - 저장된 벡터만 쓴다. 모델 이름은 설정의 `embedding_model`이고 임베딩 서버를 부르지 않는다. 적재 전인 책은 벡터 이웃이 비어 규칙 신호만 남는다(같은 세목은 도서명 순). 새로 등록한 책의 벡터는 관리자 화면이 등록 뒤에 준비한다.
   - 최근 기록이 모자라면 우리 도서관 인기, 그다음 저장된 전국 인기(`app/central/popular_loans.py`)로 채운다. 대출 행이 없는 기관의 "아무거나"는 전국 인기에서 나온다. 순위가 저장되지 않았으면 우리 도서관 인기에서 끝난다. 함께 대출 신호는 비어 있다(`add-loan-signal-store` 보류).
   - 전국 인기의 묶음은 부르는 쪽이 이름(`popular_group`)으로 넘긴다. 관련 책 tool은 켜진 책 범위(`BookScope.popular_group`)의 이름을, 아니면 전체를 넘긴다.
   - 전국 인기는 같은 책의 여러 권을 순위가 가장 높은 한 권만 둔다(`first_volumes`). 한 시리즈가 앞자리를 모두 차지하지 않게 한다.
   - 전국 인기로 고른 책이 카드에 있으면 답에 출처와 기준 월(`AnswerPayload.popular_source`)이 붙는다. 관련 책 tool이 실행 값 `POPULAR_BOOKS`에 id를 적고 `services/chat.py`가 정한다.
   - 기준 책은 그 기관의 찾을 수 있는 책이어야 한다(`get_findable`). 아니면 NotFoundError(404)다.
-- **판본 합치기**(`dedupe-result-editions`): 제품 경로(`services/related.py`, `services/topic.py`의 순위·키워드 순위로 내려가기·둘러보기)는 결과에 같은 책의 판본이 여럿이면 앞의 한 권만 남긴다(`merge_editions`). 순위 함수에 정한 권수의 두 배를 받아 합친 뒤 자른다(합치기 전 앞 권수의 순서는 같다). 순위 함수(`find_similar`, `find_from_history`, `find_by_topic`)는 실험이 그대로 부르므로 거기서 합치지 않는다. 서명·저자 찾기는 합치지 않는다. 카드에 다른 판본을 보이지 않는다(판본 줄·책갈피를 해 보고 뺐다, roadmap 미룬 일).
+- **판본 합치기**(`dedupe-result-editions`): 제품 경로(`services/related.py`, `services/topic.py`의 순위·키워드 순위로 내려가기·둘러보기)는 결과에 같은 책의 판본이 여럿이면 앞의 한 권만 남긴다(`merge_editions`). 순위 함수에 정한 권수의 두 배를 받아 합친 뒤 자른다(합치기 전 앞 권수의 순서는 같다). 순위 함수(`find_similar`, `find_from_history`, `find_by_topic`)는 실험이 그대로 부르므로 거기서 합치지 않는다. 도서명·저자 찾기는 합치지 않는다. 카드에 다른 판본을 보이지 않는다(판본 줄·책갈피를 해 보고 뺐다, `docs/deferred.md`).
 - 결과마다 근거 코드(오른 신호 모두)와 문구(두 개까지)가 있다(`recommendation/basis.py`). 순서는 시리즈 → 지은이 → 분류 → 내용 → 인기다. 분류 문구는 그 책의 표시 KDC 세목(`같은 분류 813.7`)이다. 지은이 이름은 넣지 않는다(카드에 있다).
 - **범위 제공자**: 기관 개별 기능은 `hooks.register_related_scope`로 기준 책(들)에 따라 결과를 좁힐 조건을 등록한다. 공통 코드는 조건의 뜻을 모르고, 부르는 쪽이 `within`을 넘기면 그것만 걸고 넘기지 않았을 때만 비슷한 책에 등록된 조건을 건다(최근 기록에는 걸지 않는다). 서버를 거치지 않는 진입점(평가)도 같은 등록을 해야 한다.
 - 질의, 실행 기록, 노출 기록을 남기지 않는다.
@@ -235,9 +235,9 @@
 
 - 정해진 분석 tool로 답한다. LLM은 분석 종류·기간·축만 고르고 숫자는 `services/analytics.py`가 센다. 맞는 tool이 없는 집계만 분석 SQL로 센다(아래 절).
 - **분야**는 공식 서지 KDC → 기관 도서 KDC → 사본 청구기호(제적 아닌 사본 중 가장 작은 id) 앞 세 자리 → 분류 없음 순서다. 키워드·벡터 검색으로 세지 않는다. 분야 그룹에는 0인 분야와 분류 없음도 늘 넣어 합이 전체와 같다.
-- **제적 사본**은 소장 권수와 그룹에서 빼고 `withdrawn_copies`로 따로 센다. 대출 건수에는 넣는다(기록이 남는다). 권당 대출의 분모는 지금 사본 수다. 책 순위에서 사본이 모두 제적된 책은 `in_collection=false`다. 안 빌린 책은 기간 시작 전에 등록됐고 지금 사본이 있는 서명만이다.
+- **제적 사본**은 소장 권수와 그룹에서 빼고 `withdrawn_copies`로 따로 센다. 대출 건수에는 넣는다(기록이 남는다). 권당 대출의 분모는 지금 사본 수다. 책 순위에서 사본이 모두 제적된 책은 `in_collection=false`다. 안 빌린 책은 기간 시작 전에 등록됐고 지금 사본이 있는 도서명만이다.
 - **기간**은 네 모양 중 하나다: 이번 달·지난달·올해·작년(`calendar`), 최근 N일·N주·N달(`recent`), 달 하나(`month`, 연도 선택), 시작과 끝(`range`). LLM은 말한 그대로 옮기고 날짜는 `analytics/periods.py`가 `clock.today()`로 계산해 service에 넘긴다. 최근 N달은 N달 앞의 같은 날 다음 날부터다(11-19의 최근 3달은 08-20부터). 끝은 오늘로 자르고, 미래의 시작과 거꾸로 된 순서는 오류다. 구매 후보만 프리셋 7개(기본 최근 90일)를 쓴다. 결과에 계산한 기간(`period.label`)을 넣는다. 대출은 빌린 날이 기간 안이면 센다.
-- **한도**: 순위 10/최대 20, 목록 20/최대 50. 목록과 순위는 `total`, `shown`, `truncated`를 낸다. 같은 수는 건수 → 서명 가나다순 → id다.
+- **한도**: 순위 10/최대 20, 목록 20/최대 50. 목록과 순위는 `total`, `shown`, `truncated`를 낸다. 같은 수는 건수 → 도서명 가나다순 → id다.
 - **분석 축**: 기관 개별 기능은 `AdminExtension(axes=...)`으로 축을 넘긴다. 이 패키지는 축 이름을 부르지 않는다. 배정이 없는 책은 기본값이다. 축이 없으면 tool 입력에도 없다.
 - **기능 tool**: 기관 개별 기능은 `AdminExtension(tools=...)`으로 tool을 넘기고, 프로필의 `search_collection` 바로 뒤에 들어간다(어린이 기능의 `search_children_books`).
 - 답은 해요체이고 화면 말([승인 목록], [오늘의 연체], [도서관 안내], 연체 안내 양식, 책·권·종)을 쓴다(프롬프트 원칙, v6. v7은 연체 안내 양식 안내). 초안 tool의 `note`는 사실과 금지만 담고 답에 쓸 안내 문장은 프롬프트에만 둔다(안내가 두 번 나오지 않게). 지켜지는지는 평가의 말투 지표와 초안 충실도가 잰다.
@@ -261,7 +261,7 @@
 
 - **승인 흐름과 따로다.** 되돌릴 수 있는 기관 안 작업(지금은 사본 상태 분실·훼손·제적 하나)을 운영 에이전트가 제안하고, 관리자가 대화 답 아래 카드의 [확인]을 누르면 REST가 실행한다. 밖으로 나가는 일과 게시·확정은 승인 흐름이다(CLAUDE.md 원칙 3).
 - **테이블** `admin_actions`(`models/action.py`): 종류, 상태(`proposed`·`executed`·`cancelled`), 사본, 바꿀 상태, 제안 때의 상태(`expected_status`), 대출을 닫는지(`closes_loan`), 만든·만료·실행·취소 시각, 실행한 직원. 읽기 값에는 만료된 제안의 `expired`가 더 있다(저장하지 않는다). 기관으로 나누고 사본을 지우면 함께 지워진다.
-- **제안**은 tool만 한다(`propose_holding_status`). 등록번호로 사본을 찾고(없으면 404 문구), 이미 그 상태면·대출 중인 책을 분실 밖으로 바꾸려면 오류다. 대출 중 분실은 `closes_loan`이 켜진다. 만료는 10분(`ACTION_TTL`)이다. 결과에는 서명·등록번호·지금 상태·바꿀 상태·만료 시각뿐이고 빌린 회원은 없다.
+- **제안**은 tool만 한다(`propose_holding_status`). 등록번호로 사본을 찾고(없으면 404 문구), 이미 그 상태면·대출 중인 책을 분실 밖으로 바꾸려면 오류다. 대출 중 분실은 `closes_loan`이 켜진다. 만료는 10분(`ACTION_TTL`)이다. 결과에는 도서명·등록번호·지금 상태·바꿀 상태·만료 시각뿐이고 빌린 회원은 없다.
 - **확인**(`confirm_action`)은 조건부 UPDATE(`proposed`이고 만료 전)로 한 번만 잡고, 사본을 잠가 지금 상태가 `expected_status`와 다르면 되돌리고 409다. 대출을 닫는 작업은 반납(`close_open_loan`)과 분실을 한 트랜잭션에서 한다. 분실로 닫은 대출은 반납으로 집계된다(한계). 취소도 `proposed`에서만이다.
 - 에이전트에는 확인·취소 tool이 없다. 확인을 부탁하면 답 아래 [확인]을 누르라고 안내한다(프롬프트 v8).
 
@@ -278,10 +278,10 @@
 
 ## 희망도서
 
-- **신청**(`POST /book-requests`)은 키오스크·관리자 모두 한다. 신청 회원은 본문이 아니라 회원 세션(`X-Member-Token`)이 정한다. 본문은 서명(필수, 200자), 저자(선택, 100자), ISBN(선택, 13자리로 정규화·체크 숫자 검사)이고 보낸 `member_number`는 무시한다. 자유 글 칸은 없다(공용 PC라 개인정보가 섞일 수 있다).
+- **신청**(`POST /book-requests`)은 키오스크·관리자 모두 한다. 신청 회원은 본문이 아니라 회원 세션(`X-Member-Token`)이 정한다. 본문은 도서명(필수, 200자), 저자(선택, 100자), ISBN(선택, 13자리로 정규화·체크 숫자 검사)이고 보낸 `member_number`는 무시한다. 자유 글 칸은 없다(공용 PC라 개인정보가 섞일 수 있다).
 - **회원 확인**: 회원 세션이 없거나 끝났으면 403 "회원 로그인이 필요합니다"다(회원 세션 절). 응답(`BookRequestRead`)에는 회원 값이 없고, 관리자 목록(`BookRequestAdminRead`)에만 회원번호가 있다.
-- **중복**: 같은 회원이 같은 서명(`match_key` 맞춤 키)으로 `requested` 신청이 있으면 409. 다른 회원의 같은 서명, 닫힌 신청과 같은 서명은 따로 저장한다. 동시 요청은 부분 UNIQUE 인덱스(`uq_book_requests_open_member_title`)가 막고 409로 바꾼다.
-- **소장 검사**: ISBN이 있고 그 기관의 추천 가능한 책(공식 서지 ISBN 또는 기관 도서 ISBN, `recommendable_ids`)이면 409. 서명만으로는 검사하지 않는다(오타 허용 찾기라 애매하다).
+- **중복**: 같은 회원이 같은 도서명(`match_key` 맞춤 키)으로 `requested` 신청이 있으면 409. 다른 회원의 같은 도서명, 닫힌 신청과 같은 도서명은 따로 저장한다. 동시 요청은 부분 UNIQUE 인덱스(`uq_book_requests_open_member_title`)가 막고 409로 바꾼다.
+- **소장 검사**: ISBN이 있고 그 기관의 추천 가능한 책(공식 서지 ISBN 또는 기관 도서 ISBN, `recommendable_ids`)이면 409. 도서명만으로는 검사하지 않는다(오타 허용 찾기라 애매하다).
 - **상태**는 `requested` / `closed` 두 값이고 승인 흐름 대상이 아니다. 관리자가 `PATCH /book-requests/{id}`로 닫는다(`requested`로 되돌리지 않고, 이미 닫힌 신청은 그대로 돌려준다).
 - **회원 삭제**는 신청을 막지 않는다. 그 회원의 신청은 상태와 상관없이 남기고 `member_id`만 비운다(구매 근거). 대출과 같은 복합 외래 키라 `ON DELETE SET NULL`은 쓰지 않고 `delete_member`가 먼저 비운다.
 
@@ -317,7 +317,7 @@
 - **자리표시** 다섯 개(`overdue_template.py`): `{이름}` `{서명}` `{반납예정일}` `{연체일수}` `{도서관}`. `{서명}`과 `{반납예정일}`은 필수다. 모르는 자리표시와 빠진 필수는 해요체 문구로 422다(`check_body`가 `InvalidRequestError`). 채우기는 `str.replace`이고 `str.format`은 쓰지 않는다. 연체 일수는 기관 시간대의 오늘 − 반납 예정일(달력 일수)이다.
 - **개인정보 경계**: 회원 값(이름·회원번호·전화번호)은 목록 REST의 줄과 채운 문안에만 있다. 양식을 저장할 때 `mask_personal`을 돌려 결과가 달라지면(전화번호·이메일·주민번호·그 기관 회원번호) 가리지 않고 거부하며(422) 메시지에 찾은 값을 넣지 않는다. 이름은 가리지 않는다(`privacy.py`의 방침).
 - **회원 전화번호**(`members.phone`)는 새 회원에게 필수이고(2026-11-26부터, 번호 없는 기존 회원은 DB에 남는다) 숫자만 저장하며 기관 안에서 유일하다(회원 로그인의 열쇠). 관리자 회원 API와 연체 안내 목록에서만 돌려주고 검색(`q`)에 쓰지 않는다. 다른 곳에 복사하거나 목록을 저장하지 않으므로 회원을 지우면 함께 사라진다.
-- **운영 에이전트**: 프로필에 `list_overdue_loans`가 있고 연체 안내 규칙은 프로필의 문구(`LOAN_NOTE`)에 있다. 양식 tool은 없고, "연체 안내문 만들어 줘"에는 tool 없이 [도서관 안내] 탭의 연체 안내 양식과 [오늘의 연체]를 알린다(v7). 연체 목록 결과는 서명·등록번호·반납 예정일·연체 일수와 수(20건까지)뿐이다. 연체 문자는 `prepare_overdue_messages`로 묶음만 만들고 답 아래 [승인]을 안내한다(v10). 카나리아 테스트(`tests/library/test_overdue_tools.py`)가 LLM 요청과 기록에 회원 값이 없음을 확인한다.
+- **운영 에이전트**: 프로필에 `list_overdue_loans`가 있고 연체 안내 규칙은 프로필의 문구(`LOAN_NOTE`)에 있다. 양식 tool은 없고, "연체 안내문 만들어 줘"에는 tool 없이 [도서관 안내] 탭의 연체 안내 양식과 [오늘의 연체]를 알린다(v7). 연체 목록 결과는 도서명·등록번호·반납 예정일·연체 일수와 수(20건까지)뿐이다. 연체 문자는 `prepare_overdue_messages`로 묶음만 만들고 답 아래 [승인]을 안내한다(v10). 카나리아 테스트(`tests/library/test_overdue_tools.py`)가 LLM 요청과 기록에 회원 값이 없음을 확인한다.
 
 ## 연체 문자
 

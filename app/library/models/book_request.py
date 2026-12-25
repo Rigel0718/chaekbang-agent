@@ -50,7 +50,7 @@ class BookRequest(TimestampMixin, Base):
         ),
         CheckConstraint("length(title) > 0", name="title_not_empty"),
         CheckConstraint("length(title_key) > 0", name="title_key_not_empty"),
-        # 같은 회원이 같은 서명으로 처리 전 신청을 하나만 둔다(동시 요청도 막는다)
+        # 같은 회원이 같은 도서명으로 처리 전 신청을 하나만 둔다(동시 요청도 막는다)
         Index(
             "uq_book_requests_open_member_title",
             "library_id",
@@ -66,7 +66,7 @@ class BookRequest(TimestampMixin, Base):
     library_id: Mapped[int] = mapped_column(ForeignKey("libraries.id", ondelete="RESTRICT"))
     member_id: Mapped[int | None] = mapped_column(Integer)
     title: Mapped[str] = mapped_column(String(TITLE_LIMIT))
-    title_key: Mapped[str] = mapped_column(String(TITLE_LIMIT * 2))  # 서명 맞춤 키, 중복 비교용
+    title_key: Mapped[str] = mapped_column(String(TITLE_LIMIT * 2))  # 도서명 맞춤 키, 중복 비교용
     author: Mapped[str | None] = mapped_column(String(AUTHOR_LIMIT))
     isbn: Mapped[str | None] = mapped_column(String(13))
     status: Mapped[BookRequestStatus] = mapped_column(

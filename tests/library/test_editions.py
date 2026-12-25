@@ -24,7 +24,7 @@ async def test_merge_keeps_first_edition(session: AsyncSession, library_a: Tenan
 
 
 async def test_merge_leaves_namesake(session: AsyncSession, library_a: Tenant) -> None:
-    """서명만 같고 지은이가 겹치지 않으면 다른 책이다."""
+    """도서명만 같고 지은이가 겹치지 않으면 다른 책이다."""
     first = await book(session, library_a.id, "여행", "김하나 지음")
     second = await book(session, library_a.id, "여행", "이둘 지음")
     assert await merge_editions(session, library_a.id, [first, second]) == [first, second]

@@ -593,7 +593,7 @@ VM이나 DB 볼륨을 잃었을 때 매일 백업 하나로 새로 시작하는 
 필요한 것은 셋이다: 버킷의 백업 파일, 따로 보관한 `deploy/.env` 값(백업에 없다), 이 저장소.
 
 1. 새 VM을 준비하고 저장소를 받고 `.env`를 채운다(1~4번). `POSTGRES_USER`와 `POSTGRES_DB`는 예전과 같게 쓴다.
-2. GCP 콘솔의 [Cloud Storage] → 버킷 → `daily/`에서 가장 최근 파일을 내 PC로 내려받는다. 브라우저 SSH 창의 [파일 업로드]로 VM에 올리고 소유자만 읽게 한다.
+2. GCP 콘솔의 [Cloud Storage] → 버킷 → `daily/`에서 가장 최근 파일을 내 PC로 내려받는다. 콘솔은 받은 파일 이름 앞에 폴더 이름을 붙인다(`daily_chaekbang-daily-…dump`). 브라우저 SSH 창의 [파일 업로드]로 VM에 올리고 소유자만 읽게 한다.
 
 ```bash
 mkdir -p ~/backups && chmod 700 ~/backups && mv ~/<파일 이름>.dump ~/backups/ && chmod 600 ~/backups/<파일 이름>.dump
@@ -630,7 +630,7 @@ docker compose -f deploy/docker-compose.yml exec -T db sh -c 'psql -U "$POSTGRES
 
 ### 복원 연습
 
-백업이 실제로 되는지 내 PC에서 가끔 확인한다. 개발 DB를 건드리지 않게 임시 컨테이너를 쓴다.
+백업이 실제로 되는지 내 PC에서 가끔 확인한다. 개발 DB를 건드리지 않게 임시 컨테이너를 쓴다. 버킷에서 받은 파일의 이름은 `daily_`로 시작한다. 아래 `<파일 이름>.dump`에는 그 이름을 그대로 쓴다(WSL이면 `/mnt/c/Users/<Windows 사용자>/Downloads/…`).
 
 ```bash
 docker run -d --rm --name chaekbang-restore -e POSTGRES_USER=chaekbang -e POSTGRES_PASSWORD=restore-only -e POSTGRES_DB=chaekbang pgvector/pgvector:0.8.6-pg16-trixie

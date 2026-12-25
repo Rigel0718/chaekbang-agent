@@ -130,7 +130,7 @@ async def search_topic_text(
 
     글자·숫자가 하나도 없는 낱말(`·`, `!?`)은 뺀다. 낱말이 남지 않으면 둘러보기로 가지 않고 빈
     결과이며 인코더를 부르지 않는다. 화면의 "관련된 책"에 아무 책이나 뜨지 않게 하기 위해서다.
-    남은 낱말은 그대로 넘긴다(`C++`의 기호는 서명 찾기처럼 뜻이 있다).
+    남은 낱말은 그대로 넘긴다(`C++`의 기호는 도서명 찾기처럼 뜻이 있다).
     """
     keywords = [word for word in text.split() if match_key(word)]
     if not keywords:

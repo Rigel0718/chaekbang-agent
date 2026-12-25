@@ -96,7 +96,7 @@ async def test_experiment_similar_unchanged(
 async def test_similar_namesake_stays(
     session: AsyncSession, library_a: Tenant, no_scopes: list
 ) -> None:
-    """[catalog/related-recommendation] 제품 경로 결과의 판본 합치기 / 서명만 같은 다른 책"""
+    """[catalog/related-recommendation] 제품 경로 결과의 판본 합치기 / 도서명만 같은 다른 책"""
     base = await unlinked(session, library_a.id, "기준")
     first = await unlinked(session, library_a.id, "일번책", author="김하나 지음")
     second = await unlinked(session, library_a.id, "일번책", author="이둘 지음")
@@ -166,7 +166,7 @@ async def test_similar_api_merges_editions(
 
 
 def _topic_embedder() -> FakeEmbedder:
-    """서명의 `01번`…`12번`마다 질의 `공룡`과의 유사도를 정한다(큰 번호가 낮은 유사도)."""
+    """도서명의 `01번`…`12번`마다 질의 `공룡`과의 유사도를 정한다(큰 번호가 낮은 유사도)."""
     vectors = {f"{n:02d}번": toward(1 - n / 20) for n in range(1, 13)}
     return FakeEmbedder(vectors={**vectors, "공룡": unit(1)})
 
@@ -174,7 +174,7 @@ def _topic_embedder() -> FakeEmbedder:
 async def _topic_shelf(session: AsyncSession, library_id: int) -> dict[int, int]:
     """키워드 `공룡`이 맞는 열두 권. 3번과 7번은 같은 책의 두 판본이다.
 
-    두 판본의 서명은 판본 표기를 지우면 같고(`공룡 가판본책`), 표기 안의 `03번`·`07번`으로 벡터를
+    두 판본의 도서명은 판본 표기를 지우면 같고(`공룡 가판본책`), 표기 안의 `03번`·`07번`으로 벡터를
     나눈다. `가`로 시작해 가나다순 키워드 순위에서 앞에 온다.
     """
     ids = {}

@@ -1,10 +1,10 @@
 """실험용 도서의 출처끼리 같은 ISBN의 값을 비교한다: uv run python -m evals.collection.compare
 
-YES24 원본 파일과 새 출처 파일(`sources.py`)을 읽어 건수만 출력한다. 서명·소개 같은 값은 출력하지
+YES24 원본 파일과 새 출처 파일(`sources.py`)을 읽어 건수만 출력한다. 도서명·소개 같은 값은 출력하지
 않는다. DB와 외부 호출이 없다.
 
 - 찾은 출처: 셋 다, 정보나루 없음, 카카오 없음, 정보나루·카카오 모두 없음, 아직 받지 않음
-- 서명 일치: 판본 표기를 지운 서명의 `match_key`가 같은 책 수(출처 쌍마다, 둘 다 있는 책 중)
+- 도서명 일치: 판본 표기를 지운 도서명의 `match_key`가 같은 책 수(출처 쌍마다, 둘 다 있는 책 중)
 - 지은이: 지은이 키 집합이 YES24와 같은 책 수, 다른 음역 의심(지은이 수는 같고 키가 다른 책)
 - 소개: 출처마다 있는 책 수와 길이 사분위
 - KDC·부가기호가 있는 책 수, 어린이 구분(YES24 분류만 / 부가기호만 / 둘 중 하나)
@@ -145,7 +145,7 @@ def summarize(books: list[Book]) -> dict[str, Any]:
     return {
         "책": len(books),
         "찾은 출처": dict(found),
-        "서명 일치": titles,
+        "도서명 일치": titles,
         "지은이": writers,
         "소개": descriptions,
         "KDC 있음": sum(1 for x in books if x.d4l and x.d4l.kdc),

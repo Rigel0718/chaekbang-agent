@@ -63,7 +63,7 @@ async def unlinked(session: AsyncSession, library_id: int, title: str, *statuses
 
 
 async def load(session: AsyncSession, library_id: int, cosines: dict[str, float]) -> None:
-    """서명에 든 낱말마다 `기준` 벡터(`unit(1)`)와의 유사도를 정해 두 층을 적재한다."""
+    """도서명에 든 낱말마다 `기준` 벡터(`unit(1)`)와의 유사도를 정해 두 층을 적재한다."""
     embedder = FakeEmbedder(
         MODEL, vectors={"기준": unit(1), **{word: toward(c) for word, c in cosines.items()}}
     )
@@ -163,7 +163,7 @@ async def test_other_edition_is_left_out(session: AsyncSession, library_a: Tenan
 
 
 async def test_same_title_by_another_writer_stays(session: AsyncSession, library_a: Tenant) -> None:
-    """[catalog/related-recommendation] 기준 책과 다른 판본 제외 / 서명만 같은 다른 책"""
+    """[catalog/related-recommendation] 기준 책과 다른 판본 제외 / 도서명만 같은 다른 책"""
     base = await linked(session, library_a.id, "기준 여행", author="김하나 저")
     namesake = await linked(session, library_a.id, "기준 여행", author="이둘 저")
     await load(session, library_a.id, {})

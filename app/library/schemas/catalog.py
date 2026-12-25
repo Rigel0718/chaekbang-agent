@@ -70,7 +70,7 @@ class LibraryBookRead(ReadModel):
     subtitle: str | None
     table_of_contents: str | None
     series_name: str | None
-    external_source: ExternalSource | None  # 서명·저자의 출처
+    external_source: ExternalSource | None  # 도서명·저자의 출처
     cover_source: ExternalSource | None  # 표지의 출처
     external_url: str | None
     external_category: str | None
@@ -184,7 +184,7 @@ class HoldingRead(ReadModel):
     missing_fields: list[str]
 
 
-# --- 서명·저자 찾기 ---
+# --- 도서명·저자 찾기 ---
 
 
 class BookSummary(BaseModel):
@@ -204,9 +204,9 @@ class BookSummary(BaseModel):
 
 
 class FoundBook(BookSummary):
-    """서명·저자 찾기 결과. 오타 유사로만 맞았으면 비슷한 말이 있다."""
+    """도서명·저자 찾기 결과. 오타 유사로만 맞았으면 비슷한 말이 있다."""
 
-    similar_text: str | None  # 질의와 가장 비슷한 서명·저자 부분. 그대로 맞았으면 null
+    similar_text: str | None  # 질의와 가장 비슷한 도서명·저자 부분. 그대로 맞았으면 null
 
 
 class RelatedBook(BookSummary):

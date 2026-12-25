@@ -56,7 +56,7 @@ def _text(book: LibraryBook) -> str:
 
 
 async def read_catalog(session: AsyncSession, library_id: int) -> ExperimentCatalog:
-    """그 기관의 책 키, 추천 가능, 어린이, 서명, 서지 글을 읽는다."""
+    """그 기관의 책 키, 추천 가능, 어린이, 도서명, 서지 글을 읽는다."""
     catalog = ExperimentCatalog(library_id)
     books = await session.scalars(
         select(LibraryBook)

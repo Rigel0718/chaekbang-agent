@@ -1,7 +1,7 @@
 """벤치 평가: uv run python -m evals.bench_eval search|admin|chat [--library-code 코드] [--dry-run]
 
 벤치용 DB(`chaekbang_bench`)의 평가 기관 둘(일원1동 `11134717`, 글혜윰 `148075`)로 돈다.
-- search: 서명·저자 찾기 평가(LLM 없음). `--sample N`(기본 100)
+- search: 도서명·저자 찾기 평가(LLM 없음). `--sample N`(기본 100)
 - admin: 운영 분석 평가(LLM 호출). 질문 13개 × 기관
 - chat: 대화 추천 규칙 검사(LLM 호출, 임베딩 서버 필요). 약 20개 × 기관
 

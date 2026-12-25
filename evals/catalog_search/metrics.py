@@ -1,8 +1,8 @@
 """검색 평가 지표: 1위 적중, 5위 안 적중, MRR(찾는 책 순위의 역수 평균), 찾음 비율, 오탐 비율.
 
 `summarize`는 질의를 만든 책 한 권만 정답으로 본다. 오타 질의는 같은 낱말이 든 책이 많으면 정답이
-하나가 아니므로, 오타를 내기 전 낱말이 서명에 든 책을 모두 정답(정답 묶음)으로 보는 표를 따로
-낸다(`typo_scores`). 정답 묶음은 서명만 보고 구하고 검색 결과를 쓰지 않는다.
+하나가 아니므로, 오타를 내기 전 낱말이 도서명에 든 책을 모두 정답(정답 묶음)으로 보는 표를 따로
+낸다(`typo_scores`). 정답 묶음은 도서명만 보고 구하고 검색 결과를 쓰지 않는다.
 """
 
 from collections.abc import Mapping, Sequence
@@ -95,7 +95,7 @@ def title_keys(titles: Mapping[int, str]) -> dict[int, str]:
 
 
 def answer_set(base: str, keys: Mapping[int, str]) -> frozenset[int]:
-    """치려던 낱말이 서명에 든 책. `keys`는 그 기관의 찾을 수 있는 책 전체의 `title_keys`다."""
+    """치려던 낱말이 도서명에 든 책. `keys`는 그 기관의 찾을 수 있는 책 전체의 `title_keys`다."""
     word = compact(base)
     return frozenset(i for i, key in keys.items() if word in key)
 
@@ -145,6 +145,6 @@ def typo_misses(outcomes: Sequence[Outcome], titles: Mapping[int, str]) -> list[
 
 
 def typo_in_titles(outcomes: Sequence[Outcome], titles: Mapping[int, str]) -> int:
-    """오타 낸 글자가 그대로 다른 서명에 든 질의 수(`당신` → `강신`과 `강신주의 감정수업`)."""
+    """오타 낸 글자가 그대로 다른 도서명에 든 질의 수(`당신` → `강신`과 `강신주의 감정수업`)."""
     keys = title_keys(titles).values()
     return sum(any(compact(o.text) in key for key in keys) for o in outcomes if o.base is not None)

@@ -8,7 +8,7 @@
 - 금액은 LLM에 가지 않는다. 두 tool 모두 정가를 조회하지 않고 결과에 가격이 없다. 금액은 관리
   화면의 상세에서 YES24 정가로 계산되고 승인할 때 기록된다.
 - LLM이 책을 지어낼 길이 없다. 초안의 ISBN은 그때 다시 계산한 후보(희망도서·인기)에 있어야 하고,
-  서명·저자·근거 종류는 코드가 후보에서 채운다(둘 다면 희망도서). 부족 분야(`field_gap`)·직접
+  도서명·저자·근거 종류는 코드가 후보에서 채운다(둘 다면 희망도서). 부족 분야(`field_gap`)·직접
   입력(`manual`) 항목은 관리자가 REST로만 넣는다.
 """
 
@@ -146,7 +146,7 @@ LIST_PURCHASE_CANDIDATES = Tool(
 DRAFT_PURCHASE_REQUEST = Tool(
     "draft_purchase_request",
     "보충 구매 요청서 초안을 만들어 승인 대기로 올린다. 승인·확정은 하지 않는다. 책은 먼저 "
-    "list_purchase_candidates로 본 후보의 ISBN에서 고른다. 서명과 근거 종류는 코드가 채운다. "
+    "list_purchase_candidates로 본 후보의 ISBN에서 고른다. 도서명과 근거 종류는 코드가 채운다. "
     "결과에 금액은 없다.",
     DraftPurchaseInput,
     _draft,

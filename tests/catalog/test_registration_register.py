@@ -151,12 +151,12 @@ async def test_unlinked_book_gets_linked(
     """[catalog/registration-candidates] 소장 도서로 등록 / 연결되지 않은 채 소장한 책"""
     sources.yes24_has(VALID_ISBN)
     await add(admin_client, isbn=VALID_ISBN, accession_number="R1")
-    book = await add_library_book(session, library_a.id, VALID_ISBN, title="내가 정한 서명")
+    book = await add_library_book(session, library_a.id, VALID_ISBN, title="내가 정한 도서명")
     await add_holding(session, library_a.id, book["id"], "R0")
     await look_up(admin_client)
     assert await register(admin_client) == 1
     row = await _holding(session, "R1")
-    assert (row["library_book_id"], row["title"]) == (book["id"], "내가 정한 서명")
+    assert (row["library_book_id"], row["title"]) == (book["id"], "내가 정한 도서명")
     assert row["book_id"] is not None
     assert row["enrichment_status"] == "enriched"
     audience = await session.scalar(text("SELECT audience FROM library_book_audiences"))

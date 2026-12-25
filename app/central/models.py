@@ -58,7 +58,7 @@ class Book(TimestampMixin, Base):
     isbn: Mapped[str] = mapped_column(CHAR(13), unique=True)
     title: Mapped[str] = mapped_column(String(500))
     author: Mapped[str] = mapped_column(String(300))
-    # 서명·저자 찾기 키(`app/core/text.py`의 `jamo_starts`). DB가 계산하고 코드는 쓰지 않는다
+    # 도서명·저자 찾기 키(`app/core/text.py`의 `jamo_starts`). DB가 계산하고 코드는 쓰지 않는다
     title_jamo_starts: Mapped[list[str] | None] = mapped_column(
         ARRAY(Text), Computed(f"{JAMO_STARTS_FUNCTION}(title)", persisted=True)
     )
@@ -83,7 +83,7 @@ class Book(TimestampMixin, Base):
     # ISBN 부가기호 5자리. 첫 자리(독자대상)가 어린이 구분의 외부 근거다
     addition_symbol: Mapped[str | None] = mapped_column(CHAR(5))
     volume: Mapped[str | None] = mapped_column(String(50))  # 권 표기 원문
-    # 서명·저자의 출처. 나머지 필드의 출처는 `field_sources`에 있다
+    # 도서명·저자의 출처. 나머지 필드의 출처는 `field_sources`에 있다
     external_source: Mapped[ExternalSource | None] = mapped_column(
         str_enum(ExternalSource, "external_source")
     )
@@ -170,7 +170,7 @@ class LoanAgeGroup(StrEnum):
 class NationalPopularLoan(Base):
     """정보나루 전국 인기대출도서 순위의 한 줄. 운영자 갱신(`popular_loans.py`)만 쓴다.
 
-    기관에 속하지 않는다(기관 공통 테이블). 이용 조건에 맞게 이 다섯 값만 둔다(서명·저자·표지
+    기관에 속하지 않는다(기관 공통 테이블). 이용 조건에 맞게 이 다섯 값만 둔다(도서명·저자·표지
     없음). 대부분 어느 도서관도 소장하지 않은 책이라 `books`를 가리키지 않는다.
     """
 

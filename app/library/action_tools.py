@@ -43,7 +43,7 @@ async def _propose(ctx: ToolContext, data: ProposeHoldingStatusInput) -> dict[st
 
 
 def present_action(data: ProposeHoldingStatusInput, output: dict[str, Any]) -> ActionLink:
-    """화면용: 작업의 종류와 id만. 서명·상태·안내 문구는 싣지 않는다."""
+    """화면용: 작업의 종류와 id만. 도서명·상태·안내 문구는 싣지 않는다."""
     return ActionLink(action="holding_status", id=output["action_id"])
 
 

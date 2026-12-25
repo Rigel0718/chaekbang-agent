@@ -68,7 +68,7 @@ def test_same_words() -> None:
 
 
 def test_picked_kinds() -> None:
-    """서명의 한·두 글자 한글 낱말과 저자의 두 글자 낱말. 역할 말은 뺀다."""
+    """도서명의 한·두 글자 한글 낱말과 저자의 두 글자 낱말. 역할 말은 뺀다."""
     books = [*BOOKS, Book(5, "왜 AI 안녕", "")]
     picked = {(w.kind, w.text) for w in pick_words(books, 1)}
     assert picked == {
@@ -85,5 +85,5 @@ def test_picked_kinds() -> None:
 
 def test_table_lines() -> None:
     lines = short_table_lines([ShortOutcome(TITLE_TWO, "사과", (1, 2))], BOOKS)
-    assert lines[-1] == "| 서명 두 글자 | 1 | 50.0% | 100.0% | 100.0% | 0.0% |"
+    assert lines[-1] == "| 도서명 두 글자 | 1 | 50.0% | 100.0% | 100.0% | 0.0% |"
     assert short_table_lines([], BOOKS) == []

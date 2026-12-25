@@ -43,7 +43,8 @@ async def list_holdings(
         str | None,
         Query(
             max_length=MAX_QUERY_LENGTH,
-            description="등록번호(같음)나 서명·저자(포함)로 찾는다. status가 없으면 제적도 넣는다",
+            description="등록번호(같음)나 도서명·저자(포함)로 찾는다. "
+            "status가 없으면 제적도 넣는다",
         ),
     ] = None,
 ):

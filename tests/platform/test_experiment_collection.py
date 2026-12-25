@@ -158,14 +158,14 @@ async def test_contributors_and_series_keys(session: AsyncSession) -> None:
 
 async def test_existing_official_kept(session: AsyncSession) -> None:
     """[platform/experiment-collection] 공식 서지와 가상 기관으로 적재 / 이미 있는 공식 서지"""
-    existing = await add_book(session, make_isbn(100), title="원래 있던 서명")
+    existing = await add_book(session, make_isbn(100), title="원래 있던 도서명")
     await _seed(session, _rows(2))
     first = (await _library_books(session))[0]
     assert first["book_id"] == existing["id"]
     title = await session.scalar(
         text("SELECT title FROM books WHERE id = :b"), {"b": existing["id"]}
     )
-    assert title == "원래 있던 서명"
+    assert title == "원래 있던 도서명"
 
 
 async def test_layout_mix(session: AsyncSession) -> None:
@@ -357,7 +357,7 @@ async def test_two_paths_same_official(session: AsyncSession, library_a: Tenant)
         "goodsSortNm": "국내도서-소설/시/희곡",
     }
     enriched_isbn, loaded_isbn = make_isbn(150), make_isbn(151)
-    await add_held_book(session, library_a.id, isbn=enriched_isbn, title="기관 서명")
+    await add_held_book(session, library_a.id, isbn=enriched_isbn, title="기관 도서명")
     yes24 = FakeYes24()
     yes24.responses[enriched_isbn] = ok(item(enriched_isbn, **values))
     await enrich(session, yes24.client())
@@ -503,7 +503,7 @@ async def test_choose_sources(session: AsyncSession) -> None:
 async def test_missing_book_keeps_numbers(session: AsyncSession) -> None:
     """[platform/experiment-collection] 공식 서지와 가상 기관으로 적재 / 찾지 못한 책의 순서 번호
 
-    (고른 출처 모두 서명·저자가 없는 책)
+    (고른 출처 모두 도서명·저자가 없는 책)
     """
     rows = _rows(10)
     sources = _sources(rows, d4l={2: None}, kakao={2: None})
@@ -589,7 +589,7 @@ async def test_two_paths_same_official_three_sources(
     """[catalog/books] 공식 서지 쓰기 제한 / 두 경로의 같은 결과 (세 출처)"""
     enriched_isbn, loaded_isbn = make_isbn(150), make_isbn(151)
     series = [{"seriesName": "우주 소설"}]
-    await add_held_book(session, library_a.id, isbn=enriched_isbn, title="기관 서명")
+    await add_held_book(session, library_a.id, isbn=enriched_isbn, title="기관 도서명")
     fake = FakeSources()
     for isbn in (enriched_isbn,):
         fake.data4library.responses[isbn] = d4l_ok(d4l_book(isbn, bookname="같은 책 :부제"))

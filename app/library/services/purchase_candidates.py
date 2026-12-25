@@ -69,7 +69,7 @@ async def _wishes(session: AsyncSession, library_id: int) -> tuple[list[WishCand
     held = await _held_isbns(session, library_id, {isbn for isbn, _, _ in rows})
     first: dict[str, tuple[str, str | None]] = {}
     counts: dict[str, int] = defaultdict(int)
-    for isbn, title, author in rows:  # 가장 이른 신청의 서명·저자를 쓴다
+    for isbn, title, author in rows:  # 가장 이른 신청의 도서명·저자를 쓴다
         if isbn in held:
             continue
         first.setdefault(isbn, (title, author))

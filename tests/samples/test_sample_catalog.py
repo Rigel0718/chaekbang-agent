@@ -86,7 +86,7 @@ async def test_children_from_real_categories(sample: Sample, catalog: SampleCata
 
 
 async def test_dinosaur_search(session: AsyncSession, catalog: SampleCatalog) -> None:
-    """검색: `공룡`이 서명에 든 추천 가능한 책을 찾고, 나온 책은 모두 공룡이 들어 있다."""
+    """검색: `공룡`이 도서명에 든 추천 가능한 책을 찾고, 나온 책은 모두 공룡이 들어 있다."""
     found = await search_collection(session, catalog.library_id, ["공룡"])
     ids = [c.library_book.id for c in found]
     assert ids
@@ -95,7 +95,7 @@ async def test_dinosaur_search(session: AsyncSession, catalog: SampleCatalog) ->
     titled = {i for i in catalog.recommendable if "공룡" in compact(catalog.titles[i])}
     if len(titled) <= SEARCH_LIMIT:
         assert titled <= set(ids)
-    # 서명에 든 책이 소개에만 든 책보다 앞이다.
+    # 도서명에 든 책이 소개에만 든 책보다 앞이다.
     in_title = [i in titled for i in ids]
     assert in_title == sorted(in_title, reverse=True)
 
@@ -155,11 +155,11 @@ async def test_description_cut_in_tool(session: AsyncSession, catalog: SampleCat
 
 
 async def test_cards_from_db(session: AsyncSession, catalog: SampleCatalog) -> None:
-    """카드: 서명은 DB 값이고 공식 서지가 있으면 YES24 표지 출처와 링크가 있다."""
+    """카드: 도서명은 DB 값이고 공식 서지가 있으면 YES24 표지 출처와 링크가 있다."""
     ids = sorted(catalog.recommendable)[:5]
     answer = LibrarianAnswer(
         message="추천",
-        recommendations=[Recommendation(library_book_id=i, reason="지어낸 서명") for i in ids],
+        recommendations=[Recommendation(library_book_id=i, reason="지어낸 도서명") for i in ids],
         suggest_book_request=False,
     )
     cards = await build_cards(session, catalog.library_id, answer)
@@ -251,7 +251,7 @@ async def test_guide_scenarios_pipeline(session: AsyncSession, catalog: SampleCa
             session, llm, _profile(catalog), catalog, _scenario("guide-book-location")
         )
         assert where.expectation_met
-        assert where.last.found  # 서명을 말해서 찾은 책 카드가 나갔다
+        assert where.last.found  # 도서명을 말해서 찾은 책 카드가 나갔다
 
         llm = FakeLlm([turn(call("get_library_guide", {})), submit("저녁 8시까지 해요.")])
         empty = await run_scenario(

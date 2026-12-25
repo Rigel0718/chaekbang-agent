@@ -38,9 +38,10 @@ async def _load(session: AsyncSession, embedder: FakeEmbedder, library_id: int) 
 
 
 def _embedder(cosines: dict[str, float]) -> FakeEmbedder:
-    """서명의 낱말마다 질의 `공룡`과의 유사도를 정한다(벡터 질의는 낱말을 이은 것).
+    """도서명의 낱말마다 질의 `공룡`과의 유사도를 정한다(벡터 질의는 낱말을 이은 것).
 
-    앞의 낱말이 먼저 맞으므로 정한 낱말이 `공룡`보다 앞선다. `공룡`만 든 서명은 질의와 같은 벡터다.
+    앞의 낱말이 먼저 맞으므로 정한 낱말이 `공룡`보다 앞선다. `공룡`만 든 도서명은 질의와 같은
+    벡터다.
     """
     return FakeEmbedder(vectors={**{w: toward(c) for w, c in cosines.items()}, "공룡": unit(1)})
 

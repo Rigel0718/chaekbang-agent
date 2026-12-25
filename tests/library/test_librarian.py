@@ -100,7 +100,7 @@ async def test_detail_other_library(
 async def test_find_book_tool_typo(
     session: AsyncSession, library_a: Tenant, library_b: Tenant
 ) -> None:
-    """[agent/librarian] 조회 tool / 서명·저자 찾기 tool의 오타"""
+    """[agent/librarian] 조회 tool / 도서명·저자 찾기 tool의 오타"""
     book = await add_held_book(session, library_a.id, title="데미안", author="헤르만 헤세")
     await add_held_book(session, library_b.id, title="데미안 B")
     llm = FakeLlm([turn(call("find_book", {"query": "데미얀"})), submit("있어요", book["id"])])
@@ -201,7 +201,7 @@ async def test_guide_tool_empty(session: AsyncSession, library_a: Tenant) -> Non
 
 
 async def test_find_book_tool_without_children(session: AsyncSession) -> None:
-    """어린이 기능 없이 만든 프로필에도 서명·저자 찾기 tool이 있다."""
+    """어린이 기능 없이 만든 프로필에도 도서명·저자 찾기 tool이 있다."""
     prof = build_librarian_profile(())
     assert "find_book" in [t.name for t in prof.tools]
 
@@ -305,12 +305,12 @@ async def test_card_uses_db_values(session: AsyncSession, library_a: Tenant) -> 
     book = await add_held_book(
         session,
         library_a.id,
-        title="기관 서명",
-        official={"title": "공식 서명", "author": "공식 저자", "publisher": "공식 출판사"},
+        title="기관 도서명",
+        official={"title": "공식 도서명", "author": "공식 저자", "publisher": "공식 출판사"},
         holding={"shelf_location": "어린이 서가", "call_number": "457-ㄱ123"},
     )
     [card] = await build_cards(session, library_a.id, _answer(book["id"], reason="『지어낸 책』"))
-    assert (card.title, card.author, card.publisher) == ("공식 서명", "공식 저자", "공식 출판사")
+    assert (card.title, card.author, card.publisher) == ("공식 도서명", "공식 저자", "공식 출판사")
     assert card.reason == "『지어낸 책』"
     assert (card.shelf_location, card.call_number) == ("어린이 서가", "457-ㄱ123")
     assert (card.available_count, card.on_loan_count) == (1, 0)
@@ -344,7 +344,7 @@ async def test_card_cover_source(session: AsyncSession, library_a: Tenant) -> No
 async def test_card_cover_source_follows_field_sources(
     session: AsyncSession, library_a: Tenant
 ) -> None:
-    """[agent/librarian] 추천 카드 / 표지 출처 (서명은 정보나루, 표지는 카카오)"""
+    """[agent/librarian] 추천 카드 / 표지 출처 (도서명은 정보나루, 표지는 카카오)"""
     book = await add_held_book(
         session,
         library_a.id,
@@ -387,7 +387,7 @@ def test_one_profile() -> None:
     from app.features.children.tools import children_extension
 
     profile = build_librarian_profile((children_extension(),))
-    assert profile.version == "v12"
+    assert profile.version == "v13"
     for gone in ("대출과 반납은 도서관의 대출 데스크", "due_is_estimate", "갱신 시각"):
         assert gone not in profile.system_prompt
 
@@ -452,7 +452,7 @@ def test_prompt_points_to_screen() -> None:
 
 def test_profile_version() -> None:
     """[agent/librarian] AI 사서 프로필 하나 / 프로필 하나 (버전)"""
-    assert build_librarian_profile().version == "v12"
+    assert build_librarian_profile().version == "v13"
 
 
 # --- 답 말투와 권수, 희망도서 안내 (polish-agent-prompts) ---
@@ -475,7 +475,7 @@ def test_prompt_several_books_rule() -> None:
     assert "그런 책이 4권 이상이면 4~5권을 낸다. 3권 이하면 그 수만큼만 낸다" in prompt
     assert "일부만 맞는 책은 넣지 않는다" in prompt
     assert "기준 책과 주제나 분위기가 정말 가까운 책만 낸다" in prompt
-    assert "서명이나 저자로 책 한 권을 찾은 답은 예외다" in prompt
+    assert "도서명이나 저자로 책 한 권을 찾은 답은 예외다" in prompt
     assert "2권 이상 추천한다" not in prompt  # 2권만 내도 되던 옛 규칙
 
 

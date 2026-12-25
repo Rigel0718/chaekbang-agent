@@ -88,7 +88,7 @@ async def test_wishes_are_grouped_by_isbn(
         (VALID_ISBN, 2),
         (VALID_ISBN_2, 1),
     ]
-    assert body["wishes"][0]["title"] == "A책"  # 가장 이른 신청의 서명
+    assert body["wishes"][0]["title"] == "A책"  # 가장 이른 신청의 도서명
 
 
 async def test_wish_for_book_acquired_later_is_dropped(

@@ -117,7 +117,7 @@ def test_answer_set_same_series() -> None:
 
 
 def test_answer_set_needs_the_word() -> None:
-    """낱말이 없는 책: 서명에 치려던 낱말이 없는 책뿐이면 5위 안 적중이 아니다."""
+    """낱말이 없는 책: 도서명에 치려던 낱말이 없는 책뿐이면 5위 안 적중이 아니다."""
     titles = {1: "의사 이야기", 2: "부의 갈림길"}
     score = _score([Outcome("key", "의가", 1, (2,), "의사")], titles)
     assert (score.hit1, score.hit5, score.fill) == (0, 0, 0)
@@ -169,7 +169,7 @@ def test_typo_without_results() -> None:
 
 
 def test_typo_that_is_another_word() -> None:
-    """오타가 다른 서명에 있음: 채점에서 빼지 않고 표 아래에 수를 적는다."""
+    """오타가 다른 도서명에 있음: 채점에서 빼지 않고 표 아래에 수를 적는다."""
     titles = {1: "당신의 하루", 2: "강신주의 감정수업"}
     outcomes = [
         Outcome("key", "강신", 1, (2,), "당신"),
@@ -178,7 +178,7 @@ def test_typo_that_is_another_word() -> None:
     assert typo_in_titles(outcomes, titles) == 1
     assert _score(outcomes, titles).count == 2
     lines = typo_table_lines(outcomes, titles)
-    assert lines[-1].startswith("오타가 그대로 다른 서명에 든 질의 1개")
+    assert lines[-1].startswith("오타가 그대로 다른 도서명에 든 질의 1개")
     assert "| 전체 | 2 |  50.0% |  50.0% |  50.0% |  50.0% |" in lines
 
 

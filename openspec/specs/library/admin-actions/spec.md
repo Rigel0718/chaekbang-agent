@@ -98,11 +98,11 @@
 - **THEN** 하나만 성공하고 작업 요청의 상태는 `executed`나 `cancelled` 중 하나다
 
 ### Requirement: 작업 요청 API
-관리자는 `GET /admin-actions/{id}`로 작업 요청 하나를 읽고, `POST /admin-actions/{id}/confirm`으로 확인하며, `POST /admin-actions/{id}/cancel`로 SHALL 취소한다. 읽기 결과는 id, 종류, 상태(만료 포함), 서명, 등록번호, 제안 때의 사본 상태, 바꿀 상태, 대출을 닫는지, 만든 시각, 만료 시각, 실행 시각, 취소 시각이다. 작업 요청을 만드는 API는 없다(운영 에이전트 tool만 만든다).
+관리자는 `GET /admin-actions/{id}`로 작업 요청 하나를 읽고, `POST /admin-actions/{id}/confirm`으로 확인하며, `POST /admin-actions/{id}/cancel`로 SHALL 취소한다. 읽기 결과는 id, 종류, 상태(만료 포함), 도서명, 등록번호, 제안 때의 사본 상태, 바꿀 상태, 대출을 닫는지, 만든 시각, 만료 시각, 실행 시각, 취소 시각이다. 작업 요청을 만드는 API는 없다(운영 에이전트 tool만 만든다).
 
 #### Scenario: 읽기
 - **WHEN** 관리자가 자기 기관의 작업 요청을 읽으면
-- **THEN** 서명, 등록번호, 지금 상태, 바꿀 상태, 대출을 닫는지, 만료 시각이 있다
+- **THEN** 도서명, 등록번호, 지금 상태, 바꿀 상태, 대출을 닫는지, 만료 시각이 있다
 
 #### Scenario: 만드는 경로 없음
 - **WHEN** 서버의 경로 목록에서 `/admin-actions`로 시작하는 경로를 모으면

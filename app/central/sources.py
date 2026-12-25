@@ -4,8 +4,8 @@
 적재는 `merge`로, 평가 표본처럼 YES24 응답 하나만 쓰는 경로는 `from_yes24`로 만든다.
 
 기준 출처(design 결정 3). 앞의 출처에 값이 없으면 다음 출처를 본다.
-- 서명·부제·저자: YES24 → 정보나루 → 카카오. 셋은 한 출처에서만 가져온다(섞지 않는다).
-  정보나루 서명은 권차를 빼고 대등 서명을 붙여 와 정리 규칙을 거친다(`split_title`).
+- 도서명·부제·저자: YES24 → 정보나루 → 카카오. 셋은 한 출처에서만 가져온다(섞지 않는다).
+  정보나루 도서명은 권차를 빼고 대등 도서명을 붙여 와 정리 규칙을 거친다(`split_title`).
 - 출판사: 정보나루 → YES24 → 카카오.
 - 소개: YES24 → 정보나루 → 카카오(카카오는 약 250자에서 잘려 온다).
 - 목차, 시리즈, 분류 원문: YES24.
@@ -35,7 +35,7 @@ class LookupOutcome(StrEnum):
 
 @dataclass(frozen=True)
 class OfficialValues:
-    """공식 서지 하나의 값. `source`는 서명·저자의 출처다."""
+    """공식 서지 하나의 값. `source`는 도서명·저자의 출처다."""
 
     title: str
     author: str
@@ -55,12 +55,12 @@ class OfficialValues:
     url: str | None = None
     series_name: str | None = None  # 표시용
     series_names: tuple[str, ...] = ()  # 시리즈 키는 이 목록으로 만든다
-    # 값이 있는 필드(서명·저자 빼고)마다 출처. 열 이름을 키로 쓴다
+    # 값이 있는 필드(도서명·저자 빼고)마다 출처. 열 이름을 키로 쓴다
     field_sources: dict[str, str] = field(default_factory=dict)
 
 
 def from_yes24(item: Yes24Item) -> OfficialValues | None:
-    """YES24 상품의 값. 서명·저자가 없으면 None이다. 필드별 출처는 남기지 않는다(모두 YES24)."""
+    """YES24 상품의 값. 도서명·저자가 없으면 None이다. 필드별 출처는 남기지 않는다(모두 YES24)."""
     if not item.title or not item.author:
         return None
     return OfficialValues(
@@ -99,7 +99,7 @@ def merge(
     """한 ISBN의 세 출처 결과를 합친다. 만들 수 없으면 그 이유를 돌려준다.
 
     요청한 ISBN과 같은 ISBN13의 결과만 쓴다. 같은 ISBN의 결과가 어느 출처에도 없는데 다른 ISBN의
-    결과가 왔으면 `MISMATCH`, 그 밖에 서명·저자를 얻지 못하면 `NOT_FOUND`다.
+    결과가 왔으면 `MISMATCH`, 그 밖에 도서명·저자를 얻지 못하면 `NOT_FOUND`다.
     """
     d4l = _same_isbn(isbn, d4l_records)
     kakao = _same_isbn(isbn, kakao_records)
@@ -108,7 +108,7 @@ def merge(
         answered = bool(d4l_records) or bool(kakao_records) or bool(yes24_records)
         return LookupOutcome.MISMATCH if answered else LookupOutcome.NOT_FOUND
 
-    # 서명·부제·저자는 한 출처에서만 가져온다
+    # 도서명·부제·저자는 한 출처에서만 가져온다
     heads: list[tuple[str | None, str | None, str | None, ExternalSource]] = []
     if yes24 is not None:
         heads.append((yes24.title, yes24.subtitle, yes24.author, YES24))

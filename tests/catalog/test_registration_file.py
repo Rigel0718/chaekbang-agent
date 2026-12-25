@@ -106,7 +106,7 @@ async def test_reuse_book_without_isbn(
 async def test_same_title_in_other_library(
     library_a: Tenant, admin_client_b: AsyncClient, session: AsyncSession
 ) -> None:
-    """[catalog/holdings-import] 도서 찾기와 만들기 / 다른 기관의 같은 서명·저자"""
+    """[catalog/holdings-import] 도서 찾기와 만들기 / 다른 기관의 같은 도서명·저자"""
     theirs = await add_library_book(
         session, library_a.id, None, title="마을 이야기", author="김주민", publisher=None
     )
@@ -120,16 +120,16 @@ async def test_same_title_in_other_library(
 
 async def test_links_official_book(admin_client_b: AsyncClient, session: AsyncSession) -> None:
     """[catalog/holdings-import] 도서 찾기와 만들기 / 공식 서지가 있는 ISBN"""
-    official = await add_book(session, title="공식 서명", publisher=None)
+    official = await add_book(session, title="공식 도서명", publisher=None)
     await import_file(
         admin_client_b,
         [*HEADER, "ISBN", "출판사"],
-        ["EM1", "파일 서명", "엔데", VALID_ISBN, "비룡소"],
+        ["EM1", "파일 도서명", "엔데", VALID_ISBN, "비룡소"],
     )
     row = await _holding(session, "EM1")
     assert row["book_id"] == official["id"]
     after = await fetch(session, "books", official["id"])
-    assert (after["title"], after["publisher"]) == ("공식 서명", None)
+    assert (after["title"], after["publisher"]) == ("공식 도서명", None)
 
 
 async def test_apply_without_official_book(

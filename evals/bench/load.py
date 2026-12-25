@@ -2,7 +2,7 @@
 
 다 받은 도서관(`data/items/<코드>.state.json`의 `done`)마다 기관 하나를 만들고, 받은 책을 공식
 서지(`books`), 기관 도서(`library_books`), 사본(`holdings`)으로 싣는다. 서비스의 가져오기와 채움을
-거치지 않고 묶음으로 넣지만, ISBN 확인·서명 정리·저자 키·분류기호는 서비스의 함수를 그대로 부른다.
+거치지 않고 묶음으로 넣지만, ISBN 확인·도서명 정리·저자 키·분류기호는 서비스의 함수를 그대로 부른다.
 
 - **벤치용 데이터베이스(`chaekbang_bench`)에만 쓴다.** 주소는 `DATABASE_URL`의 데이터베이스 이름만
   바꿔 만들고, 접속한 뒤 DB에 이름을 물어 다르면 한 줄도 쓰지 않고 멈춘다.
@@ -54,7 +54,7 @@ BATCH = 1000  # 한 번에 넣는 행 수(asyncpg의 인자 수 상한 안)
 LIBRARY_NAME_MAX = 200
 ACCESSION_PREFIX = "B"
 SOURCE = ExternalSource.DATA4LIBRARY
-# 공식 서지에 값이 있으면 출처를 적는 필드(서명·저자의 출처는 `external_source`)
+# 공식 서지에 값이 있으면 출처를 적는 필드(도서명·저자의 출처는 `external_source`)
 SOURCED_FIELDS = ("subtitle", "publisher", "kdc", "kdc_name", "addition_symbol", "volume")
 DB_HINT = (
     "`docker compose up -d db`로 DB를 실행했는지 확인하고, 벤치용 데이터베이스가 없으면 "
@@ -102,7 +102,7 @@ class LoadReport:
     books: int = 0  # 새로 만든 공식 서지
     library_books: int = 0
     holdings: int = 0
-    skipped_books: int = 0  # ISBN이나 서명 때문에 싣지 않은 책(줄 수)
+    skipped_books: int = 0  # ISBN이나 도서명 때문에 싣지 않은 책(줄 수)
     seconds: float = 0.0
     lines: list[str] = field(default_factory=list)  # 기관마다의 한 줄
 
@@ -269,7 +269,7 @@ def print_report(report: LoadReport) -> None:
         f"기관 도서 {report.library_books:,}건, 사본 {report.holdings:,}권."
     )
     print(
-        f"싣지 않은 책 {report.skipped_books:,}권(ISBN이나 서명 없음), "
+        f"싣지 않은 책 {report.skipped_books:,}권(ISBN이나 도서명 없음), "
         f"싣지 않은 도서관 {report.unfinished}곳(덜 받음), "
         f"이미 실려 있던 기관 {report.already_loaded}곳."
     )

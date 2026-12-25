@@ -48,7 +48,7 @@ class DraftCurationInput(ToolInput):
     reasons: list[str] = Field(
         description=(
             f"책마다 담은 이유 한 줄({REASON_LIMIT}자 이내). library_book_ids와 같은 순서, 같은 "
-            "개수. 검색 결과의 서명·분류·소개에만 근거한다"
+            "개수. 검색 결과의 도서명·분류·소개에만 근거한다"
         )
     )
 

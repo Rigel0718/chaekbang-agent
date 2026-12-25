@@ -6,10 +6,10 @@
 대화는 진행 중에만 둔다. 끝난 세션은 서버의 주기 작업과 요청 처리 때 지운다. `chat_messages`에는
 가린 이용자 문장과 최종 답만 두고, tool 입력과 결과, 검사를 통과하지 못한 답은 저장하지 않는다.
 
-검색과 잇기: 자동완성에서 고른 책(`selected_library_book_id`)이나 문장 속 서명으로 찾은 책은
+검색과 잇기: 자동완성에서 고른 책(`selected_library_book_id`)이나 문장 속 도서명으로 찾은 책은
 LLM보다 먼저 `found` 사건으로 보낸다. 고른 책만 보낸 턴은 LLM을 부르지 않는다. 책 표시
 (`[고른 책: #12 데미안]`)는 이용자 문장과 따로 `note`에 두고 LLM에게는 코드의 안내로 보낸다.
-서명의 "아이" 같은 낱말이 어린이 요청 판단에 섞이지 않게 하기 위해서다.
+도서명의 "아이" 같은 낱말이 어린이 요청 판단에 섞이지 않게 하기 위해서다.
 
 세션의 책: 이용자 행에는 고른 책·찾은 책의 id를, 답 행에는 카드가 된 추천 책의 id를 책 id 칸
 (`library_book_ids`)에 적는다. 실행 전에 그 세션의 책(최신 순, 서로 다른 책)을 실행 값
@@ -85,7 +85,7 @@ class PreparedTurn:
     user_text: str | None  # 가린 문장. 고른 책만 보낸 턴은 None이고 LLM을 부르지 않는다
     history: History
     note: str | None = None  # 이번 턴의 책 표시. LLM에게는 이용자 문장 바로 앞의 안내로 간다
-    found: tuple[BookSummary, ...] = ()  # 고른 책이나 문장 속 서명으로 찾은 책
+    found: tuple[BookSummary, ...] = ()  # 고른 책이나 문장 속 도서명으로 찾은 책
     session_book_ids: tuple[int, ...] = ()  # 이번 턴까지 그 세션의 책, 최신 순, 서로 다른 책
     scope_turn: ScopeTurn | None = None  # 이 턴의 책 범위. 실행 중에 켜질 수 있다
     requested_scope: str | None = None  # 화면이 보낸 상태
@@ -309,7 +309,7 @@ async def prepare_turn(
 
 
 def _answer_text(message: str, cards: Sequence[BookCard]) -> str:
-    """다음 턴의 "두 번째 책" 같은 질문을 위해 추천한 책의 id와 서명을 코드가 덧붙인다."""
+    """다음 턴의 "두 번째 책" 같은 질문을 위해 추천한 책의 id와 도서명을 코드가 덧붙인다."""
     if not cards:
         return message
     books = ", ".join(f"#{c.library_book_id} {c.title}" for c in cards)

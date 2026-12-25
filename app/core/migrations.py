@@ -27,6 +27,6 @@ def require_collation(connection: Connection, name: str) -> None:
     if found is None:
         raise RuntimeError(
             f"PostgreSQL에 '{name}' collation이 없습니다. "
-            "서명 정렬에 쓰므로 ICU로 빌드된 PostgreSQL(지금 이미지 pgvector/pgvector)이 "
+            "도서명 정렬에 쓰므로 ICU로 빌드된 PostgreSQL(지금 이미지 pgvector/pgvector)이 "
             "필요합니다."
         )

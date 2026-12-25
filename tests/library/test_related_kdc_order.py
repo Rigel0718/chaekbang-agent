@@ -1,6 +1,6 @@
 """[catalog/related-recommendation] 같은 KDC 세목 신호의 순서(`improve-similar-books`).
 
-기본은 기준 책과 내용이 가까운 순이고, 벡터 없는 책은 그 뒤에 서명 순이다.
+기본은 기준 책과 내용이 가까운 순이고, 벡터 없는 책은 그 뒤에 도서명 순이다.
 """
 
 from sqlalchemy import select
@@ -39,7 +39,7 @@ async def test_default_order_is_by_vector(session: AsyncSession, library_a: Tena
 
 
 async def test_first_title_of_large_section(session: AsyncSession, library_a: Tenant) -> None:
-    """같은 KDC 세목 신호 / 큰 세목의 앞 서명"""
+    """같은 KDC 세목 신호 / 큰 세목의 앞 도서명"""
     names = [f"나{n:02d}" for n in range(39)]
     base, first, *_ = await _books(session, library_a.id, "기준", "가장먼저", *names)
     cosines = {name: 0.9 - n / 100 for n, name in enumerate(names)}
@@ -54,7 +54,7 @@ async def test_first_title_of_large_section(session: AsyncSession, library_a: Te
     everything = len(names) + 1
     assert everything > RELATED_DEPTH
     assert KDC not in (await evidence(SimilarSettings(limit=everything))).get(first, set())
-    # 서명 순이면 같은 책이 세목 근거로 나온다
+    # 도서명 순이면 같은 책이 세목 근거로 나온다
     by_title = await evidence(SimilarSettings(limit=everything, kdc_order="title"))
     assert KDC in by_title[first]
 

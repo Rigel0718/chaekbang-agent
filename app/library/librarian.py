@@ -33,7 +33,8 @@ PROFILE_NAME = "librarian"
 # v10: 책 범위 토글: 기능의 절, 핵심 낱말을 맨 앞에
 # v11: 맞는 책은 5권까지 모두(평가만 하고 쓰지 않음)
 # v12: 주제와 대상에 모두 맞는 책만, 그런 책이 4권 이상이면 4~5권(improve-librarian-picks)
-PROFILE_VERSION = "v12"
+# v13: "서명"을 "도서명"으로 바꿔 씀(프롬프트, tool 설명). 규칙은 그대로다
+PROFILE_VERSION = "v13"
 MESSAGE_LIMIT = 300
 REASON_LIMIT = 120
 MAX_RECOMMENDATIONS = 5

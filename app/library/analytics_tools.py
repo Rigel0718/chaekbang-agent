@@ -89,7 +89,7 @@ def _book_filter(data: ToolInput, axes: Sequence[AnalysisAxis]) -> BookFilter:
 
 GROUP_HEADERS = {FIELD: "분야", STATUS: "상태", ACQUISITION: "입수 구분"}
 OTHER_GROUP = "구분"  # 기관 개별 기능의 축. 이름을 부르지 않는다
-# 열 이름은 화면 말이다: 권수(사본 수), 종수(서명 수), 도서명(서명)
+# 열 이름은 화면 말이다: 권수(사본 수), 종수(도서명 수), 도서명(도서명)
 COLLECTION_COLUMNS = ("권수", "종수")
 LOAN_COLUMNS = ("대출",)
 LOAN_FIELD_COLUMNS = ("대출", "권수", "권당 대출")
@@ -236,7 +236,7 @@ def _collection_tool(axes: Sequence[AnalysisAxis]) -> Tool:
 
     return Tool(
         GET_COLLECTION_STATUS,
-        "소장 도서 현황: 사본 수와 서명 수. 제적 사본은 빼고 withdrawn_copies로 따로 센다. "
+        "소장 도서 현황: 사본 수와 도서명 수. 제적 사본은 빼고 withdrawn_copies로 따로 센다. "
         "분실·훼손·대출 중은 센다. 묶으면 그룹마다 센다(값이 0인 그룹 포함).",
         model,
         handler,
@@ -270,7 +270,7 @@ def _holdings_tool(axes: Sequence[AnalysisAxis]) -> Tool:
 
     return Tool(
         LIST_HOLDINGS_BY_STATUS,
-        "한 상태의 사본 목록(서명, 저자, 등록번호, 청구기호, 마지막 수정 시각). total은 조건에 "
+        "한 상태의 사본 목록(도서명, 저자, 등록번호, 청구기호, 마지막 수정 시각). total은 조건에 "
         "맞는 전체 수이고 truncated면 일부만 보인다.",
         model,
         handler,
@@ -335,7 +335,7 @@ def _unborrowed_tool(axes: Sequence[AnalysisAxis]) -> Tool:
         {
             **_period_fields(),
             **_filter_fields(axes),
-            "limit": (int, Field(ge=1, le=LIMIT_MAX, description="보여 줄 서명 수. 보통 20")),
+            "limit": (int, Field(ge=1, le=LIMIT_MAX, description="보여 줄 도서명 수. 보통 20")),
         },
     )
 
@@ -352,7 +352,7 @@ def _unborrowed_tool(axes: Sequence[AnalysisAxis]) -> Tool:
 
     return Tool(
         LIST_UNBORROWED_BOOKS,
-        "기간에 한 번도 빌리지 않은 서명. 기간 시작 전에 등록됐고 지금 소장 사본이 있는 책만. "
+        "기간에 한 번도 빌리지 않은 책. 기간 시작 전에 등록됐고 지금 소장 사본이 있는 책만. "
         "total은 전체 수이고 truncated면 일부만 보인다.",
         model,
         handler,

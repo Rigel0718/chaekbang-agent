@@ -1,4 +1,4 @@
-"""서명·저자 찾기와 자동완성. 이용자가 아는 책을 LLM 없이 찾는다.
+"""도서명·저자 찾기와 자동완성. 이용자가 아는 책을 LLM 없이 찾는다.
 
 찾을 수 있는 책은 추천 가능 조건과 같다(대출 가능이나 대출 중 사본). 어린이 구분으로 거르지 않는다.
 이용자가 직접 찾는 책이고 추천이 아니기 때문이다. 비교는 DB가 계산해 둔 낱말 시작 키
@@ -7,7 +7,7 @@
 `openspec/changes/add-catalog-search/design.md`의 2·3절에 있다.
 
 공백을 뺀 두 글자 이하 질의는 자모만 비교하면 관계없는 책이 많이 걸려 규칙이 따로 있다
-(`_find_short`, change `improve-short-title-search`). 자동완성과 문장 속 서명에는 쓰지 않는다.
+(`_find_short`, change `improve-short-title-search`). 자동완성과 문장 속 도서명에는 쓰지 않는다.
 """
 
 import re
@@ -52,11 +52,11 @@ SUGGEST_LIMIT = 8
 FOUND_LIMIT = 3
 # 오타 점수의 문턱. 값은 검색 평가(`evals/catalog_search`)로 정한다.
 FUZZY_THRESHOLD = 0.7
-FOUND_THRESHOLD = 0.85  # 문장 속 서명은 더 엄격하게 본다
+FOUND_THRESHOLD = 0.85  # 문장 속 도서명은 더 엄격하게 본다
 FUZZY_MIN_JAMO = 4  # 이보다 짧은 질의는 오타로 비교하지 않는다(한 음절은 잡음이 크다)
 SHORT_QUERY = 2  # 공백을 뺀 글자 수가 이 이하면 짧은 질의 규칙을 쓴다
 FIRST_TWO_JAMO = 16  # 두 글자의 자모(최대 10개)와 글자 끝을 볼 자모까지 넉넉한 길이
-FOUND_MIN_TITLE = 2  # 문장 속 서명으로 볼 서명의 최소 글자 수(공백 제외)
+FOUND_MIN_TITLE = 2  # 문장 속 도서명으로 볼 도서명의 최소 글자 수(공백 제외)
 
 
 class Stage:
@@ -106,7 +106,7 @@ def _starts(field: str) -> ColumnElement:
 
 
 def _keyed(library_id: int, within: Select | None = None):
-    """그 기관의 찾을 수 있는 책과 서명·저자의 낱말 시작 키."""
+    """그 기관의 찾을 수 있는 책과 도서명·저자의 낱말 시작 키."""
     counts = _counts(library_id)
     query = (
         select(
@@ -176,9 +176,9 @@ def _prefix_distances(query: str, target: str) -> list[int]:
 
 
 def similar_text(query: str, title: str, author: str) -> str | None:
-    """비슷한 말: 서명이나 저자의 낱말 첫머리부터 이어지는 부분 중 질의와 자모 차이가 가장 작은 것.
+    """비슷한 말: 도서명이나 저자의 낱말 첫머리부터 이어지는 곳 중 질의와 자모 차이가 제일 작은 것.
 
-    글자와 띄어쓰기는 표시 값 그대로이고 판본 표기는 뺀다. 차이가 같으면 서명, 앞쪽, 짧은 쪽이
+    글자와 띄어쓰기는 표시 값 그대로이고 판본 표기는 뺀다. 차이가 같으면 도서명, 앞쪽, 짧은 쪽이
     먼저다. 이미 고른 책에만 부른다. 찾는 책과 순서는 바꾸지 않는다.
     """
     q = jamo(strip_edition(query))
@@ -314,8 +314,8 @@ async def _short_similar(
 ) -> list[_Row]:
     """두 글자 질의의 유사: 낱말의 첫 두 글자끼리 비교한다.
 
-    자모 차이가 작은 낱말, 서명에 맞은 책, 서명에 그 낱말이 든 (그 기관의 찾을 수 있는) 책이 많은
-    낱말 순이다. 질의가 낱말의 앞부분이면(`소녀` → `소년`) 차이가 없는 것으로 본다.
+    자모 차이가 작은 낱말, 도서명에 맞은 책, 도서명에 그 낱말이 든 (그 기관의 찾을 수 있는) 책이
+    많은 낱말 순이다. 질의가 낱말의 앞부분이면(`소녀` → `소년`) 차이가 없는 것으로 본다.
     """
     n = len(q)
     most = int(n * (1 - FUZZY_THRESHOLD) + 1e-9)
@@ -413,7 +413,7 @@ async def _find_short(
 async def find_books(
     session: AsyncSession, library_id: int, query: str, *, limit: int = FIND_LIMIT
 ) -> list[Found]:
-    """서명·저자로 찾는다. 서명 전체, 서명 앞부분, 서명 포함, 저자 포함, 오타 유사 순이다.
+    """도서명·저자로 찾는다. 도서명 전체, 도서명 앞부분, 도서명 포함, 저자 포함, 오타 유사 순이다.
 
     공백을 뺀 두 글자 이하 질의는 `_find_short`의 규칙을 쓴다.
     """
@@ -436,7 +436,7 @@ async def find_books(
         (author.like(f"%{pattern}%", escape="\\"), Stage.AUTHOR_CONTAINS),
         else_=None,
     ).label("stage")
-    # 판본 표기를 지우면 같아지는 책(`… 그림책`, `… 그림책 (완전판)`) 중에서는 원래 서명이 질의와
+    # 판본 표기를 지우면 같아지는 책(`… 그림책`, `… 그림책 (완전판)`) 중에서는 원래 도서명이 질의와
     # 그대로 같은 책이 더 닮았다. 같은 방식 안에서 먼저 둔다.
     as_typed = compact_sql(books.c.title) == compact(query)
     exact = (
@@ -480,7 +480,7 @@ async def find_books(
 async def suggest_books(
     session: AsyncSession, library_id: int, query: str, *, limit: int = SUGGEST_LIMIT
 ) -> list[Suggestion]:
-    """자동완성: 서명 앞부분, 서명 낱말 앞부분, 저자(낱말) 앞부분 순이다. 오타는 보지 않는다."""
+    """자동완성: 도서명 앞부분, 도서명 낱말 앞부분, 저자(낱말) 앞부분 순이다. 오타는 보지 않는다."""
     q = jamo(strip_edition(query))  # 이용자가 판본 표기까지 쳐도 키와 같은 규칙으로 맞춘다
     if not q:
         return []
@@ -512,7 +512,7 @@ async def get_findable(session: AsyncSession, library_id: int, library_book_id: 
 async def found_in_text(
     session: AsyncSession, library_id: int, text: str, *, limit: int = FOUND_LIMIT
 ) -> list[Candidate]:
-    """문장 속 서명. 서명 전체가 문장에 들어 있거나, 한 글자 안팎의 차이로 들어 있는 책."""
+    """문장 속 도서명. 도서명 전체가 문장에 들어 있거나, 한 글자 안팎의 차이로 들어 있는 책."""
     message, message_starts = jamo(text), jamo_starts(text)
     if not message:
         return []

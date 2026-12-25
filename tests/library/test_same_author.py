@@ -101,7 +101,7 @@ async def test_other_library_base(
 
 
 async def test_order_by_overlap(session: AsyncSession, library_a: Tenant) -> None:
-    """겹치는 지은이가 많은 책이 먼저이고, 같으면 서명 순서다. 지은이가 없는 기준 책은 빈 결과다."""
+    """겹치는 지은이가 많은 책이 먼저, 같으면 도서명 순이다. 지은이가 없는 기준 책은 빈 결과다."""
     base = await unlinked(session, library_a.id, "박마을, 김주민", title="마을 이야기")
     one = await unlinked(session, library_a.id, "김주민", title="가나다")
     both = await unlinked(session, library_a.id, "김주민 / 박마을", title="하하하")
@@ -111,7 +111,7 @@ async def test_order_by_overlap(session: AsyncSession, library_a: Tenant) -> Non
 
 
 async def _co_authored(session: AsyncSession, library_id: int, titles: list[str]) -> dict:
-    """저자가 `김주민` 한 명인 책들. 서명 → 책."""
+    """저자가 `김주민` 한 명인 책들. 도서명 → 책."""
     return {t: await unlinked(session, library_id, "김주민", title=t) for t in titles}
 
 

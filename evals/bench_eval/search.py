@@ -1,9 +1,9 @@
-"""벤치 검색 평가(서명·저자 찾기). LLM과 외부 API를 부르지 않는다.
+"""벤치 검색 평가(도서명·저자 찾기). LLM과 외부 API를 부르지 않는다.
 
-기관마다 추천 가능한 책에서 씨앗 값으로 표본(기본 100권)을 고르고, 서명·저자 찾기 평가와 같은
+기관마다 추천 가능한 책에서 씨앗 값으로 표본(기본 100권)을 고르고, 도서명·저자 찾기 평가와 같은
 규칙(`evals/catalog_search/queries.py`)으로 질의를 만들어 같은 지표(`metrics.py`)로 잰다. 판본
-표기를 뺀 서명이 같은 다른 책이 그 기관에 있으면 정답이 하나로 정해지지 않아 표본에서 뺀다.
-오타 질의는 치려던 낱말이 서명에 든 책을 모두 정답으로 본 표를 하나 더 낸다. 바르게 친 한두 글자에
+표기를 뺀 도서명이 같은 다른 책이 그 기관에 있으면 정답이 하나로 정해지지 않아 표본에서 뺀다.
+오타 질의는 치려던 낱말이 도서명에 든 책을 모두 정답으로 본 표를 하나 더 낸다. 바르게 친 한두 글자에
 무관한 책이 섞이는 정도도 잰다(`short_words.py`).
 """
 
@@ -35,7 +35,7 @@ DEFAULT_SAMPLE = 100  # 2026-12-11 사용자 결정(300에서 줄임)
 @dataclass(frozen=True)
 class Sample:
     books: list[Book]
-    excluded: int  # 서명이 겹쳐 뺀 책
+    excluded: int  # 도서명이 겹쳐 뺀 책
     pool: int  # 추천 가능한 책
 
 
@@ -59,7 +59,7 @@ def title_key(title: str) -> str:
 
 
 def pick_sample(books: Sequence[Book], size: int, seed: int, code: str) -> Sample:
-    """서명이 겹치는 책을 빼고, id 순서의 나머지에서 씨앗 값(기관 코드와 함께)으로 고른다."""
+    """도서명이 겹치는 책을 빼고, id 순서의 나머지에서 씨앗 값(기관 코드와 함께)으로 고른다."""
     counts = Counter(title_key(b.title) for b in books)
     unique = sorted(
         (b for b in books if counts[title_key(b.title)] == 1), key=lambda b: b.library_book_id
@@ -100,7 +100,7 @@ def summary_lines(basis: Basis, reports: Sequence[LibraryReport], seconds: float
             "",
             f"### {LIBRARY_NAMES.get(r.code, r.code)} `{r.code}`",
             "",
-            f"추천 가능한 책 {s.pool:,}권, 서명이 겹쳐 뺀 책 {s.excluded:,}권, "
+            f"추천 가능한 책 {s.pool:,}권, 도서명이 겹쳐 뺀 책 {s.excluded:,}권, "
             f"표본 {len(s.books)}권, 질의 {len(r.queries):,}개",
             "",
             *table_lines(summarize(r.new), summarize(r.base)),

@@ -84,7 +84,7 @@ function render(item) {
   if (picked.some(b => b.by !== 'user')) sec.append(confirm);
   const fold = el('details'); fold.open = sec.dataset.open === '1';
   fold.ontoggle = () => { sec.dataset.open = fold.open ? '1' : ''; };
-  fold.append(el('summary', '', `0인 책 ${rest.length}권 (빠진 책이 있는지 서명만 훑어본다)`));
+  fold.append(el('summary', '', `0인 책 ${rest.length}권 (빠진 책이 있는지 도서명만 훑어본다)`));
   for (const book of rest) {
     const row = el('div', 'row');
     const title = el('span', 't', `${book.stage === 'pool' ? '[보충] ' : ''}${book.title} / ${book.author} · ${book.category || ''}`);

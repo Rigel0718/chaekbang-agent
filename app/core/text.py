@@ -7,12 +7,12 @@
 - 비교용 `compact`, `compact_sql`: 맞춰 볼 때만 쓴다. NFC로 맞추고, 전각 영문·숫자·기호를 반각으로
   바꾸고, 모든 공백을 지우고, 소문자로 바꾼다. 화면에 보이지 않는다. 한국어는 띄어쓰기 표기가 자주
   달라서 공백을 지우고 비교한다. SQL 쪽은 마이그레이션이 만드는 `ko_compact` 함수 하나다. 키워드
-  검색 칸(서명·부제·시리즈·저자·소개)의 비교용 값은 DB가 이 함수로 계산해 저장하는 생성 열
+  검색 칸(도서명·부제·시리즈·저자·소개)의 비교용 값은 DB가 이 함수로 계산해 저장하는 생성 열
   (`<칸>_compact`, `compact_computed`)이고 코드는 쓰지 않는다. 규칙을 바꾸면 함수만 바꿔서는 저장된
   값이 그대로라, 새 리비전에서 열을 지우고 다시 만든다.
 - 이름 맞춤 `match_key`: 사람·단체 이름과 시리즈명을 맞출 때 쓴다. 비교용에서 글자·숫자가 아닌 것을
   모두 지운다(`J.K. Rowling` → `jkrowling`). 코드가 계산해 저장하므로 SQL 쪽 규칙은 없다.
-  서명 찾기에는 쓰지 않는다. 서명에서는 문장부호가 뜻을 가른다(`C++`, `3.1 운동`).
+  도서명 찾기에는 쓰지 않는다. 도서명에서는 문장부호가 뜻을 가른다(`C++`, `3.1 운동`).
 
 NFKC는 쓰지 않는다. 한글 호환 자모(`ㄱ` U+3131)를 조합형 자모로 바꿔 자모 키(`데미ㅇ`)가 깨진다.
 전각은 U+FF01~U+FF5E를 U+0021~U+007E로 옮기는 표 하나로 바꾼다(전각 공백은 공백 목록에 있다).
@@ -21,8 +21,8 @@ Python의 `\\s`와 PostgreSQL의 `\\s`는 다르다. PostgreSQL은 줄바꿈 없
 않는다. 그래서 두 쪽 모두 아래의 같은 문자 목록을 쓰고, `tests/core/test_text.py`가 DB에서 비교한다.
 대소문자도 PostgreSQL의 `lower`·`ILIKE`와 맞추려고 `casefold`가 아니라 `lower`를 쓴다.
 
-- `strip_edition`: 찾기용으로 서명의 판본·묶음 표기(`(완전판)`, `[예스리커버]`, `+ 엽서 3종`)를
-  지운다. 이용자는 이 표기를 말하지 않는다. 저장하지 않고 화면의 서명도 바꾸지 않는다.
+- `strip_edition`: 찾기용으로 도서명의 판본·묶음 표기(`(완전판)`, `[예스리커버]`, `+ 엽서 3종`)를
+  지운다. 이용자는 이 표기를 말하지 않는다. 저장하지 않고 화면의 도서명도 바꾸지 않는다.
 - `jamo`, `jamo_sql`, `jamo_starts`: 찾기와 자동완성의 비교용. 한글 음절을
   호환 자모로 풀어 조합 중인 입력(`데미ㅇ`)과 한 글자 오타(`데미얀`)를 비교할 수 있게 한다.
   겹받침과 이중 모음도 나눈다. 두벌식에서 `ㅘ`는 `ㅗ`, `ㅏ`를 차례로 쳐서 만들기 때문이다.
@@ -33,7 +33,7 @@ Python의 `\\s`와 PostgreSQL의 `\\s`는 다르다. PostgreSQL은 줄바꿈 없
 - `add_to_number`: 번호의 끝 숫자를 늘린다(`EM00009` → `EM00010`). 회원번호와 등록번호를 자동으로
   매길 때 쓴다.
 - `kdc_key`: 분류기호 표기를 KDC 숫자 문자열(`813.7`)로 맞춘다.
-- `korean_order`: 서명 정렬 순서(가나다). 기호·공백, 숫자, 한글, 영문 순서이고 영문은 대소문자를
+- `korean_order`: 도서명 정렬 순서(가나다). 기호·공백, 숫자, 한글, 영문 순서이고 영문은 대소문자를
   가리지 않는다(같으면 소문자 먼저). 숫자는 글자 순서다(`가나다 10` < `가나다 2`). DB 기본 collation
   (`en_US.utf8`)은 한글이 가나다순이 아니어서, 정렬할 때만 ICU `ko-x-icu`를 건다. ORDER BY 키에만
   쓰고 비교·검색(`=`, `LIKE`, 자모 키, 유사도)에는 쓰지 않는다. collation이 있는지는 마이그레이션이
@@ -48,7 +48,7 @@ from sqlalchemy import ColumnElement, Computed, func
 JAMO_FUNCTION = "ko_jamo"  # 마이그레이션이 만드는 SQL 함수
 JAMO_STARTS_FUNCTION = "ko_jamo_starts"  # 찾기 키 생성 열이 쓰는 SQL 함수
 COMPACT_FUNCTION = "ko_compact"  # 비교용 맞추기 SQL 함수. 맞춘 값 생성 열과 `compact_sql`이 쓴다
-KOREAN_COLLATION = "ko-x-icu"  # 서명 정렬 순서. PostgreSQL ICU collation
+KOREAN_COLLATION = "ko-x-icu"  # 도서명 정렬 순서. PostgreSQL ICU collation
 
 # 보이는 공백: 저장할 때는 공백 하나로, 비교할 때는 지운다.
 SPACE_CLASS = r"\s "
@@ -96,7 +96,7 @@ def compact_computed(source: str) -> Computed:
 
 
 def korean_order(expr: ColumnElement) -> ColumnElement:
-    """서명 정렬 순서(가나다)의 정렬 키. ORDER BY에만 쓴다. 비교·검색에는 쓰지 않는다."""
+    """도서명 정렬 순서(가나다)의 정렬 키. ORDER BY에만 쓴다. 비교·검색에는 쓰지 않는다."""
     return expr.collate(KOREAN_COLLATION)
 
 
@@ -201,7 +201,7 @@ _EDITION = tuple(re.compile(pattern) for pattern in EDITION_PATTERNS)
 
 
 def strip_edition(value: str) -> str:
-    """판본·묶음 표기를 지운 서명(`clean_spaces` 적용). 지워서 비면 원래 서명이다. `C++`는 둔다."""
+    """판본·묶음 표기를 지운 도서명(`clean_spaces` 적용). 지워서 비면 원래 값이다. `C++`는 둔다."""
     cleaned = clean_spaces(value)
     stripped = cleaned
     for pattern in _EDITION:
@@ -212,7 +212,8 @@ def strip_edition(value: str) -> str:
 def jamo_starts(value: str) -> list[str]:
     """낱말 시작 키: 낱말마다 그 낱말부터 끝까지를 공백 없이 이은 자모 키.
 
-    판본·묶음 표기를 지운 서명으로 만든다(`strip_edition`). 첫 값은 `jamo(strip_edition(value))`다.
+    판본·묶음 표기를 지운 도서명으로 만든다(`strip_edition`). 첫 값은
+    `jamo(strip_edition(value))`다.
     `최소한의 한국사 (개정판)` → `[jamo("최소한의한국사"), jamo("한국사")]`. 찾기 키 생성 열의
     규칙이고 SQL 쪽은 `ko_jamo_starts`다.
     """

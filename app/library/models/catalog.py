@@ -43,7 +43,7 @@ OFFICIAL_ONLY_FIELDS = (
     "subtitle",
     "table_of_contents",
     "series_name",
-    "external_source",  # 서명·저자의 출처
+    "external_source",  # 도서명·저자의 출처
     "cover_source",  # 표지 URL의 출처(`Book.cover_source`)
     "external_url",
     "external_category",
@@ -95,7 +95,7 @@ class LibraryBook(TimestampMixin, Base):
     isbn: Mapped[str | None] = mapped_column(CHAR(13))
     title: Mapped[str] = mapped_column(String(500))
     author: Mapped[str] = mapped_column(String(300))
-    # 서명·저자 찾기 키(`app/core/text.py`의 `jamo_starts`). DB가 계산하고 코드는 쓰지 않는다
+    # 도서명·저자 찾기 키(`app/core/text.py`의 `jamo_starts`). DB가 계산하고 코드는 쓰지 않는다
     title_jamo_starts: Mapped[list[str] | None] = mapped_column(
         ARRAY(Text), Computed(f"{JAMO_STARTS_FUNCTION}(title)", persisted=True)
     )

@@ -229,10 +229,10 @@ async def test_existing_official_not_changed(
     session: AsyncSession, yes24: FakeYes24, library_a: Tenant
 ) -> None:
     """[catalog/book-enrichment] 공식 서지 만들기 (이미 있는 공식 서지는 고치지 않음)"""
-    await add_book(session, title="원래 공식 서명")
+    await add_book(session, title="원래 공식 도서명")
     await _held(session, library_a.id)
     await enrich(session, yes24.client(), retry_failed=True)
-    assert (await _official(session))["title"] == "원래 공식 서명"
+    assert (await _official(session))["title"] == "원래 공식 도서명"
 
 
 # --- 저장하지 않는 값 ---
