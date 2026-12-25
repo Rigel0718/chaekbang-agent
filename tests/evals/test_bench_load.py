@@ -117,18 +117,18 @@ async def test_first_loaded_values_stay(
     session: AsyncSession, test_db: str, tmp_path: Path
 ) -> None:
     """[platform/bench-collection] 서비스와 같은 스키마로 싣기 / 먼저 실은 값을 둠"""
-    put(tmp_path, "L1", [d4l_item(A, bookname="첫째 서명")])
-    put(tmp_path, "L2", [d4l_item(A, bookname="둘째 서명")])
+    put(tmp_path, "L1", [d4l_item(A, bookname="첫째 도서명")])
+    put(tmp_path, "L2", [d4l_item(A, bookname="둘째 도서명")])
     await load(session, tmp_path, allowed=test_db)
     assert await rows(session, "SELECT title, external_source FROM books") == [
-        ("첫째 서명", "data4library")
+        ("첫째 도서명", "data4library")
     ]
     titles = await rows(
         session,
         "SELECT l.name, lb.title FROM library_books lb JOIN libraries l ON l.id = lb.library_id"
         " ORDER BY l.name",
     )
-    assert [title for _, title in titles] == ["첫째 서명", "둘째 서명"]
+    assert [title for _, title in titles] == ["첫째 도서명", "둘째 도서명"]
 
 
 async def test_holding_per_call_number(session: AsyncSession, test_db: str, tmp_path: Path) -> None:

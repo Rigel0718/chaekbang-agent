@@ -279,7 +279,7 @@ async def test_candidates_of_children_seed(session: AsyncSession, library_a: Ten
 
 
 def _card(key: str) -> Card:
-    return Card(key, f"서명 {key}", "저자", "분류", "서가", f"{key}의 소개 전문")
+    return Card(key, f"도서명 {key}", "저자", "분류", "서가", f"{key}의 소개 전문")
 
 
 def test_similar_draft_is_recorded(tmp_path: Path) -> None:
@@ -297,10 +297,10 @@ def test_history_review_page_shows_base_books(tmp_path: Path) -> None:
     apply_draft(labels, "h01", ["a", "b"], {"a": 1})
     item = RelatedItem("h01", "기록1 + 기록2", False, "tune", (_card("기록1"), _card("기록2")))
     data = page_data(labels, [(item, [_card("a"), _card("b")])])
-    assert [base["title"] for base in data[0]["bases"]] == ["서명 기록1", "서명 기록2"]
+    assert [base["title"] for base in data[0]["bases"]] == ["도서명 기록1", "도서명 기록2"]
     assert data[0]["bases"][1]["description"] == "기록2의 소개 전문"
     page = render_page(data)
-    assert "기록1의 소개 전문" in page and "서명 a" in page
+    assert "기록1의 소개 전문" in page and "도서명 a" in page
     assert page.index("item.bases") < page.index("for (const book of picked")  # 후보 위에 그린다
 
 
@@ -383,7 +383,7 @@ def test_supplement_only_sample(tmp_path: Path) -> None:
 
 
 def test_old_variants_keep_title_order() -> None:
-    """`improve-similar-books` design D5: 제품 기본값이 바뀌어도 옛 변형은 세목 안 서명 순이다."""
+    """`improve-similar-books` design D5: 제품 기본값이 바뀌어도 옛 변형은 세목 안 도서명 순이다."""
     orders = {name: variant.settings.kdc_order for name, variant in SIMILAR_VARIANTS.items()}
     assert orders.pop("sim-rrf-kdcv") == "vector"
     assert orders["sim-rrf"] == "title" and set(orders.values()) == {"title"}

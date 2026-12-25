@@ -1,6 +1,6 @@
 """벤치 비슷한 책 어울림: uv run python -m evals.bench_eval.similar pool|apply|review|score
 
-같은 KDC 세목 안의 순서(서명 순, 내용 순)를 실제 크기의 도서관에서 어울림 라벨로 비교한다.
+같은 KDC 세목 안의 순서(도서명 순, 내용 순)를 실제 크기의 도서관에서 어울림 라벨로 비교한다.
 LLM, 외부 API, 임베딩 서버를 쓰지 않는다(저장된 벡터만 읽는다).
 
     uv run python -m evals.bench_eval.similar pool                      # 기준 책과 라벨 대상
@@ -58,7 +58,7 @@ FIRST_ROUND = (1217, 15)  # 1차 채점의 기준 책(씨앗 값, 권수)
 
 # 비교할 설정. 첫 설정이 기준이다. 제품 기본값이 바뀌어도 이름의 뜻이 같게 순서를 직접 적는다
 SETTINGS: Mapping[str, SimilarSettings] = {
-    "서명 순": SimilarSettings(kdc_order="title"),
+    "도서명 순": SimilarSettings(kdc_order="title"),
     "내용 순": SimilarSettings(kdc_order="vector"),
 }
 

@@ -3,7 +3,7 @@
 채움(`enrichment.py`)은 세 출처를 모두 불러 필드별로 합치고, 여기는 순서대로 불러 먼저 찾은 출처에서
 멈춘다. 찾은 값은 그 출처의 값만 쓴다(`sources.merge`에 출처 하나만 넣는다).
 
-- ISBN: YES24 → 카카오 → 정보나루. 같은 ISBN13의 서명과 저자를 준 첫 출처에서 끝난다.
+- ISBN: YES24 → 카카오 → 정보나루. 같은 ISBN13의 도서명과 저자를 준 첫 출처에서 끝난다.
 - 제목: YES24 상품 검색 → 카카오 제목 검색. 검색은 다른 책도 돌려주므로(YES24는 검색어를 스스로
   고치기도 한다) 코드가 제목과 저자로 거른다. 정보나루 제목 검색은 표지와 소개가 없어 쓰지 않는다.
 
@@ -149,7 +149,7 @@ def pick_books(title: str, author: str | None, books: Sequence[FoundBook]) -> Se
 def _found(
     isbn: str, *, yes24: Sequence[Yes24Item] = (), kakao: Sequence[KakaoRecord] = (), d4l=()
 ) -> FoundBook | None:
-    """출처 하나의 결과에서 그 ISBN의 책. 서명이나 저자가 없으면 None이다."""
+    """출처 하나의 결과에서 그 ISBN의 책. 도서명이나 저자가 없으면 None이다."""
     values = merge(isbn, d4l, kakao, yes24)
     return FoundBook(isbn, values) if isinstance(values, OfficialValues) else None
 

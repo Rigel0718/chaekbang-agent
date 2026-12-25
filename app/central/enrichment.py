@@ -108,7 +108,7 @@ async def _process(
         await targets.mark(isbn, LookupOutcome.MISMATCH)
         result.mismatch += 1
     elif isinstance(found, LookupOutcome):
-        # 서명·저자는 필수다. 기관 값으로 채우지 않고 공식 서지를 만들지 않는다.
+        # 도서명·저자는 필수다. 기관 값으로 채우지 않고 공식 서지를 만들지 않는다.
         await targets.mark(isbn, LookupOutcome.NOT_FOUND)
         result.not_found += 1
     else:

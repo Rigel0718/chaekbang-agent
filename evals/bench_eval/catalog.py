@@ -3,7 +3,7 @@
 규칙 검사(`evals/librarian/checks.py`)는 이 객체만 본다.
 - 상태: 대출 가능 사본이 있으면 AVAILABLE, 대출 중 사본만 있으면 ON_LOAN, 그 밖(분실·훼손·제적만)은
   LOST_ONLY(추천 불가). 추천 가능은 추천 후보 함수(`get_candidates`)의 `recommendable`과 같다.
-- 글: 표시 서명·부제·시리즈·저자·소개(공식 값 먼저, 없으면 기관 값)를 줄로 이은 것.
+- 글: 표시 도서명·부제·시리즈·저자·소개(공식 값 먼저, 없으면 기관 값)를 줄로 이은 것.
 - 어린이 도서: 그 기관의 `library_book_audiences`가 children인 책.
 """
 

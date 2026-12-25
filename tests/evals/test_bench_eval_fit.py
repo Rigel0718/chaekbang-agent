@@ -123,7 +123,7 @@ async def test_anything_is_not_scored(session: AsyncSession) -> None:
 
 @pytest.mark.parametrize("field", ["cards", "picks"])
 async def test_changed_collection_stops(session: AsyncSession, field: str) -> None:
-    """소장 도서가 달라짐: 저장된 카드나 기준 책의 서명이 다르거나 id가 없으면 멈춘다."""
+    """소장 도서가 달라짐: 저장된 카드나 기준 책의 도서명이 다르거나 id가 없으면 멈춘다."""
     library_id, ids = await library(session)
     for book in (
         {"library_book_id": ids["여행 동화 0"], "title": "다른 책"},

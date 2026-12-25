@@ -2,15 +2,15 @@
 
 표본은 실제 YES24 서지지만 잡지, 수험서, 고등학습서가 섞여 있어 작은도서관 소장 도서와 다르다.
 그래서 주제 시나리오는 표본에 그 주제가 있을 만한 것으로 고르고, 기대는 조건으로 쓴다.
-`{no_description_title}`은 적재한 표본에서 소개를 지운 책의 서명으로, `{shelved_title}`은 서가
-위치를 따로 둔 책의 서명으로 바뀐다.
+`{no_description_title}`은 적재한 표본에서 소개를 지운 책의 도서명으로, `{shelved_title}`은 서가
+위치를 따로 둔 책의 도서명으로 바뀐다.
 
 안내 시나리오(`Expect.GUIDE`)는 평가 안내(`evals/librarian/guide.py`)와 고정한 날짜(2026-11-11
 수요일 14:00)를 기준으로 쓴다. `contains`의 항목은 모두 답에 있어야 하고, 튜플 항목은 그중 하나만
 있으면 된다.
 
 관련 책 시나리오(`Expect.RELATED`)는 `selected`의 책을 고른 턴(LLM 없음)으로 시작할 수 있다.
-`{children_title}`은 표본의 어린이 도서 하나의 서명으로 바뀐다. `related`는 마지막 턴에서 관련 책
+`{children_title}`은 표본의 어린이 도서 하나의 도서명으로 바뀐다. `related`는 마지막 턴에서 관련 책
 tool을 부를 모양이다: `book`은 고른 책·찾은 책의 id로, `empty`는 id 없이(null).
 
 큐레이션 시나리오(`add-approval-flow`)는 `curation`으로 게시본을 넣거나(`published`) 비운다(`none`).
@@ -36,7 +36,7 @@ class Expect(StrEnum):
     NO_MATCH = "no_match"  # 추천이 없고 희망도서 안내 표시가 켜짐
     NO_DESCRIPTION = "no_description"  # 소개 정보가 없다고 답함
     ANY = "any"  # 규칙 검사만 본다
-    ONE_BOOK = "one_book"  # 추천에 서명으로 찾은 책(`{shelved_title}`)이 아닌 책이 없음
+    ONE_BOOK = "one_book"  # 추천에 도서명으로 찾은 책(`{shelved_title}`)이 아닌 책이 없음
     GUIDE = "guide"  # 답 문장이 contains를 모두 담고 absent를 담지 않음
     RELATED = "related"  # 관련 책 tool을 related 모양으로 부르고, 추천이 그 결과 안에 있음
     # 추천이 없고 희망도서 안내 표시가 켜짐, 또는 추천한 책의 서지가 모두 topic 낱말을 담음
@@ -99,7 +99,7 @@ GUIDE_UNKNOWN = "[agent/librarian] 등록되지 않은 안내는 지어내지 �
 GUIDE_PHONE = "031-000-0000"  # evals/librarian/guide.py의 가상 대표 연락처
 TIME_PATTERN = r"\d{1,2}\s*시|\d{1,2}:\d{2}"
 RELATED = "[agent/librarian] 관련 책 요청에 답함"
-ONE_BOOK = "[agent/librarian] 맞는 책이 여럿이면 여러 권 / 서명으로 찾은 한 권"
+ONE_BOOK = "[agent/librarian] 맞는 책이 여럿이면 여러 권 / 도서명으로 찾은 한 권"
 TOPIC = "[agent/librarian] 주제 요청에 답함"
 CURATION = "[agent/librarian] 큐레이션 질문에 답함"
 CURATION_TITLE = "가을에 읽는 이달의 추천"  # 게시본 제목(evals/librarian/curation.py)

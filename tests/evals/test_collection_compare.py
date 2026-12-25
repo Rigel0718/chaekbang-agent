@@ -66,13 +66,13 @@ def _files(tmp_path: Path) -> tuple[Path, Path]:
 
 
 def test_counts(tmp_path: Path) -> None:
-    """[platform/experiment-collection] 비교 수치 (찾은 출처, 서명 일치, 지은이, 어린이)"""
+    """[platform/experiment-collection] 비교 수치 (찾은 출처, 도서명 일치, 지은이, 어린이)"""
     summary = summarize(load_books(*_files(tmp_path)))
     assert summary["책"] == 3
     assert summary["찾은 출처"] == {"셋 다": 1, "카카오 없음": 1, "아직 받지 않음": 1}
     # 판본 표기를 지우면 `강아지똥 (개정판)`과 `강아지똥`이 같다
-    assert summary["서명 일치"]["정보나루-YES24"] == (2, 2)
-    assert summary["서명 일치"]["YES24-카카오"] == (1, 1)
+    assert summary["도서명 일치"]["정보나루-YES24"] == (2, 2)
+    assert summary["도서명 일치"]["YES24-카카오"] == (1, 1)
     # `J.K. 롤링`과 `조앤 K. 롤링`은 지은이 수가 같고 키가 다르다(다른 음역 의심)
     assert summary["지은이"]["정보나루"] == {"같음": 1, "다른 음역 의심": 1, "비교": 2}
     assert summary["KDC 있음"] == 2 and summary["부가기호 있음"] == 2
@@ -88,7 +88,7 @@ def test_counts(tmp_path: Path) -> None:
 
 
 def test_no_values_in_output(tmp_path: Path) -> None:
-    """[platform/experiment-collection] 비교 수치 (건수만 내고 서명·소개를 내지 않는다)"""
+    """[platform/experiment-collection] 비교 수치 (건수만 내고 도서명·소개를 내지 않는다)"""
     text = json.dumps(summarize(load_books(*_files(tmp_path))), ensure_ascii=False)
     for value in ("강아지똥", "롤링", "긴 소개", "다른 책"):
         assert value not in text

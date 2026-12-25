@@ -16,7 +16,7 @@ TITLES = ("달빛 정원", "바다 건너 편지", "작은 숲의 노래", "고�
 
 
 def books(n: int = 40) -> list[Book]:
-    return [Book(i, f"서명{i:03d} 이야기", f"저자{i} 저") for i in range(1, n + 1)]
+    return [Book(i, f"도서명{i:03d} 이야기", f"저자{i} 저") for i in range(1, n + 1)]
 
 
 def test_same_sample() -> None:
@@ -30,7 +30,7 @@ def test_same_sample() -> None:
 
 
 def test_duplicate_titles_excluded() -> None:
-    """서명이 겹치는 책: 판본 표기만 다른 같은 서명의 두 권은 표본에 없고 뺀 수에 들어간다."""
+    """도서명이 겹치는 책: 판본 표기만 다른 같은 도서명의 두 권은 표본에 없고 뺀 수에 들어간다."""
     pool = [*books(5), Book(100, "데미안", "헤세"), Book(101, "데미안 (완전판)", "헤세")]
     sample = search.pick_sample(pool, 300, 1, "11134717")
     assert {b.library_book_id for b in sample.books} == {1, 2, 3, 4, 5}
@@ -48,7 +48,7 @@ async def _library(session: AsyncSession) -> int:
 
 
 async def test_queries_reuse_catalog_search(session: AsyncSession) -> None:
-    """질의 규칙 재사용: 표본 책의 질의가 서명·저자 찾기 평가의 질의 만들기와 같다."""
+    """질의 규칙 재사용: 표본 책의 질의가 도서명·저자 찾기 평가의 질의 만들기와 같다."""
     library_id = await _library(session)
     report = await search.evaluate_library(
         session, "11134717", library_id, size=300, seed=BASIS.seed
@@ -91,7 +91,7 @@ async def test_runs_without_llm(session: AsyncSession, tmp_path: Path) -> None:
 
 
 async def test_answers_cover_the_whole_library(session: AsyncSession) -> None:
-    """표본 밖의 책, 저자에만 든 낱말, 다른 기관의 책: 이 기관의 서명만, 표본에 없어도 정답이다."""
+    """표본 밖의 책, 저자에만 든 낱말, 다른 기관의 책: 이 기관 도서명만, 표본에 없어도 정답이다."""
     library_id = await _library(session)
     other_id = (await add_library(session, name="검색 [벤치 148075]"))["id"]
     ids = {}

@@ -45,7 +45,7 @@ class Answers:
     last_year: int
     children_this_month: int
     busy_fields: tuple[str, ...]  # 최근 3개월 대출 1위 분야(동점 모두)
-    top_titles: tuple[str, ...]  # 최근 3개월 가장 많이 빌린 책(동점 모두, 표시 서명)
+    top_titles: tuple[str, ...]  # 최근 3개월 가장 많이 빌린 책(동점 모두, 표시 도서명)
     top_loans: int
     dormant_members: int  # 필요한 기능 참고값
     new_members: int  # 필요한 기능 참고값

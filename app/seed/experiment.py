@@ -17,7 +17,7 @@
   책은 서가 위치(`apply_file_row`).
 - 청구기호는 비워 둔다. KDC는 공식 서지(정보나루)에만 있고 기관 값으로 지어내지 않는다. 회원, 대출,
   도서관 안내는 만들지 않는다.
-- 고른 출처 모두 서명·저자가 없는 책은 넣지 않는다. 순서 번호는 비워 둔 채 다음 책으로 가서 다른
+- 고른 출처 모두 도서명·저자가 없는 책은 넣지 않는다. 순서 번호는 비워 둔 채 다음 책으로 가서 다른
   책의 등록번호(책 키)가 밀리지 않는다.
 - 다시 돌려도 같은 결과다. 있는 행은 찾아서 건너뛰고 고치지 않는다. 가상 기관 밖은 건드리지 않는다.
 - 지우기(`purge_experiment`)는 가상 기관과 그 기관만 참조하던 공식 서지를 지운다. 출처를 바꿔 다시
@@ -124,7 +124,7 @@ def _payload(row: dict[str, Any], source: str, key: str) -> list[dict[str, Any]]
 
 
 def official_values(collection: Collection, item: Yes24Item) -> OfficialValues | None:
-    """그 책의 공식 서지 값. 고른 출처 모두 서명·저자가 없으면 None이다."""
+    """그 책의 공식 서지 값. 고른 출처 모두 도서명·저자가 없으면 None이다."""
     if collection.sources is None:
         return from_yes24(item)
     isbn = _isbn(item)
@@ -193,7 +193,7 @@ async def _library_book(
 ) -> tuple[LibraryBook, bool]:
     """(기관 도서, 새로 만들었는지).
 
-    ISBN이 있으면 (기관, ISBN), 없으면 (기관, 서명, 저자)로 찾는다.
+    ISBN이 있으면 (기관, ISBN), 없으면 (기관, 도서명, 저자)로 찾는다.
     """
     statement = select(LibraryBook).where(LibraryBook.library_id == library_id)
     if isbn is not None:
@@ -289,7 +289,7 @@ async def seed_experiment(
             counts["holdings"][0] += 1
     await session.flush()
     report |= {table: (made, skipped) for table, (made, skipped) in counts.items()}
-    report["missing_books"] = (missing, 0)  # 고른 출처 모두 서명·저자가 없어 넣지 않은 책
+    report["missing_books"] = (missing, 0)  # 고른 출처 모두 도서명·저자가 없어 넣지 않은 책
     return report
 
 

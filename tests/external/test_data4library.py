@@ -108,9 +108,9 @@ def test_kdc_is_normalized() -> None:
     ],
 )
 def test_split_title(bookname: str, title: str, subtitle: str | None) -> None:
-    """[catalog/bibliographic-sources] 정보나루 서명 정리 / 부제가 붙은 서명, 부제 안의 쉼표,
+    """[catalog/bibliographic-sources] 정보나루 도서명 정리 / 부제가 붙은 도서명, 부제 안의 쉼표,
 
-    대등 서명, 하이픈 부제, 괄호 관제, 나누지 않는 쌍점
+    대등 도서명, 하이픈 부제, 괄호 관제, 나누지 않는 쌍점
     """
     assert split_title(bookname) == (title, subtitle)
 
@@ -125,7 +125,7 @@ def test_split_title(bookname: str, title: str, subtitle: str | None) -> None:
     ],
 )
 def test_volume_is_appended(volume: str, title: str) -> None:
-    """[catalog/bibliographic-sources] 정보나루 서명 정리 / 권 붙이기, 숫자가 아닌 권"""
+    """[catalog/bibliographic-sources] 정보나루 도서명 정리 / 권 붙이기, 숫자가 아닌 권"""
     assert split_title("고양이 해결사 깜냥", volume)[0] == title
     book = parse_book(d4l_book(VALID_ISBN, bookname="고양이 해결사 깜냥", vol=volume))
     assert book.title == title
@@ -231,7 +231,7 @@ async def test_success_request_is_not_logged(caplog: pytest.LogCaptureFixture) -
 def test_real_response_shapes() -> None:
     """[catalog/bibliographic-sources] 정보나루 응답 해석 (확인 호출로 본 꼴, 2026-11-16)
 
-    서명 끝의 공백, 부제가 붙은 서명, 해만 있는 출간일, `지음;… 옮김`·`글·그림 ;… 옮김` 꼴 저자.
+    도서명 끝의 공백, 부제가 붙은 도서명, 해만 있는 출간일, `지음;… 옮김`·`글·그림 ;… 옮김` 꼴 저자.
     """
     book = parse_book(
         d4l_book(

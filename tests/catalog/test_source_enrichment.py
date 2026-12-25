@@ -93,7 +93,7 @@ async def test_creates_official_from_three_sources(
     assert (result.enriched, result.not_found, result.mismatch) == (1, 0, 0)
     assert await _status(session, held) == "enriched"
     book = await _official(session)
-    assert (book["title"], book["subtitle"]) == ("강아지똥", None)  # YES24 서명·부제
+    assert (book["title"], book["subtitle"]) == ("강아지똥", None)  # YES24 도서명·부제
     assert book["author"] == "권정생 글/정승각 그림"
     assert book["external_source"] == "yes24"
     assert book["list_price"] == 14000
@@ -215,7 +215,7 @@ async def test_subtitle_in_response(
 ) -> None:
     """[catalog/book-enrichment] 공식 서지 만들기 / 추가 서지 조회"""
     held = await _held(session, library_a.id)
-    _absent(sources, VALID_ISBN, "yes24")  # 정보나루 서명에서 나눈 부제
+    _absent(sources, VALID_ISBN, "yes24")  # 정보나루 도서명에서 나눈 부제
     await enrich_sources(session, sources)
     body = (await admin_client.get(f"/library-books/{held['id']}")).json()
     assert body["subtitle"] == "권정생 그림책"

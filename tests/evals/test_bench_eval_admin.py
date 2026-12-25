@@ -223,7 +223,7 @@ def test_summary_head() -> None:
 
 
 def test_title_with_comma_found() -> None:
-    """동점 1위: 쉼표가 든 서명도 답에 그대로 있으면 있어야 할 값을 찾는다."""
+    """동점 1위: 쉼표가 든 도서명도 답에 그대로 있으면 있어야 할 값을 찾는다."""
     target = item("top-book", replace(ANSWERS, top_titles=("니자이나리, 찾지 않는 이름들",)))
     call = ToolCallRecord("get_loan_stats", {}, False, {"loans": 3})
     answer = turn("《니자이나리, 찾지 않는 이름들》이 3회로 가장 많아요.", calls=[call])

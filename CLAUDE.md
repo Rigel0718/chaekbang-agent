@@ -93,12 +93,12 @@ uv run python scripts/embedding_search.py "질의" --sample  # 임베딩 확인:
 uv run python scripts/rebuild_contributors.py         # 운영자: 기여자·저자 키를 지금 규칙으로 (--check는 차이만)
 uv run python scripts/create_operator.py --login-id ops  # 운영자: 현황판 계정 (비밀번호는 실행 중 입력, 만드는 API 없음)
 uv run python scripts/create_library.py --name "…" --prefix demo  # 운영자: 새 기관·첫 계정 둘·운영 시간 처음 값 (비밀번호는 실행 중 입력, --loan-days)
-uv run python -m evals.catalog_search        # 서명·저자 찾기 평가 (표본 필요, LLM 없음)
+uv run python -m evals.catalog_search        # 도서명·저자 찾기 평가 (표본 필요, LLM 없음)
 uv run python -m evals.conversation           # 대화 추천 평가 (LLM 호출, 승인 먼저. 실험용 도서·임베딩 서버 필요)
 uv run python -m evals.admin_agent            # 운영 에이전트 분석 질문 평가 (LLM 호출, 승인 먼저. 가상 기관, 임베딩 서버 없음)
 uv run python -m evals.admin_agent.langfuse_upload <실행 폴더> …  # 저장된 운영 평가를 Langfuse에 올리기 전 미리 보기 (LLM 없음. 보내기는 --group langfuse와 --upload, 승인 먼저)
 uv run python -m evals.bench.report           # 벤치용 도서 요약: 벤치용 DB(chaekbang_bench)의 겹침과 적재 숫자 (읽기만. 받기·싣기는 정보나루 호출이라 승인 먼저)
-uv run python -m evals.bench_eval search      # 벤치 두 기관 서명·저자 찾기 평가 (LLM 없음, 벤치용 DB 트랜잭션 되돌림)
+uv run python -m evals.bench_eval search      # 벤치 두 기관 도서명·저자 찾기 평가 (LLM 없음, 벤치용 DB 트랜잭션 되돌림)
 uv run python -m evals.bench_eval admin       # 벤치 운영 분석 평가 (LLM 호출, --dry-run으로 턴 수 먼저, 승인 먼저)
 uv run python -m evals.bench_eval chat        # 벤치 대화 추천 규칙 검사 (LLM 호출, 임베딩 서버 필요, 승인 먼저)
 uv run python -m evals.bench_eval.fit score <실행>  # 저장된 벤치 대화 실행을 어울림 라벨로 채점 (LLM·DB 없음, 순서는 README)
@@ -121,7 +121,7 @@ uv run python -m evals.bench_eval.fit score <실행>  # 저장된 벤치 대화 
 1. **라우터는 얇게, 로직은 service에.** REST API와 에이전트 tool이 같은 service 함수를 호출한다. 라우터에 비즈니스 로직을 넣지 않는다. 패키지마다 같다.
 2. **기관 데이터는 항상 분리한다.** 모든 기관 데이터는 `library_id`로 나눈다. 조회·쓰기·에이전트 tool·자연어 SQL 모두 현재 로그인한 기관 범위를 코드에서 강제한다. 요청 값으로 받은 library_id를 그대로 믿지 않는다. 공식 서지(`books`)는 기관이 쓸 수 없고, 기관의 판단과 입력 값은 기관 도서(`library_books`)에 둔다. 의존 방향은 `features → library → central → core`이고 테스트가 강제한다. 운영자 층(`app/central/`)은 기관 모델과 어린이 구분을 모른다. 어린이 구분은 MVP 작은도서관에 필요한 기관 개별 기능(`app/features/children/`)이고, 공통 코드는 훅으로 사건만 알린다. 운영자 현황판(`app/operator/`)만 예외로 여러 기관을 **집계(수와 시각)로만** 읽고, 회원 값과 대화 문장은 내보내지 않는다. 현황판의 쓰기는 전국 인기 순위 갱신 하나다. 운영자 계정은 기관에 속하지 않고(`operator_users`) 직원 토큰과 서로의 API에서 401이다.
 3. **확정 작업은 승인 흐름을 거친다.** 큐레이션 게시, 구매 요청서 확정은 `draft → pending_approval → approved → (published | confirmed)` 상태를 따르고, 게시본을 내리면 `archived`다. 승인 대기 상태는 DB에 저장하고, 승인 뒤 실행은 에이전트가 아니라 코드가 한다. 연체 안내 양식은 승인 없이 기본 양식을 쓰고 [도서관 안내]에서 고치며, 그 양식으로 만드는 목록은 코드가 계산한다. 되돌릴 수 있는 기관 안 작업(사본 상태)은 에이전트가 제안하고 관리자가 대화에서 확인하면 코드가 실행한다. 밖으로 나가는 일과 게시·확정은 승인 흐름이다. 밖으로 보내는 일(연체 문자)은 승인을 먼저 저장한 뒤 코드가 한 건씩 보내고, 스스로 다시 보내지 않는다. 이용자 쪽 쓰기는 대출·반납과 희망도서 신청만 허용한다.
-4. **소장 도서만 추천한다.** 추천 결과는 항상 해당 기관의 holdings에 있는 책이다. 대출 중이면 표시하고, 없으면 희망도서 신청으로 연결한다. 어린이 요청에는 그 기관에서 어린이 도서로 분류된 책(`library_book_audiences`의 `children`)만 추천하고, 분류가 확실하지 않은 책은 일반 도서로 둔다. 이용자 화면의 [어린이 책] 토글이 꺼져 있으면 주제 검색과 "아무거나"에는 어린이 책을 내지 않는다(서명·저자 찾기와 큐레이션은 예외). 이 규칙은 LLM이 아니라 코드(필터)로 강제한다.
+4. **소장 도서만 추천한다.** 추천 결과는 항상 해당 기관의 holdings에 있는 책이다. 대출 중이면 표시하고, 없으면 희망도서 신청으로 연결한다. 어린이 요청에는 그 기관에서 어린이 도서로 분류된 책(`library_book_audiences`의 `children`)만 추천하고, 분류가 확실하지 않은 책은 일반 도서로 둔다. 이용자 화면의 [어린이 책] 토글이 꺼져 있으면 주제 검색과 "아무거나"에는 어린이 책을 내지 않는다(도서명·저자 찾기와 큐레이션은 예외). 이 규칙은 LLM이 아니라 코드(필터)로 강제한다.
 5. **대출은 이 시스템에서 한다.** 모든 기관이 이용자 화면에서 빌리고 반납한다(화면의 [대출·반납]이 REST로 처리하고 AI 사서에는 쓰기 tool이 없다). 도서는 한 권씩 또는 엑셀·CSV 파일로 등록하고, 담당자가 같은 정보를 두 번 입력하게 만들지 않는다.
 6. **책 정보는 데이터로만 답한다.** 줄거리·저자 정보는 DB나 외부 API 결과를 근거로 하고, LLM이 인용문이나 정보를 지어내지 않게 한다.
 7. **LLM이 할 일과 코드가 할 일을 나눈다.** 금액 계산, 권차 변환, 텍스트·ISBN 정규화, 어린이 도서 분류, 소장 필터는 결정적인 코드로 처리한다. LLM은 의도 파악, 후보 선택과 설명, 애매한 매칭 판단에 쓴다.
@@ -134,7 +134,7 @@ uv run python -m evals.bench_eval.fit score <실행>  # 저장된 벤치 대화 
 - 금액은 `int`(원 단위)로 다룬다. float 금지.
 - ISBN은 하이픈 없는 13자리 문자열로 저장한다.
 - 상태 값은 `StrEnum`으로 정의한다.
-- 서명으로 줄 세우는 코드는 `app/core/text.py`의 `korean_order`(ICU `ko-x-icu`)를 쓴다. DB 기본 collation은 바꾸지 않는다.
+- 도서명으로 줄 세우는 코드는 `app/core/text.py`의 `korean_order`(ICU `ko-x-icu`)를 쓴다. DB 기본 collation은 바꾸지 않는다.
 - 설정은 `app/core/config.py`의 `Settings` 하나다. `.env`에서 읽는 값은 비밀과 설치마다 다른 값(DB 접속, 외부 API 키, 시드 비밀번호, 임베딩 서버 주소·켜기, API 설명서 켜기)뿐이고 `ENV_FIELDS`에 적는다. 나머지(토큰 수명, 세션·실행 상한, LLM 모델, 시간 제한)는 코드값이며 환경변수와 `.env`로 덮이지 않는다. 새 설정은 코드값이 기본이다. 외부 API 키와 DB URL은 코드에 하드코딩하지 않고, `.env.example`을 함께 관리한다.
 - 임베딩 모델 이름과 입력 한도는 `config.py`와 `docker-compose.yml`에 같은 값으로 둔다(테스트가 비교한다).
 - 외부 도서 API의 표지 이미지는 저장하지 않고 원본 URL로만 표시하며, 출처를 함께 보여준다.
@@ -148,6 +148,7 @@ uv run python -m evals.bench_eval.fit score <실행>  # 저장된 벤치 대화 
 세부 규칙과 저장 위치는 `docs/glossary.md`에 있다.
 
 - **"장서"는 쓰지 않는다**: 뜻에 맞게 "소장 도서"(도서관이 가진 책 전체), "도서 목록", "소장 권수"로 쓴다. 실험·벤치·평가에 쓰는 책은 "실험용 도서"·"벤치용 도서"·"평가용 도서"다. 문서, 스펙, 코드 주석, 답변 모두 같다.
+- **"서명"은 쓰지 않는다**: 사인(sign)과 헷갈리므로 책 제목은 "도서명"으로 쓴다. 문서, 스펙, 코드 주석, 답변 모두 같다. 예외는 등록 파일의 머리글("서명" 열도 알아본다), 연체 안내 양식의 자리표시 `{서명}`, 아직 고치지 않은 에이전트 프롬프트와 tool 설명이다.
 - **운영자 층 / 기관 공통 / 기관 개별**: 코드의 세 층(`central` / `library` / `features`).
 - **공식 서지(book)**: 운영자 층의 서지. ISBN이 있는 책만, 세 출처를 필드별로 합친 값. 기관은 쓸 수 없다. 필드마다 출처를 `books.field_sources`에 둔다.
 - **기관 도서(library book)**: 이 도서관의 그 책. 파일·입력 값과 ISBN 없는 책. 공식 서지가 있으면 연결하고 공식 값을 먼저 쓴다. 소개만 기관 값이 먼저다.

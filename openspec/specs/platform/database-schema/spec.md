@@ -7,7 +7,7 @@
 ## Requirements
 
 ### Requirement: 마이그레이션으로 스키마 생성
-시스템은 빈 PostgreSQL 데이터베이스에 마이그레이션을 적용하면 테이블 35개(libraries, staff_users, staff_sessions, operator_users, operator_sessions, books, book_contributors, official_book_embeddings, national_popular_loans, library_books, library_book_audiences, holdings, registration_candidates, members, member_sessions, loans, agent_runs, agent_steps, chat_sessions, chat_messages, recommendation_events, library_guides, library_opening_hours, library_closures, library_guide_entries, book_embeddings, curations, curation_items, book_requests, purchase_requests, purchase_request_items, basket_items, admin_actions, overdue_message_batches, overdue_messages)와 문자열 유사도 확장, 벡터 확장, 한글 자모 분해 SQL 함수, chat_messages의 책 표시 칸과 책 id 칸, books와 library_books의 서명·저자 찾기 키 열, library_books의 저자 키 열, books의 시리즈 키 열을 모두 생성 SHALL 하고, 되돌린 뒤 다시 적용할 수 있어야 한다. 자모 분해 SQL 함수는 코드의 자모 분해 규칙과 같은 결과를 낸다. 찾기 키 열은 DB가 서명·저자에서 계산하는 생성 열이라 코드가 쓰지 않는다. 저자 키 열은 코드가 저장할 때 계산하는 열이고 비워 둘 수 없다(빈 목록은 된다). 시리즈 키 열은 코드가 저장할 때 계산하는 열이고 주지 않으면 빈 목록이다. chat_messages의 책 id 칸은 코드가 저장할 때 정하는 기관 도서 id 목록이고 비워 둘 수 없으며 주지 않으면 빈 목록이다. official_book_embeddings와 book_embeddings의 벡터 열은 1024차원이고 종류 칸은 비어 있을 수 없다. official_book_embeddings는 같은 공식 서지·모델 이름·텍스트 버전·종류의 행을, book_embeddings는 같은 기관 도서·모델 이름·텍스트 버전·종류의 행을 하나만 둘 수 있다. book_contributors는 같은 공식 서지에 같은 순서의 행을 하나만 둘 수 있고 이름과 이름 맞춤 키는 비어 있을 수 없다. curation_items는 같은 기관의 큐레이션과 기관 도서만 가리킨다. members의 전화번호 칸은 비어 있을 수 있고 같은 기관 안에서 같은 번호를 하나만 둘 수 있다. member_sessions는 같은 기관의 회원만 가리키고 회원을 지우면 함께 지워진다. basket_items는 같은 기관의 회원과 기관 도서만 가리키고, 같은 회원·같은 기관 도서의 행을 하나만 둘 수 있으며, 회원이나 기관 도서를 지우면 함께 지워진다. libraries의 연체 안내 양식 칸은 비어 있을 수 있고(기본 양식을 씀), 값이 있으면 1~300자다. book_requests의 서명과 서명 맞춤 키는 비어 있을 수 없고 회원 칸과 구매 요청서 칸은 비어 있을 수 있으며, 구매 요청서 칸은 같은 기관의 요청서만 가리킨다. purchase_request_items는 같은 기관의 요청서만 가리키고, 같은 요청서에 같은 ISBN을 하나만 둘 수 있으며, 권수는 1~10이고 금액 칸은 0 이상이다. operator_users의 로그인 아이디는 비어 있을 수 없고 운영자 계정 안에서 유일하다. operator_sessions는 운영자 계정만 가리키고 토큰 해시는 유일하다. admin_actions는 같은 기관의 사본만 가리키고 사본을 지우면 함께 지워지며, 바꿀 상태는 분실·훼손·제적 중 하나이고 대출을 닫는 작업은 분실뿐이다. members의 문자 수신 거부 칸은 비어 있을 수 없고 주지 않으면 꺼짐이다. overdue_message_batches는 한 기관에 `pending_approval`이나 `approved`인 행을 하나만 둘 수 있다. overdue_messages는 같은 기관의 묶음과 대출만 가리키고, 같은 묶음에 같은 대출을 하나만 둘 수 있으며, 묶음을 지우면 함께 지워진다. registration_candidates는 도서명이나 ISBN 중 하나가 있어야 하고, 같은 기관에 같은 등록번호의 행을 하나만 둘 수 있으며 등록번호가 빈 행은 여럿 둘 수 있다. registration_candidates의 소개 칸은 비어 있을 수 있고(고치지 않음), 값이 있으면 1~800자다.
+시스템은 빈 PostgreSQL 데이터베이스에 마이그레이션을 적용하면 테이블 35개(libraries, staff_users, staff_sessions, operator_users, operator_sessions, books, book_contributors, official_book_embeddings, national_popular_loans, library_books, library_book_audiences, holdings, registration_candidates, members, member_sessions, loans, agent_runs, agent_steps, chat_sessions, chat_messages, recommendation_events, library_guides, library_opening_hours, library_closures, library_guide_entries, book_embeddings, curations, curation_items, book_requests, purchase_requests, purchase_request_items, basket_items, admin_actions, overdue_message_batches, overdue_messages)와 문자열 유사도 확장, 벡터 확장, 한글 자모 분해 SQL 함수, chat_messages의 책 표시 칸과 책 id 칸, books와 library_books의 도서명·저자 찾기 키 열, library_books의 저자 키 열, books의 시리즈 키 열을 모두 생성 SHALL 하고, 되돌린 뒤 다시 적용할 수 있어야 한다. 자모 분해 SQL 함수는 코드의 자모 분해 규칙과 같은 결과를 낸다. 찾기 키 열은 DB가 도서명·저자에서 계산하는 생성 열이라 코드가 쓰지 않는다. 저자 키 열은 코드가 저장할 때 계산하는 열이고 비워 둘 수 없다(빈 목록은 된다). 시리즈 키 열은 코드가 저장할 때 계산하는 열이고 주지 않으면 빈 목록이다. chat_messages의 책 id 칸은 코드가 저장할 때 정하는 기관 도서 id 목록이고 비워 둘 수 없으며 주지 않으면 빈 목록이다. official_book_embeddings와 book_embeddings의 벡터 열은 1024차원이고 종류 칸은 비어 있을 수 없다. official_book_embeddings는 같은 공식 서지·모델 이름·텍스트 버전·종류의 행을, book_embeddings는 같은 기관 도서·모델 이름·텍스트 버전·종류의 행을 하나만 둘 수 있다. book_contributors는 같은 공식 서지에 같은 순서의 행을 하나만 둘 수 있고 이름과 이름 맞춤 키는 비어 있을 수 없다. curation_items는 같은 기관의 큐레이션과 기관 도서만 가리킨다. members의 전화번호 칸은 비어 있을 수 있고 같은 기관 안에서 같은 번호를 하나만 둘 수 있다. member_sessions는 같은 기관의 회원만 가리키고 회원을 지우면 함께 지워진다. basket_items는 같은 기관의 회원과 기관 도서만 가리키고, 같은 회원·같은 기관 도서의 행을 하나만 둘 수 있으며, 회원이나 기관 도서를 지우면 함께 지워진다. libraries의 연체 안내 양식 칸은 비어 있을 수 있고(기본 양식을 씀), 값이 있으면 1~300자다. book_requests의 도서명과 도서명 맞춤 키는 비어 있을 수 없고 회원 칸과 구매 요청서 칸은 비어 있을 수 있으며, 구매 요청서 칸은 같은 기관의 요청서만 가리킨다. purchase_request_items는 같은 기관의 요청서만 가리키고, 같은 요청서에 같은 ISBN을 하나만 둘 수 있으며, 권수는 1~10이고 금액 칸은 0 이상이다. operator_users의 로그인 아이디는 비어 있을 수 없고 운영자 계정 안에서 유일하다. operator_sessions는 운영자 계정만 가리키고 토큰 해시는 유일하다. admin_actions는 같은 기관의 사본만 가리키고 사본을 지우면 함께 지워지며, 바꿀 상태는 분실·훼손·제적 중 하나이고 대출을 닫는 작업은 분실뿐이다. members의 문자 수신 거부 칸은 비어 있을 수 없고 주지 않으면 꺼짐이다. overdue_message_batches는 한 기관에 `pending_approval`이나 `approved`인 행을 하나만 둘 수 있다. overdue_messages는 같은 기관의 묶음과 대출만 가리키고, 같은 묶음에 같은 대출을 하나만 둘 수 있으며, 묶음을 지우면 함께 지워진다. registration_candidates는 도서명이나 ISBN 중 하나가 있어야 하고, 같은 기관에 같은 등록번호의 행을 하나만 둘 수 있으며 등록번호가 빈 행은 여럿 둘 수 있다. registration_candidates의 소개 칸은 비어 있을 수 있고(고치지 않음), 값이 있으면 1~800자다.
 
 #### Scenario: 빈 DB에 upgrade
 - **WHEN** 빈 데이터베이스에 `alembic upgrade head`를 실행하면
@@ -30,8 +30,8 @@
 - **THEN** 비어 있을 수 없는 책 id 칸이 있고, 기존 행의 값은 빈 목록이다
 
 #### Scenario: 찾기 키 열의 자동 계산
-- **WHEN** 기관 도서의 서명을 고치면
-- **THEN** 그 행의 서명 찾기 키가 코드 규칙으로 계산한 새 서명의 키와 같다
+- **WHEN** 기관 도서의 도서명을 고치면
+- **THEN** 그 행의 도서명 찾기 키가 코드 규칙으로 계산한 새 도서명의 키와 같다
 
 #### Scenario: 자모 분해 규칙 일치
 - **WHEN** 겹받침, 이중 모음, 조합 중인 자모, 영문, 숫자가 섞인 문자열들을 코드 규칙과 SQL 함수로 각각 분해하면
@@ -70,8 +70,8 @@
 - **THEN** 저장되고 그 행의 시리즈 키가 빈 목록이다
 
 #### Scenario: 찾기 키 열의 전각·분해형 처리
-- **WHEN** 기관 도서의 서명을 전각 영문이나 분해형 한글로 저장하면
-- **THEN** 그 행의 서명 찾기 키가 반각·완성형으로 적은 같은 서명의 키와 같다
+- **WHEN** 기관 도서의 도서명을 전각 영문이나 분해형 한글로 저장하면
+- **THEN** 그 행의 도서명 찾기 키가 반각·완성형으로 적은 같은 도서명의 키와 같다
 
 #### Scenario: 큐레이션 포함 도서의 기관
 - **WHEN** A 기관 큐레이션의 포함 도서로 B 기관의 기관 도서를 직접 저장하려 하면
@@ -94,7 +94,7 @@
 - **THEN** overdue_notice_templates 테이블이 다시 생기고 그 기관에 그 문장의 확정된 틀이 하나 있으며 libraries의 양식 칸은 없다
 
 #### Scenario: 희망도서 테이블의 저장 계층 규칙
-- **WHEN** book_requests에 서명이 빈 행을, 상태 `ordered`인 행을 직접 저장하려 하면
+- **WHEN** book_requests에 도서명이 빈 행을, 상태 `ordered`인 행을 직접 저장하려 하면
 - **THEN** 데이터베이스가 둘 다 거부한다
 
 #### Scenario: 희망도서의 구매 요청서 칸
@@ -235,7 +235,7 @@
 - **THEN** 데이터베이스가 저장을 거부한다
 
 ### Requirement: 한국어 정렬 규칙 확인
-마이그레이션은 데이터베이스에 서명 정렬 순서에 쓰는 한국어 정렬 규칙이 있는지 MUST 확인하고, 없으면 그 이름과 필요한 조건(ICU를 쓰는 PostgreSQL)을 알리는 오류로 멈춘다. 확인은 테이블과 열을 바꾸지 않는다.
+마이그레이션은 데이터베이스에 도서명 정렬 순서에 쓰는 한국어 정렬 규칙이 있는지 MUST 확인하고, 없으면 그 이름과 필요한 조건(ICU를 쓰는 PostgreSQL)을 알리는 오류로 멈춘다. 확인은 테이블과 열을 바꾸지 않는다.
 
 #### Scenario: 정렬 규칙이 있는 DB
 - **WHEN** 지금 쓰는 PostgreSQL 이미지의 빈 데이터베이스에 마이그레이션을 끝까지 적용하면
@@ -257,18 +257,18 @@ DB의 생성 열·제약·인덱스가 쓰는 우리 SQL 함수는 안에서 부
 - **THEN** 끝까지 복원되고 건수가 같다 (확인 절차로 본다)
 
 ### Requirement: 비교용 맞춘 값 열
-마이그레이션은 books의 서명·부제·시리즈명·저자·소개와 library_books의 서명·저자·소개마다, 비교용 맞추기 규칙(NFC, 전각 → 반각, 공백과 보이지 않는 글자 지움, 소문자)으로 DB가 계산해 저장하는 생성 열을 SHALL 만든다. 원래 값이 비어 있으면(NULL) 맞춘 값도 비어 있다. 코드는 이 열에 쓰지 않는다. 맞춘 값은 코드의 비교용 키와 MUST 같고(`platform/text-normalization` "코드와 SQL의 일치"), 되돌린 뒤 다시 적용할 수 있어야 한다.
+마이그레이션은 books의 도서명·부제·시리즈명·저자·소개와 library_books의 도서명·저자·소개마다, 비교용 맞추기 규칙(NFC, 전각 → 반각, 공백과 보이지 않는 글자 지움, 소문자)으로 DB가 계산해 저장하는 생성 열을 SHALL 만든다. 원래 값이 비어 있으면(NULL) 맞춘 값도 비어 있다. 코드는 이 열에 쓰지 않는다. 맞춘 값은 코드의 비교용 키와 MUST 같고(`platform/text-normalization` "코드와 SQL의 일치"), 되돌린 뒤 다시 적용할 수 있어야 한다.
 
 #### Scenario: 맞춘 값 열의 자동 계산
-- **WHEN** 기관 도서의 서명을 고치면
-- **THEN** 그 행의 서명 맞춘 값이 코드 규칙으로 맞춘 새 서명과 같다
+- **WHEN** 기관 도서의 도서명을 고치면
+- **THEN** 그 행의 도서명 맞춘 값이 코드 규칙으로 맞춘 새 도서명과 같다
 
 #### Scenario: 비어 있는 칸
 - **WHEN** 소개가 없는 공식 서지를 저장하면
 - **THEN** 그 행의 소개 맞춘 값은 비어 있다(NULL)
 
 #### Scenario: 맞춘 값 열에 직접 쓰기
-- **WHEN** library_books의 서명 맞춘 값 열에 값을 직접 저장하려 하면
+- **WHEN** library_books의 도서명 맞춘 값 열에 값을 직접 저장하려 하면
 - **THEN** 데이터베이스가 거부한다
 
 #### Scenario: 검색 경로가 빈 상태의 맞춘 값

@@ -35,7 +35,7 @@ from evals.librarian.scenarios import Picked, Scenario
 
 
 def fill(text: str, catalog: SampleCatalog) -> str:
-    """`{no_description_title}`은 소개를 지운 책, `{shelved_title}`은 서가 위치를 둔 책의 서명."""
+    """`{no_description_title}`은 소개를 지운 책, `{shelved_title}`은 서가 위치를 둔 책의 도서명."""
     if "{no_description_title}" in text:
         [first, *_] = catalog.with_state(BookState.NO_DESCRIPTION)
         text = text.replace("{no_description_title}", catalog.titles[first])

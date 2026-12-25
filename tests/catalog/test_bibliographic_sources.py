@@ -66,12 +66,12 @@ def test_only_data4library() -> None:
 
 
 def test_title_and_author_come_from_one_source() -> None:
-    """[catalog/bibliographic-sources] 필드별 기준 출처 / 서명과 저자를 섞지 않음"""
-    values = _merged([_d4l(authors="")], [_kakao(title="카카오 서명", authors=["카카오 저자"])])
+    """[catalog/bibliographic-sources] 필드별 기준 출처 / 도서명과 저자를 섞지 않음"""
+    values = _merged([_d4l(authors="")], [_kakao(title="카카오 도서명", authors=["카카오 저자"])])
     assert values.source is ExternalSource.KAKAO
-    assert (values.title, values.author) == ("카카오 서명", "카카오 저자")
-    assert values.subtitle is None  # 정보나루 서명에서 나눈 부제도 쓰지 않는다
-    assert values.kdc == "813.8"  # 서명·저자 밖의 정보나루 값은 쓴다
+    assert (values.title, values.author) == ("카카오 도서명", "카카오 저자")
+    assert values.subtitle is None  # 정보나루 도서명에서 나눈 부제도 쓰지 않는다
+    assert values.kdc == "813.8"  # 도서명·저자 밖의 정보나루 값은 쓴다
 
 
 def test_description_falls_back_to_kakao() -> None:
@@ -92,7 +92,7 @@ def test_year_only_date_is_empty() -> None:
 
 
 def test_no_title_or_author_anywhere() -> None:
-    """[catalog/bibliographic-sources] 필드별 기준 출처 / 세 출처 모두 서명·저자 없음"""
+    """[catalog/bibliographic-sources] 필드별 기준 출처 / 세 출처 모두 도서명·저자 없음"""
     assert merge(VALID_ISBN, [_d4l(authors="")], [_kakao(authors=[])]) is LookupOutcome.NOT_FOUND
     no_author = [_d4l(authors="")], [_kakao(authors=[])], [_yes24(author="")]
     assert merge(VALID_ISBN, *no_author) is LookupOutcome.NOT_FOUND
@@ -179,7 +179,7 @@ def test_three_sources() -> None:
 
 def test_yes24_head_when_data4library_missing() -> None:
     """[catalog/bibliographic-sources] 필드별 기준 출처 / 정보나루에 없는 책"""
-    values = _merged([], [_kakao(title="카카오 서명")], [_yes24(subTitle="부제")])
+    values = _merged([], [_kakao(title="카카오 도서명")], [_yes24(subTitle="부제")])
     assert values.source is ExternalSource.YES24
     assert (values.title, values.subtitle) == ("강아지똥", "부제")
     assert values.author == "권정생 글/정승각 그림"
@@ -221,13 +221,13 @@ def test_yes24_other_isbn_is_ignored() -> None:
 
 def test_data4library_head_when_yes24_missing() -> None:
     """[catalog/bibliographic-sources] 필드별 기준 출처 / YES24에 없는 책"""
-    values = _merged([_d4l()], [_kakao(title="카카오 서명")], [])
+    values = _merged([_d4l()], [_kakao(title="카카오 도서명")], [])
     assert values.source is ExternalSource.DATA4LIBRARY
     assert (values.title, values.subtitle) == ("강아지똥", "권정생 그림책")
 
 
 def test_yes24_without_author_falls_to_data4library() -> None:
-    """[catalog/bibliographic-sources] 필드별 기준 출처 / 서명과 저자를 섞지 않음 (YES24)"""
+    """[catalog/bibliographic-sources] 필드별 기준 출처 / 도서명과 저자를 섞지 않음 (YES24)"""
     values = _merged([_d4l()], [_kakao()], [_yes24(author="")])
     assert values.source is ExternalSource.DATA4LIBRARY
     assert (values.title, values.author) == ("강아지똥", "지은이: 권정생 ;그림: 정승각")

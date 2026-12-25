@@ -81,7 +81,7 @@ def test_same_variant_is_all_ties() -> None:
 
 
 def _cards(*keys: str) -> list[Card]:
-    return [Card(key, f"서명 {key}", "저자", "분류", "서가", "소개") for key in keys]
+    return [Card(key, f"도서명 {key}", "저자", "분류", "서가", "소개") for key in keys]
 
 
 def _answers(*values: str):
@@ -111,7 +111,7 @@ def test_label_tool_resumes(tmp_path: Path) -> None:
     assert label_item(
         again, "t01", "공룡 책", _cards("a", "b", "c"), POOL, ask=_answers("1"), show=shown.append
     )
-    assert "서명 c" in shown[0] and "서명 a" not in "".join(shown)
+    assert "도서명 c" in shown[0] and "도서명 a" not in "".join(shown)
     assert again.grades("t01") == {"a": 2, "b": 0, "c": 1}
     assert again.stage_counts() == {"before": 2, "pool": 1}
 
@@ -139,7 +139,7 @@ def test_list_mode_records_picks_and_zeros(tmp_path: Path) -> None:
     assert done is True
     assert Labels(path).grades("t01") == {"a": 2, "b": 0, "c": 1, "d": 1, "e": 0}
     assert Labels(path).stage_counts() == {"before": 5, "pool": 0}
-    assert "  1. 서명 a / 저자 | 분류 | 서가" in shown[0] and "(5권)" in shown[0]
+    assert "  1. 도서명 a / 저자 | 분류 | 서가" in shown[0] and "(5권)" in shown[0]
     assert any("나머지 2권은 0" in line for line in shown)
 
 
@@ -155,7 +155,7 @@ def test_list_mode_asks_again_on_bad_numbers(tmp_path: Path) -> None:
                       ask=answers, show=shown.append)  # fmt: skip
     assert sum("1~3 사이의 번호" in line for line in shown) == 2
     assert sum("2와 1에 모두 든 번호" in line for line in shown) == 1
-    assert any(line.startswith("\n2.\n") and "서명 b" in line for line in shown)
+    assert any(line.startswith("\n2.\n") and "도서명 b" in line for line in shown)
     assert labels.grades("t01") == {"a": 0, "b": 0, "c": 2}
 
 
@@ -207,7 +207,7 @@ def test_review_changes_grade_and_labeler(tmp_path: Path) -> None:
         ("a", 1, "user"),
         ("b", 0, "claude"),
     ]
-    assert "서명 a" in render_page(data)
+    assert "도서명 a" in render_page(data)
 
 
 def test_pool_draft_only_fills_unlabeled(tmp_path: Path) -> None:
@@ -359,7 +359,7 @@ async def test_runs_without_llm(
     results = json.loads((out / "results.json").read_text(encoding="utf-8"))
     assert set(results) == {"current", "vec-text"}
     assert set(results["vec-text"]) == {"t01", "t02", "t03"}
-    # `공룡 어린이책`(1)과 `공룡 일반서`(2)는 키워드 점수가 같아 서명 정렬 순서(가나다)로
+    # `공룡 어린이책`(1)과 `공룡 일반서`(2)는 키워드 점수가 같아 도서명 정렬 순서(가나다)로
     # 어린이책이 먼저다.
     assert [r["grade"] for r in results["current"]["t01"][:2]] == [1, 2]
 

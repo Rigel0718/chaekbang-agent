@@ -1,10 +1,10 @@
-"""서명·저자 찾기 평가. LLM과 외부 API를 부르지 않는다.
+"""도서명·저자 찾기 평가. LLM과 외부 API를 부르지 않는다.
 
     uv run python -m evals.catalog_search [--fuzzy 0.7] [--found 0.85] [--sweep]
 
 YES24 표본(`evals/librarian/data/`)을 테스트 DB(TEST_DATABASE_URL)의 트랜잭션 안에서 가상 기관에
 적재해 돌리고 되돌린다. 개발 DB는 쓰지 않는다. 기준선은 지금의 키워드 검색(`search_collection`)이다.
-결과는 `evals/catalog_search/data/runs/<시각>/`에 쓴다. 질의에 표본 서명이 들어 있어 저장소에서 뺀
+결과는 `evals/catalog_search/data/runs/<시각>/`에 쓴다. 질의에 표본 도서명이 들어 있어 저장소에서 뺀
 폴더다. 기관과 사본 상태는 가상이므로 수치를 실제 서비스 성능으로 쓰지 않는다.
 """
 
@@ -110,12 +110,12 @@ def table_lines(new: Sequence[Score], base: Sequence[Score]) -> list[str]:
 
 
 def typo_table_lines(new: Sequence[Outcome], titles: Mapping[int, str]) -> list[str]:
-    """오타 표. `titles`는 그 기관의 찾을 수 있는 책 전체의 서명이다(표본만 넣지 않는다)."""
+    """오타 표. `titles`는 그 기관의 찾을 수 있는 책 전체의 도서명이다(표본만 넣지 않는다)."""
     scores = typo_scores(new, titles)
     if not scores:
         return []
     return [
-        "오타 질의만, 치려던 낱말이 서명에 든 책을 모두 정답으로 본 값:",
+        "오타 질의만, 치려던 낱말이 도서명에 든 책을 모두 정답으로 본 값:",
         "",
         TYPO_HEADER,
         "|" + " --- |" * 6,
@@ -125,7 +125,7 @@ def typo_table_lines(new: Sequence[Outcome], titles: Mapping[int, str]) -> list[
             for s in scores
         ),
         "",
-        f"오타가 그대로 다른 서명에 든 질의 {typo_in_titles(new, titles)}개(채점에 넣었다)",
+        f"오타가 그대로 다른 도서명에 든 질의 {typo_in_titles(new, titles)}개(채점에 넣었다)",
     ]
 
 

@@ -281,9 +281,9 @@ async def test_saved_template_used_right_away(
 async def test_official_title_is_preferred(
     admin_client: AsyncClient, session: AsyncSession, library_a: Tenant
 ) -> None:
-    """[library/overdue-notices] 연체 안내 목록 / 채운 문안 (공식 서명 먼저)"""
+    """[library/overdue-notices] 연체 안내 목록 / 채운 문안 (공식 도서명 먼저)"""
     book = await add_held_book(
-        session, library_a.id, title="기관 서명", official={"title": "공식 서명"}
+        session, library_a.id, title="기관 도서명", official={"title": "공식 도서명"}
     )
     holding = (
         (
@@ -298,8 +298,8 @@ async def test_official_title_is_preferred(
     await add_loan(session, holding, member, loaned_on=date(2026, 10, 18), due_on=date(2026, 11, 1))
     await _save(admin_client)
     lines = (await admin_client.get("/overdue-notices/today")).json()["lines"]
-    assert lines[0]["title"] == "공식 서명"
-    assert "'공식 서명'" in lines[0]["message"]
+    assert lines[0]["title"] == "공식 도서명"
+    assert "'공식 도서명'" in lines[0]["message"]
 
 
 async def test_returned_and_due_today_excluded(

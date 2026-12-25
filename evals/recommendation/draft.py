@@ -48,7 +48,7 @@ class RelatedItem:
     """비슷한 책의 기준 책 하나, 또는 최근 기록 하나. 초안과 검수 화면이 주제 질의처럼 다룬다."""
 
     id: str
-    text: str  # 머리글: 기준 책(들)의 서명
+    text: str  # 머리글: 기준 책(들)의 도서명
     children: bool  # 기준 책이 모두 어린이 도서다
     split: str
     bases: tuple[Card, ...]  # 기준 책(들)의 카드(소개 전문)

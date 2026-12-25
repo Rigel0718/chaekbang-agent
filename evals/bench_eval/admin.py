@@ -96,7 +96,7 @@ QUESTIONS: tuple[Question, ...] = (
         "top-book",
         "최근 3개월 동안 가장 많이 빌려 간 책이 뭐야?",
         (one(LOANS, period="recent_3_months", group_by="book"),),
-        # 채점은 답의 쉼표를 지우고 비교하므로(숫자 1,350) 서명의 쉼표도 지운다
+        # 채점은 답의 쉼표를 지우고 비교하므로(숫자 1,350) 도서명의 쉼표도 지운다
         lambda a: (tuple(t.replace(",", "") for t in a.top_titles),),
     ),
     Question(
@@ -165,7 +165,7 @@ def score_bench(item: BenchScenario, turn: TurnRecord) -> Score:
 
 
 def mismatches(item: BenchScenario, turn: TurnRecord) -> list[str]:
-    """기대 tool을 불렀는데 그 결과의 숫자에 정답 숫자가 없으면 그 값. 서명·분야는 보지 않는다."""
+    """기대 tool을 불렀는데 그 결과의 숫자에 정답 숫자가 없으면 그 값. 도서명·분야는 보지 않는다."""
     expected = {c.tool for options in item.scenario.calls for c in options}
     results = [c.result for c in turn.calls if c.name in expected and c.result is not None]
     if not results:

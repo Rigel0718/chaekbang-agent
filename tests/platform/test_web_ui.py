@@ -2675,7 +2675,7 @@ def test_search_waiting_skeletons():
     assert "LOWER_WAITING" not in chat and "관련된 책을 찾는 중" not in chat
     maker = chat[chat.index("function skeletons()") :].split("\n}\n")[0]
     assert "i < SKELETON_COUNT" in maker and '"skeleton"' in maker
-    # 서명·저자 찾기, 아래 단, 모두 찾기 세 곳에서 쓴다
+    # 도서명·저자 찾기, 아래 단, 모두 찾기 세 곳에서 쓴다
     places = ("async function submitText(", "function showTwoStep(", "async function showSearch(")
     for name in places:
         body = chat[chat.index(name) :].split("\n  }\n")[0]
@@ -3716,7 +3716,7 @@ def _loan_desk() -> str:
 
 def test_loan_desk_exact_accession_only():
     """[web-ui] 대출·반납 창의 여러 권 처리 / 똑같은 등록번호만:
-    사본 찾기에서 등록번호가 같은 사본만 고르고, 서명·등록번호·상태 밖의 사본 값을 넣지 않는다."""
+    사본 찾기에서 등록번호가 같은 사본만 고르고, 도서명·등록번호·상태 밖의 사본 값을 넣지 않는다."""
     code = _loan_desk()
     exact = code[code.index("export function exactHolding(") :].split("\n}\n")[0]
     assert "item.accession_number === accession" in exact

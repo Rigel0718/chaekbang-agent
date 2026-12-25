@@ -45,7 +45,7 @@ from app.core.text import kdc_key
 @dataclass(frozen=True)
 class Data4LibraryRecord:
     isbn13: str | None
-    title: str | None  # 정리한 서명(`split_title`, 숫자 권을 붙인다)
+    title: str | None  # 정리한 도서명(`split_title`, 숫자 권을 붙인다)
     subtitle: str | None
     author: str | None  # 원문 그대로(`지은이: A ;옮긴이: B`)
     publisher: str | None
@@ -57,7 +57,7 @@ class Data4LibraryRecord:
     description: str | None
 
 
-# 서명 뒤에 붙는 표시. ` :`·` - ` 뒤는 부제, ` =`·` /` 뒤는 대등 서명이다(도서관 목록의 꼴)
+# 도서명 뒤에 붙는 표시. ` :`·` - ` 뒤는 부제, ` =`·` /` 뒤는 대등 도서명이다(도서관 목록의 꼴)
 _TITLE_PARTS = re.compile(r" (:|=|/|-(?= ))")
 _PARALLEL = re.compile(r" [=/]")
 _LEADING_QUALIFIER = re.compile(r"^\(([^()]+)\)\s*")  # 괄호 관제: `(어린이) 훈민정음`
@@ -65,12 +65,12 @@ _NUMBER = re.compile(r"\d+")
 
 
 def split_title(bookname: str | None, volume: str | None = None) -> tuple[str | None, str | None]:
-    """정보나루 서명을 (서명, 부제)로 정리한다(스펙 "정보나루 서명 정리").
+    """정보나루 도서명을 (도서명, 부제)로 정리한다(스펙 "정보나루 도서명 정리").
 
-    - 첫 ` :`·` =`·` /`·` - ` 앞이 서명이다. ` :`·` - ` 뒤는 부제이고, 부제 안의 대등 서명은 버린다.
-      앞에 공백이 없는 `:`에서는 나누지 않는다.
-    - 서명 앞의 괄호 관제는 괄호만 푼다.
-    - 권이 숫자뿐이면 서명 뒤에 붙인다. 같은 시리즈의 다른 권이 같은 서명이 되지 않게 한다.
+    - 첫 ` :`·` =`·` /`·` - ` 앞이 도서명이다. ` :`·` - ` 뒤는 부제이고, 부제 안의 대등 도서명은
+      버린다. 앞에 공백이 없는 `:`에서는 나누지 않는다.
+    - 도서명 앞의 괄호 관제는 괄호만 푼다.
+    - 권이 숫자뿐이면 도서명 뒤에 붙인다. 같은 시리즈의 다른 권이 같은 도서명이 되지 않게 한다.
     """
     if bookname is None:
         return None, None

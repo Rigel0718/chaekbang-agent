@@ -1,4 +1,4 @@
-"""[catalog/book-lookup] 서명·저자 찾기와 자동완성."""
+"""[catalog/book-lookup] 도서명·저자 찾기와 자동완성."""
 
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -59,11 +59,11 @@ async def test_children_and_general_both_found(session: AsyncSession, library_a:
     assert sorted(await _found(session, library_a.id, "공룡")) == ["공룡 그림책", "공룡 진화사"]
 
 
-# --- 서명·저자 찾기 ---
+# --- 도서명·저자 찾기 ---
 
 
 async def test_exact_title_first(session: AsyncSession, library_a: Tenant) -> None:
-    """[catalog/book-lookup] 서명·저자 찾기 / 정확한 서명"""
+    """[catalog/book-lookup] 도서명·저자 찾기 / 정확한 도서명"""
     await add_held_book(session, library_a.id, title="데미안 다시 읽기")
     await add_held_book(session, library_a.id, title="데미안")
     found = await find_books(session, library_a.id, "데미안")
@@ -72,20 +72,20 @@ async def test_exact_title_first(session: AsyncSession, library_a: Tenant) -> No
 
 
 async def test_spacing_difference(session: AsyncSession, library_a: Tenant) -> None:
-    """[catalog/book-lookup] 서명·저자 찾기 / 띄어쓰기 차이"""
+    """[catalog/book-lookup] 도서명·저자 찾기 / 띄어쓰기 차이"""
     await add_held_book(session, library_a.id, title="최소한의 한국사")
     assert await _found(session, library_a.id, "최소한의한국사") == ["최소한의 한국사"]
 
 
 async def test_part_of_title(session: AsyncSession, library_a: Tenant) -> None:
-    """[catalog/book-lookup] 서명·저자 찾기 / 서명 일부"""
+    """[catalog/book-lookup] 도서명·저자 찾기 / 도서명 일부"""
     title = "은하수를 여행하는 히치하이커를 위한 안내서 1"
     await add_held_book(session, library_a.id, title=title)
     assert await _found(session, library_a.id, "히치하이커") == [title]
 
 
 async def test_author(session: AsyncSession, library_a: Tenant) -> None:
-    """[catalog/book-lookup] 서명·저자 찾기 / 저자"""
+    """[catalog/book-lookup] 도서명·저자 찾기 / 저자"""
     await add_held_book(
         session, library_a.id, title="프로젝트 헤일메리", author="앤디 위어 저/박아람 역"
     )
@@ -93,7 +93,7 @@ async def test_author(session: AsyncSession, library_a: Tenant) -> None:
 
 
 async def test_vowel_typo(session: AsyncSession, library_a: Tenant) -> None:
-    """[catalog/book-lookup] 서명·저자 찾기 / 모음 오타"""
+    """[catalog/book-lookup] 도서명·저자 찾기 / 모음 오타"""
     await add_held_book(session, library_a.id, title="데미안")
     [found] = await find_books(session, library_a.id, "데미얀")
     assert found.candidate.library_book.title == "데미안"
@@ -101,7 +101,7 @@ async def test_vowel_typo(session: AsyncSession, library_a: Tenant) -> None:
 
 
 async def test_final_consonant_typo(session: AsyncSession, library_a: Tenant) -> None:
-    """[catalog/book-lookup] 서명·저자 찾기 / 받침 오타"""
+    """[catalog/book-lookup] 도서명·저자 찾기 / 받침 오타"""
     await add_held_book(session, library_a.id, title="싯다르타")
     assert await _found(session, library_a.id, "시다르타") == ["싯다르타"]
 
@@ -109,9 +109,9 @@ async def test_final_consonant_typo(session: AsyncSession, library_a: Tenant) ->
 @pytest.mark.parametrize(
     ("title", "author", "query", "similar"),
     [
-        # 서명 오타의 비슷한 말: 판본 표기는 빼고 띄어쓰기는 서명 그대로
+        # 도서명 오타의 비슷한 말: 판본 표기는 빼고 띄어쓰기는 도서명 그대로
         ("소년이 온다 (특별판)", "한강 저", "소녀이온다", "소년이 온다"),
-        # 서명 일부의 비슷한 말
+        # 도서명 일부의 비슷한 말
         ("은하수를 여행하는 히치하이커를 위한 안내서 1", "애덤스 저", "히치하이거", "히치하이커"),
         # 저자 오타의 비슷한 말
         ("프로젝트 헤일메리", "앤디 위어 저/박아람 역", "앤디위오", "앤디 위어"),
@@ -120,7 +120,7 @@ async def test_final_consonant_typo(session: AsyncSession, library_a: Tenant) ->
 async def test_similar_text(
     session: AsyncSession, library_a: Tenant, title: str, author: str, query: str, similar: str
 ) -> None:
-    """[catalog/book-lookup] 비슷한 말 / 서명 오타, 서명 일부, 저자 오타의 비슷한 말"""
+    """[catalog/book-lookup] 비슷한 말 / 도서명 오타, 도서명 일부, 저자 오타의 비슷한 말"""
     await add_held_book(session, library_a.id, title=title, author=author)
     [found] = await find_books(session, library_a.id, query)
     assert found.stage == Stage.FUZZY
@@ -135,19 +135,19 @@ async def test_no_similar_text_when_contained(session: AsyncSession, library_a: 
 
 
 def test_similar_text_prefers_title() -> None:
-    """[catalog/book-lookup] 비슷한 말: 차이가 같으면 서명이 저자보다 먼저다."""
+    """[catalog/book-lookup] 비슷한 말: 차이가 같으면 도서명이 저자보다 먼저다."""
     assert lookup.similar_text("데미얀", "데미안", "데미언") == "데미안"
 
 
 async def test_unrelated_query(session: AsyncSession, library_a: Tenant) -> None:
-    """[catalog/book-lookup] 서명·저자 찾기 / 관계없는 질의"""
+    """[catalog/book-lookup] 도서명·저자 찾기 / 관계없는 질의"""
     for title in ("데미안", "싯다르타", "최소한의 한국사", "공룡 그림책", "요리 노트"):
         await add_held_book(session, library_a.id, title=title)
     assert await _found(session, library_a.id, "양자회로설계") == []
 
 
 async def test_limit(session: AsyncSession, library_a: Tenant) -> None:
-    """[catalog/book-lookup] 서명·저자 찾기 / 개수 제한"""
+    """[catalog/book-lookup] 도서명·저자 찾기 / 개수 제한"""
     for i in range(FIND_LIMIT + 1):
         await add_held_book(session, library_a.id, title=f"공룡 이야기 {i}")
     assert len(await _found(session, library_a.id, "공룡")) == FIND_LIMIT
@@ -173,7 +173,7 @@ async def test_exact_before_prefix(session: AsyncSession, library_a: Tenant) -> 
 
 
 async def test_title_before_author(session: AsyncSession, library_a: Tenant) -> None:
-    """[catalog/book-lookup] 찾기 결과 순서 / 서명이 저자보다 먼저"""
+    """[catalog/book-lookup] 찾기 결과 순서 / 도서명이 저자보다 먼저"""
     await add_held_book(session, library_a.id, title="여름의 책", author="헤세 연구회")
     await add_held_book(session, library_a.id, title="헤세 평전", author="김작가")
     assert await _found(session, library_a.id, "헤세") == ["헤세 평전", "여름의 책"]
@@ -214,7 +214,7 @@ async def test_same_stage_mixed_scripts(session: AsyncSession, library_a: Tenant
 
 
 async def test_korean_order_keeps_comparison(session: AsyncSession, library_a: Tenant) -> None:
-    """[platform/text-normalization] 서명 정렬 순서 / 비교는 그대로"""
+    """[platform/text-normalization] 도서명 정렬 순서 / 비교는 그대로"""
     await add_held_book(session, library_a.id, title="Apple")
     found = await find_books(session, library_a.id, "apple")
     assert [(f.candidate.library_book.title, f.stage) for f in found] == [
@@ -361,7 +361,7 @@ async def test_short_common_word_first(session: AsyncSession, library_a: Tenant)
 
 
 async def test_short_title_before_author(session: AsyncSession, library_a: Tenant) -> None:
-    """[catalog/book-lookup] 짧은 질의의 유사 순서 / 서명이 저자보다 먼저"""
+    """[catalog/book-lookup] 짧은 질의의 유사 순서 / 도서명이 저자보다 먼저"""
     await add_held_book(session, library_a.id, title="가나다", author="안성기")
     await _add_titles(session, library_a.id, "안녕 하루")
     assert await _found(session, library_a.id, "안넝") == ["안녕 하루", "가나다"]
@@ -400,7 +400,7 @@ async def test_short_continuing_similar_text(session: AsyncSession, library_a: T
 
 
 async def test_short_limit(session: AsyncSession, library_a: Tenant) -> None:
-    """[catalog/book-lookup] 서명·저자 찾기 / 개수 제한: 포함과 유사를 더해도 10권이다."""
+    """[catalog/book-lookup] 도서명·저자 찾기 / 개수 제한: 포함과 유사를 더해도 10권이다."""
     await _add_titles(session, library_a.id, *(f"전문의가 {i}" for i in range(4)))
     await _add_titles(session, library_a.id, *(f"의사 {i}" for i in range(FIND_LIMIT)))
     stages = [stage for _, stage in await _stages(session, library_a.id, "의가")]
@@ -429,7 +429,7 @@ async def test_suggest_author_prefix(session: AsyncSession, library_a: Tenant) -
 
 
 async def test_suggest_title_prefix_first(session: AsyncSession, library_a: Tenant) -> None:
-    """[catalog/book-lookup] 자동완성 / 서명 앞부분이 먼저"""
+    """[catalog/book-lookup] 자동완성 / 도서명 앞부분이 먼저"""
     await add_held_book(session, library_a.id, title="우리 동네 공룡")
     await add_held_book(session, library_a.id, title="공룡 백과")
     assert await _suggested(session, library_a.id, "공룡") == ["공룡 백과", "우리 동네 공룡"]
@@ -466,12 +466,12 @@ async def test_distance_over_limit_is_not_a_match(
 
 
 async def test_edition_marker_title(session: AsyncSession, library_a: Tenant) -> None:
-    """[catalog/book-lookup] 판본·묶음 표기 무시 / 판본 표기가 붙은 서명"""
+    """[catalog/book-lookup] 판본·묶음 표기 무시 / 판본 표기가 붙은 도서명"""
     title = "진짜 진짜 재밌는 공룡 그림책 (완전판)"
     await add_held_book(session, library_a.id, title=title)
     [found] = await find_books(session, library_a.id, "진짜 진짜 재밌는 공룡 그림책")
     assert found.stage == Stage.TITLE_EXACT
-    assert found.candidate.library_book.shown("title") == title  # 보이는 서명은 그대로
+    assert found.candidate.library_book.shown("title") == title  # 보이는 도서명은 그대로
 
 
 async def test_leading_bracket_marker(session: AsyncSession, library_a: Tenant) -> None:
@@ -499,7 +499,7 @@ async def test_unclosed_parenthesis(session: AsyncSession, library_a: Tenant) ->
 
 
 async def test_marker_only_title(session: AsyncSession, library_a: Tenant) -> None:
-    """[catalog/book-lookup] 판본·묶음 표기 무시 / 표기만 있는 서명"""
+    """[catalog/book-lookup] 판본·묶음 표기 무시 / 표기만 있는 도서명"""
     await add_held_book(session, library_a.id, title="(주)")
     assert await _found(session, library_a.id, "(주)") == ["(주)"]
 
@@ -520,7 +520,7 @@ async def test_query_with_marker(session: AsyncSession, library_a: Tenant) -> No
 async def test_title_as_typed_first_among_editions(
     session: AsyncSession, library_a: Tenant
 ) -> None:
-    """판본 표기를 지우면 같아지는 책 중에서는 원래 서명이 질의와 같은 책이 먼저다."""
+    """판본 표기를 지우면 같아지는 책 중에서는 원래 도서명이 질의와 같은 책이 먼저다."""
     await add_held_book(session, library_a.id, title="공룡 그림책")
     await add_held_book(session, library_a.id, title="공룡 그림책 (완전판)")
     assert await _found(session, library_a.id, "공룡 그림책 (완전판)") == [
@@ -543,13 +543,13 @@ async def test_fullwidth_query(session: AsyncSession, library_a: Tenant) -> None
 
 
 async def test_fullwidth_stored_title(session: AsyncSession, library_a: Tenant) -> None:
-    """[catalog/book-lookup] 전각·분해형 글자 / 전각으로 저장된 서명"""
+    """[catalog/book-lookup] 전각·분해형 글자 / 전각으로 저장된 도서명"""
     await add_held_book(session, library_a.id, title="１９８４", author="조지 오웰")
     assert await _found(session, library_a.id, "1984") == ["１９８４"]
 
 
 async def test_nfd_stored_title(session: AsyncSession, library_a: Tenant) -> None:
-    """[catalog/book-lookup] 전각·분해형 글자 / 분해형으로 저장된 서명"""
+    """[catalog/book-lookup] 전각·분해형 글자 / 분해형으로 저장된 도서명"""
     import unicodedata
 
     decomposed = unicodedata.normalize("NFD", "데미안")

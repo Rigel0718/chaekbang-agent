@@ -82,7 +82,7 @@ def tool_body(llm: FakeLlm) -> dict:
     ],
 )
 def test_strip_volume(title: str, expected: str) -> None:
-    """[catalog/related-recommendation] 정보나루 인기로 채우기 / 숫자뿐인 서명 (권 번호 지우기)"""
+    """[catalog/related-recommendation] 정보나루 인기로 채우기 / 숫자뿐인 도서명 (권 번호 지우기)"""
     assert strip_volume(title) == expected
 
 
@@ -102,7 +102,7 @@ async def test_one_volume_per_work(session: AsyncSession, library_a: Tenant) -> 
 async def test_same_title_other_writer(session: AsyncSession, library_a: Tenant) -> None:
     """[catalog/related-recommendation] 정보나루 인기로 채우기
 
-    번호만 다른 다른 지은이의 책, 숫자뿐인 서명
+    번호만 다른 다른 지은이의 책, 숫자뿐인 도서명
     """
     books = [
         await held(session, library_a.id, 1, "수학 1", author="김하나 지음"),

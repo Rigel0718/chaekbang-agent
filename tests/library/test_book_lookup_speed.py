@@ -1,4 +1,4 @@
-"""서명·저자 찾기 속도. 작은도서관 규모(5,000권)에서 인덱스 없이 충분히 빠른지 본다.
+"""도서명·저자 찾기 속도. 작은도서관 규모(5,000권)에서 인덱스 없이 충분히 빠른지 본다.
 
 오타 질의는 모든 책에 편집 거리를 계산하므로 가장 느린 경우다. 기준(각 200ms)은
 `openspec/changes/add-catalog-search/design.md`의 8절에 있다. 넘으면 인덱스를 검토한다.
@@ -15,7 +15,7 @@ from tests.conftest import Tenant
 BOOKS = 5000
 LIMIT_MS = 200
 
-# 한글 음절을 섞어 3~6음절 서명과 2~3음절 저자를 만든다.
+# 한글 음절을 섞어 3~6음절 도서명과 2~3음절 저자를 만든다.
 FILL = text(
     """
     WITH n AS (SELECT g FROM generate_series(1, :books) AS g),

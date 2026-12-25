@@ -105,10 +105,10 @@ async def test_result_not_in_chat_messages(
     admin_client: AsyncClient, fake_llm: LlmSlot, session: AsyncSession, library_a: Tenant
 ) -> None:
     """[agent/admin] 결과 사건의 개인정보와 기관 범위 / 대화 기록에 없음"""
-    await add_held_book(session, library_a.id, title="기록에 없을 서명", kdc="813")
+    await add_held_book(session, library_a.id, title="기록에 없을 도서명", kdc="813")
     fake_llm.script(grouped_status_call(), answer("분야별로 세었어요"))
     events = await talk(admin_client, "분야별로 책이 몇 권씩 있어?")
-    assert "기록에 없을 서명" not in str(event(events, "result"))  # 묶음 표에는 서명이 없다
+    assert "기록에 없을 도서명" not in str(event(events, "result"))  # 묶음 표에는 도서명이 없다
     session_id = uuid.UUID(event(events, "session")["session_id"])
     rows = await session.execute(
         select(ChatMessage.role, ChatMessage.content).where(ChatMessage.session_id == session_id)

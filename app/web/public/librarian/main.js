@@ -273,7 +273,7 @@ function submit() {
   if (!text || chat.busy || chat.searching) return;
   suggest.close();
   input.value = "";
-  // 질의 상한을 넘는 글은 질문이라 찾기 없이 사서에게 보낸다. 아니면 서명·저자 찾기를 먼저 한다.
+  // 질의 상한을 넘는 글은 질문이라 찾기 없이 사서에게 보낸다. 아니면 도서명·저자 찾기를 먼저 한다.
   if (text.length > MAX_QUERY) chat.sendText(text);
   else chat.submitText(text);
 }

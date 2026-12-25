@@ -98,9 +98,9 @@ async def list_holdings(
 ) -> tuple[list[Holding], int]:
     """status를 주지 않으면 제적 사본을 뺀다. incomplete=True면 빠진 정보가 있는 사본만.
 
-    q가 있으면 등록번호가 q와 같거나, 기관 값·공식 서지 서명·저자에 q가 든 사본만이다
+    q가 있으면 등록번호가 q와 같거나, 기관 값·공식 서지 도서명·저자에 q가 든 사본만이다
     (대소문자 무시, `%`·`_`는 글자 그대로). 분실·제적 사본을 되돌리려고 찾는 것이라 q만 있으면
-    제적도 넣는다. 등록번호가 같은 사본 → 표시 서명 가나다순 → 등록번호 순이다.
+    제적도 넣는다. 등록번호가 같은 사본 → 표시 도서명 가나다순 → 등록번호 순이다.
     """
     where = [Holding.library_id == library_id]
     if library_book_id is not None:

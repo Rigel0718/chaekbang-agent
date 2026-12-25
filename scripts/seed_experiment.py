@@ -83,7 +83,7 @@ async def execute(
     print(f"합친 출처: {used}")
     for table, (created, skipped) in report.items():
         if table == "missing_books":
-            print(f"고른 출처 모두 서명·저자가 없어 넣지 않은 책: {created}권")
+            print(f"고른 출처 모두 도서명·저자가 없어 넣지 않은 책: {created}권")
         else:
             print(f"{table}: 생성 {created}건, 건너뜀 {skipped}건")
     return EXIT_OK

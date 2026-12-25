@@ -134,7 +134,7 @@ async def test_export_text_without_description(
     await embed.export_texts(session, path, codes=["L1"], allowed=test_db)
     row = next(r for r in read_lines(path)[1] if r["id"] == bench.books["A"])
     book = await session.get(Book, bench.books["A"])
-    assert row["text"] == "공룡 대탐험\n문학"  # 서명과 분류(813.7 → 문학)뿐
+    assert row["text"] == "공룡 대탐험\n문학"  # 도서명과 분류(813.7 → 문학)뿐
     assert row["text"] == official_embedding_text(book)
     assert row["hash"] == content_hash(official_embedding_text(book))
 

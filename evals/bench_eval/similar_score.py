@@ -24,7 +24,7 @@ Results = Mapping[str, Mapping[str, Sequence[Mapping[str, Any]]]]  # 항목 id �
 class ItemScore:
     code: str
     id: str
-    title: str  # 기준 책 서명
+    title: str  # 기준 책 도서명
     child: bool
     ndcg: dict[str, float]  # 설정 → nDCG@5
     grades: dict[str, list[int]]  # 설정 → 앞 5권의 등급, 순위대로

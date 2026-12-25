@@ -261,7 +261,7 @@ async def test_file_registration_never_on_loan(
 ) -> None:
     """[catalog/holdings] 사본 상태 / 파일 등록은 대출 중을 만들지 않음"""
     await import_file(
-        admin_client, ["등록번호", "서명", "저자", "대출상태"], ["FL1", "모모", "엔데", "대출중"]
+        admin_client, ["등록번호", "도서명", "저자", "대출상태"], ["FL1", "모모", "엔데", "대출중"]
     )
     status = await session.scalar(
         text("SELECT status FROM holdings WHERE accession_number = 'FL1'")
@@ -585,7 +585,7 @@ async def test_search_by_accession_number_comes_first(
     admin_client: AsyncClient, session: AsyncSession, library_a: Tenant
 ) -> None:
     """[catalog/holdings] 사본 조회 / 등록번호로 찾기"""
-    # 서명에 같은 글자가 든 사본이 가나다순으로 앞서도 등록번호가 같은 사본이 먼저다.
+    # 도서명에 같은 글자가 든 사본이 가나다순으로 앞서도 등록번호가 같은 사본이 먼저다.
     named = await add_library_book(session, library_a.id, title="가 EM0012 모음")
     target_book = await add_library_book(session, library_a.id, VALID_ISBN_2, title="하늘 책")
     await add_holding(session, library_a.id, named["id"], "EM0001")
@@ -598,7 +598,7 @@ async def test_search_by_accession_number_comes_first(
 async def test_search_by_title_part(
     admin_client: AsyncClient, session: AsyncSession, library_a: Tenant
 ) -> None:
-    """[catalog/holdings] 사본 조회 / 서명 일부로 찾기"""
+    """[catalog/holdings] 사본 조회 / 도서명 일부로 찾기"""
     book = await add_library_book(session, library_a.id, title="만복이네 떡집")
     other = await add_library_book(session, library_a.id, VALID_ISBN_2, title="구름빵")
     first = await add_holding(session, library_a.id, book["id"], "A-1")
@@ -696,7 +696,7 @@ async def test_search_trims_query(
 async def test_search_orders_by_title(
     admin_client: AsyncClient, session: AsyncSession, library_a: Tenant
 ) -> None:
-    """[catalog/holdings] 사본 조회 / 서명 일부로 찾기 (서명 가나다순, 등록번호 순)"""
+    """[catalog/holdings] 사본 조회 / 도서명 일부로 찾기 (도서명 가나다순, 등록번호 순)"""
     later = await add_library_book(session, library_a.id, title="하늘 이야기")
     earlier = await add_library_book(session, library_a.id, VALID_ISBN_2, title="가을 이야기")
     a = await add_holding(session, library_a.id, later["id"], "A-1")

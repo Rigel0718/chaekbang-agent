@@ -198,7 +198,7 @@ async def test_list_mixed_scripts(
 async def test_list_orders_by_shown_title(
     admin_client: AsyncClient, session: AsyncSession, library_a: Tenant
 ) -> None:
-    """[catalog/library-books] 기관 도서 단건과 목록 조회 / 목록은 표시 서명 기준"""
+    """[catalog/library-books] 기관 도서 단건과 목록 조회 / 목록은 표시 도서명 기준"""
     official = await add_book(session, title="하늘")
     linked = await add_library_book(session, library_a.id, title="가나다", book_id=official["id"])
     plain = await add_library_book(session, library_a.id, None, title="나비")
@@ -270,10 +270,10 @@ async def test_links_official_book(admin_client: AsyncClient, session: AsyncSess
 
 async def test_no_official_book(admin_client: AsyncClient) -> None:
     """[catalog/library-books] 공식 서지 연결 / 공식 서지가 없는 ISBN"""
-    res = await _post(admin_client, title="기관 서명")
+    res = await _post(admin_client, title="기관 도서명")
     body = (await admin_client.get(f"/library-books/{res.json()['id']}")).json()
     assert body["book_id"] is None
-    assert body["title"] == "기관 서명"
+    assert body["title"] == "기관 도서명"
 
 
 async def test_no_isbn_has_no_link(admin_client: AsyncClient) -> None:
@@ -311,7 +311,7 @@ async def test_empty_official_field_uses_library_value(
 async def test_holding_shows_official_title(
     admin_client: AsyncClient, session: AsyncSession, library_a: Tenant
 ) -> None:
-    """[catalog/library-books] 표시 값 / 사본 응답의 서명"""
+    """[catalog/library-books] 표시 값 / 사본 응답의 도서명"""
     official = await add_book(session, title="클린 코드")
     book = await add_library_book(session, library_a.id, title="클린코드", book_id=official["id"])
     holding = await add_holding(session, library_a.id, book["id"], "A-1")
@@ -391,11 +391,13 @@ async def test_linked_book_rejects_bibliographic_patch(
     admin_client: AsyncClient, session: AsyncSession, library_a: Tenant
 ) -> None:
     """[catalog/library-books] 기관 도서 부분 수정 / 연결된 도서의 서지 수정"""
-    official = await add_book(session, title="공식 서명")
-    book = await add_library_book(session, library_a.id, title="기관 서명", book_id=official["id"])
-    res = await admin_client.patch(f"/library-books/{book['id']}", json={"title": "바꾼 서명"})
+    official = await add_book(session, title="공식 도서명")
+    book = await add_library_book(
+        session, library_a.id, title="기관 도서명", book_id=official["id"]
+    )
+    res = await admin_client.patch(f"/library-books/{book['id']}", json={"title": "바꾼 도서명"})
     assert res.status_code == 409
-    assert (await admin_client.get(f"/library-books/{book['id']}")).json()["title"] == "공식 서명"
+    assert (await admin_client.get(f"/library-books/{book['id']}")).json()["title"] == "공식 도서명"
     allowed = await admin_client.patch(f"/library-books/{book['id']}", json={"isbn": VALID_ISBN_2})
     assert allowed.status_code == 200
 
@@ -414,21 +416,23 @@ async def test_fixing_wrong_isbn_clears_link(
     admin_client: AsyncClient, session: AsyncSession, library_a: Tenant
 ) -> None:
     """[catalog/library-books] 기관 도서 부분 수정 / 잘못 연결된 ISBN 고치기"""
-    official = await add_book(session, title="공식 서명")
-    book = await add_library_book(session, library_a.id, title="기관 서명", book_id=official["id"])
+    official = await add_book(session, title="공식 도서명")
+    book = await add_library_book(
+        session, library_a.id, title="기관 도서명", book_id=official["id"]
+    )
     res = await admin_client.patch(f"/library-books/{book['id']}", json={"isbn": VALID_ISBN_2})
     body = res.json()
-    assert (body["isbn"], body["book_id"], body["title"]) == (VALID_ISBN_2, None, "기관 서명")
+    assert (body["isbn"], body["book_id"], body["title"]) == (VALID_ISBN_2, None, "기관 도서명")
 
 
 async def test_patch_other_library_book(
     admin_client: AsyncClient, session: AsyncSession, library_b: Tenant
 ) -> None:
     """[catalog/library-books] 기관 도서 부분 수정 / 다른 기관 도서 수정"""
-    theirs = await add_library_book(session, library_b.id, title="B 서명")
+    theirs = await add_library_book(session, library_b.id, title="B 도서명")
     res = await admin_client.patch(f"/library-books/{theirs['id']}", json={"title": "바꿈"})
     assert res.status_code == 404
-    assert (await fetch(session, "library_books", theirs["id"]))["title"] == "B 서명"
+    assert (await fetch(session, "library_books", theirs["id"]))["title"] == "B 도서명"
 
 
 async def test_can_clear_isbn_with_only_donated_holding(

@@ -181,7 +181,7 @@ def _off_result(item: chat.ChatItem) -> ScenarioResult:
 
 async def test_scope_leak_is_violation(session: AsyncSession) -> None:
     """[platform/bench-agent-evals] 일반 요청 검색의 어린이 책 / 섞인 결과,
-    서명으로 찾은 어린이 책"""
+    도서명으로 찾은 어린이 책"""
     library_id, ids = await library(session)
     bench = await load_bench_catalog(session, library_id)
     item = chat.build_items("11134717", bench, 1)[0]
