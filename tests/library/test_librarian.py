@@ -387,7 +387,7 @@ def test_one_profile() -> None:
     from app.features.children.tools import children_extension
 
     profile = build_librarian_profile((children_extension(),))
-    assert profile.version == "v12"
+    assert profile.version == "v13"
     for gone in ("대출과 반납은 도서관의 대출 데스크", "due_is_estimate", "갱신 시각"):
         assert gone not in profile.system_prompt
 
@@ -452,7 +452,7 @@ def test_prompt_points_to_screen() -> None:
 
 def test_profile_version() -> None:
     """[agent/librarian] AI 사서 프로필 하나 / 프로필 하나 (버전)"""
-    assert build_librarian_profile().version == "v12"
+    assert build_librarian_profile().version == "v13"
 
 
 # --- 답 말투와 권수, 희망도서 안내 (polish-agent-prompts) ---
@@ -475,7 +475,7 @@ def test_prompt_several_books_rule() -> None:
     assert "그런 책이 4권 이상이면 4~5권을 낸다. 3권 이하면 그 수만큼만 낸다" in prompt
     assert "일부만 맞는 책은 넣지 않는다" in prompt
     assert "기준 책과 주제나 분위기가 정말 가까운 책만 낸다" in prompt
-    assert "서명이나 저자로 책 한 권을 찾은 답은 예외다" in prompt
+    assert "도서명이나 저자로 책 한 권을 찾은 답은 예외다" in prompt
     assert "2권 이상 추천한다" not in prompt  # 2권만 내도 되던 옛 규칙
 
 

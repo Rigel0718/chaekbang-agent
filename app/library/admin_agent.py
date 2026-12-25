@@ -56,7 +56,8 @@ PROFILE_NAME = "admin"
 # v12: 분석 SQL(run_analytics_query)과 view 목록, 정해진 분석 먼저, 회원은 집계만, 가장 많이 빌린
 # 회원은 patron_info, 요일은 SQL로(time_of_day는 시간대만) (add-admin-sql-analytics)
 # v13: "장서"를 "소장 도서"·"소장 권수"로 바꿔 씀. 규칙은 그대로다
-PROFILE_VERSION = "v13"
+# v14: "서명"을 "도서명"으로 바꿔 씀(프롬프트, tool 설명). 규칙은 그대로다
+PROFILE_VERSION = "v14"
 MESSAGE_LIMIT = 600
 
 FALLBACK_MESSAGE = "지금은 분석 결과를 드리기 어려워요. 잠시 뒤에 다시 물어봐 주세요."

@@ -346,7 +346,7 @@ def test_prompt_asks_for_haeyo_style() -> None:
 
 def test_profile_version() -> None:
     """[agent/admin] 운영 에이전트 답 말투 / 프로필 버전"""
-    assert build_admin_profile().version == "v13"
+    assert build_admin_profile().version == "v14"
 
 
 def test_prompt_overdue_message_rules() -> None:
@@ -397,7 +397,7 @@ def test_prompt_table_answer_rule() -> None:
     prompt = profile.system_prompt
     assert "질문이 묻는 값(합계, 가장 높거나 낮은 줄과 그" in prompt
     assert "그 밖의 줄은 숫자를 줄마다 되풀이하지 않고 표를 보라고" in prompt
-    assert '사본 수(copies)는 "권", 서명 수(titles)는 "종"이다' in prompt
+    assert '사본 수(copies)는 "권", 도서명 수(titles)는 "종"이다' in prompt
     assert '"부"를 단위로 쓰지 않는다' in prompt
 
 

@@ -49,7 +49,7 @@ async def _list(ctx: ToolContext, data: NoInput) -> dict[str, Any]:
 
 LIST_OVERDUE_LOANS = Tool(
     "list_overdue_loans",
-    "지금 연체 중인 대출(반납 예정일이 지났고 반납하지 않음)을 본다. 책마다 서명, 등록번호, 반납 "
+    "지금 연체 중인 대출(반납 예정일이 지났고 반납하지 않음)을 본다. 책마다 도서명, 등록번호, 반납 "
     f"예정일, 연체 일수가 있고 {LIST_LIMIT}건까지다. 누가 빌렸는지는 알려 주지 않는다. "
     "입력이 없다.",
     NoInput,

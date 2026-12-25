@@ -146,7 +146,7 @@ LIST_PURCHASE_CANDIDATES = Tool(
 DRAFT_PURCHASE_REQUEST = Tool(
     "draft_purchase_request",
     "보충 구매 요청서 초안을 만들어 승인 대기로 올린다. 승인·확정은 하지 않는다. 책은 먼저 "
-    "list_purchase_candidates로 본 후보의 ISBN에서 고른다. 서명과 근거 종류는 코드가 채운다. "
+    "list_purchase_candidates로 본 후보의 ISBN에서 고른다. 도서명과 근거 종류는 코드가 채운다. "
     "결과에 금액은 없다.",
     DraftPurchaseInput,
     _draft,

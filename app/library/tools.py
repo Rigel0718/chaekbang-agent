@@ -67,14 +67,15 @@ class SearchInput(ToolInput):
     keywords: list[str] = Field(
         max_length=5,
         description=(
-            "서명, 부제, 저자, 시리즈, 소개에서 찾을 낱말. 비우면 대출 가능한 책을 둘러본다"
+            "도서명, 부제, 저자, 시리즈, 소개에서 찾을 낱말. 비우면 대출 가능한 책을 둘러본다"
         ),
     )
 
 
 class FindInput(ToolInput):
     query: str = Field(
-        max_length=100, description="이용자가 말한 서명이나 저자. 띄어쓰기와 한 글자 오타는 괜찮다"
+        max_length=100,
+        description="이용자가 말한 도서명이나 저자. 띄어쓰기와 한 글자 오타는 괜찮다",
     )
 
 
@@ -275,7 +276,7 @@ SEARCH_COLLECTION = search_tool(
 
 FIND_BOOK = Tool(
     "find_book",
-    "이 도서관 소장 도서를 서명이나 저자로 찾는다. 이용자가 책 이름이나 작가를 말할 때 쓴다. "
+    "이 도서관 소장 도서를 도서명이나 저자로 찾는다. 이용자가 책 이름이나 작가를 말할 때 쓴다. "
     "검색창과 같은 찾기이고 어린이 구분으로 거르지 않는다. 최대 10권이다.",
     FindInput,
     _find,
