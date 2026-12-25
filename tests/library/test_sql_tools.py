@@ -23,7 +23,7 @@ WEEKDAYS = (
     "SELECT extract(dow FROM loaned_on) AS dow, count(*) AS loans FROM analytics.loans "
     "GROUP BY 1 ORDER BY 1"
 )
-CANARY_TITLE = "카나리아서명"
+CANARY_TITLE = "카나리아도서명"
 
 
 def _query(sql: str, purpose: str = "요일별 대출") -> Any:
@@ -81,12 +81,12 @@ async def test_record_has_sql_and_reason_without_rows(
     await _loans_on_seven_days(session, library_a.id)
     rejected = "SELECT title FROM public.library_books"
     passed = "SELECT title, count(*) AS n FROM library_books GROUP BY title"
-    llm = FakeLlm([_query(rejected, "서명"), _query(passed, "서명별"), _answer()])
+    llm = FakeLlm([_query(rejected, "도서명"), _query(passed, "도서명별"), _answer()])
     await _run(session, llm, library_a.id)
     first, second = await _steps(session, library_a.id)
     assert first.detail == {
         "sql": rejected,
-        "purpose": "서명",
+        "purpose": "도서명",
         "status": "rejected",
         "reason": "table",
         "row_count": 0,

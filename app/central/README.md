@@ -28,7 +28,7 @@
 | `official_books.py` | 공식 서지를 만드는 함수 `create_official`(기여자, 시리즈 키), `series_keys` |
 | `external/http.py` | 출처 공통: 호출 간격 `RateLimiter`, 중단 사유 `StopReason`, 중단 예외 `SourceStopped` |
 | `external/values.py` | 응답 값 읽기 공통 규칙(빈 값, 날짜, 정가, 저장 길이) |
-| `external/data4library/` | 정보나루: `definitions.py`(엔드포인트, 필드, 호출 간격), `client.py`(키 전달, 오류 구분, `get_books_by_isbn`, 대출 신호 `usage_analysis`·`popular_loans`), `parsing.py`(`Data4LibraryRecord`, 서명 나누기, 대출 신호 `UsageAnalysis`·`PopularLoans`) |
+| `external/data4library/` | 정보나루: `definitions.py`(엔드포인트, 필드, 호출 간격), `client.py`(키 전달, 오류 구분, `get_books_by_isbn`, 대출 신호 `usage_analysis`·`popular_loans`), `parsing.py`(`Data4LibraryRecord`, 도서명 나누기, 대출 신호 `UsageAnalysis`·`PopularLoans`) |
 | `external/kakao/` | 카카오 책 검색: 같은 꼴. `parsing.py`(`KakaoRecord`, ISBN 분해, 저자 배열 잇기) |
 | `external/yes24/definitions.py` | 엔드포인트, 응답 필드, 오류 코드 |
 | `external/yes24/client.py` | 인증, 호출 속도 제한, 오류 구분 |
@@ -57,7 +57,7 @@
 
 책 하나 찾기(`book_finder.py`)는 합치지 않는다. 아래 표는 채움에만 쓴다.
 
-- ISBN이 있으면 YES24 → 카카오 → 정보나루 순서로 부르고, 같은 ISBN의 서명과 저자를 준 첫 출처에서 멈춘다.
+- ISBN이 있으면 YES24 → 카카오 → 정보나루 순서로 부르고, 같은 ISBN의 도서명과 저자를 준 첫 출처에서 멈춘다.
 - ISBN이 없으면 YES24 상품 검색 → 카카오 제목 검색이다(정보나루는 쓰지 않는다). 검색은 다른 책도 주므로 제목과 저자로 거르고, 같은 제목이 한 권일 때만 스스로 정한다.
 - YES24가 한도 초과·인증 실패·장애면 전체를 멈추고, 카카오나 정보나루면 그 책만 찾지 못한 것으로 둔다.
 - 공식 서지를 만들지 않는다. 기관이 등록할 때 `create_official`로 만든다.
@@ -65,7 +65,7 @@
 
 | 필드 | 1순위 | 2순위 | 3순위 |
 | --- | --- | --- | --- |
-| 서명·부제·저자 원문 | YES24 | 정보나루(서명 정리 규칙) | 카카오. 셋은 한 출처에서만 가져온다 |
+| 도서명·부제·저자 원문 | YES24 | 정보나루(도서명 정리 규칙) | 카카오. 셋은 한 출처에서만 가져온다 |
 | 출판사 | 정보나루 | YES24 | 카카오 |
 | 소개 | YES24(가장 길다) | 정보나루(짧지만 문장이 끝난다) | 카카오(약 250자에서 잘린다) |
 | 목차, 시리즈, 분류 원문 | YES24 | 없음 | 없음 |
@@ -74,16 +74,16 @@
 | 정가 | 카카오 | YES24 | 없음 |
 | 표지 URL과 상품 링크 | YES24 | 카카오. 둘은 한 출처에서 가져온다 | 없음(정보나루 표지는 쓰지 않는다) |
 
-- `books.external_source`는 서명·저자의 출처다. 나머지 필드의 출처는 `books.field_sources`(열 이름 → 출처 이름, 값이 있는 필드만)에 남긴다. YES24 하나로 만든 옛 행은 `field_sources`가 비어 있다.
-- 요청한 ISBN과 같은 ISBN13의 결과만 쓴다. 같은 ISBN의 결과가 어느 출처에도 없는데 다른 ISBN의 결과가 왔으면 `mismatch`, 서명·저자를 얻지 못하면 `not_found`다.
-- 정보나루 서명은 부제가 ` :` 뒤에 붙어 온다(`아몬드 :손원평 장편소설`). 첫 ` :`에서만 나눈다.
+- `books.external_source`는 도서명·저자의 출처다. 나머지 필드의 출처는 `books.field_sources`(열 이름 → 출처 이름, 값이 있는 필드만)에 남긴다. YES24 하나로 만든 옛 행은 `field_sources`가 비어 있다.
+- 요청한 ISBN과 같은 ISBN13의 결과만 쓴다. 같은 ISBN의 결과가 어느 출처에도 없는데 다른 ISBN의 결과가 왔으면 `mismatch`, 도서명·저자를 얻지 못하면 `not_found`다.
+- 정보나루 도서명은 부제가 ` :` 뒤에 붙어 온다(`아몬드 :손원평 장편소설`). 첫 ` :`에서만 나눈다.
 - 카카오의 저자·역자 배열은 원문 하나로 이어 저장한다(`A, B ;옮긴이: C`). 기관 파일 해석기가 다시 읽는 꼴이라 기여자를 원문에서 다시 만들 수 있다.
 - 채움은 어느 출처든 멈춰야 하는 오류가 나면 멈춘다. 한 출처 없이 만들면 이미 있는 공식 서지는 고치지 않는 규칙 때문에 빠진 값을 나중에 채울 수 없어서다.
 
 ### 정보나루 대출 신호
 
 - 도서별 이용 분석(`usageAnalysisList`)에서 함께 대출된 책·마니아 추천·다독자 추천의 ISBN 순위(최근 36개월, 최대 10권씩)와 기준 책 대출 수를, 인기대출도서(`loanItemSrch`)에서 연령 묶음(`AGE_GROUPS`: 전체, 어린이 `0;6;8`, 청소년, 성인)과 기간마다 순위 순서의 ISBN과 대출 수를 읽는다.
-- ISBN은 13자리로 정리하고(10자리는 바꾼다), 정리할 수 없으면 버리며, 같은 ISBN은 처음 순위만 둔다. 서명·저자·표지·키워드·이용자 그룹은 읽지 않는다.
+- ISBN은 13자리로 정리하고(10자리는 바꾼다), 정리할 수 없으면 버리며, 같은 ISBN은 처음 순위만 둔다. 도서명·저자·표지·키워드·이용자 그룹은 읽지 않는다.
 - 전국 공공도서관 기준이다. 기관이 가진 책만 남기는 것은 기관 공통(`app/library/recommendation/related.py`의 `held_ranking`)이 한다. 함께 대출·마니아·다독자는 실험용 도서 파일(`evals/collection/loans.py`)에만 받아 두고, 테이블은 `add-loan-signal-store`(보류)에서 만든다.
 
 ### 전국 인기 순위
@@ -91,7 +91,7 @@
 - 대출 기록이 없는 도서관의 "아무거나"를 채우는 근거다. 운영자 현황판의 [최신 인기 도서로 갱신]이나 `scripts/refresh_popular_books.py`가 최근 365일(어제까지)의 전체·어린이 순위를 2,000위까지 받아 통째로 바꾼다. 정보나루 호출은 두 번이고 이 호출만 시간 제한이 60초다.
 - 두 묶음을 모두 받은 뒤 한 트랜잭션에서 바꾼다. 외부 장애, 정리한 권수가 1,600권보다 적은 응답, 저장 오류에는 이전 순위가 남는다. DB 잠금으로 한 번에 하나만 돈다.
 - 오래된 순위도 계속 쓴다. 화면이 출처와 기준 월을 보인다.
-- 저장하는 값을 늘리지 않고(서명·표지 없음) 순위표를 내보내는 경로를 만들지 않는다(정보나루 이용 조건).
+- 저장하는 값을 늘리지 않고(도서명·표지 없음) 순위표를 내보내는 경로를 만들지 않는다(정보나루 이용 조건).
 
 ### 출처별 이용 조건과 키
 
@@ -109,7 +109,7 @@
 
 ## 기여자
 
-- 저자 원문(`Book.author`)은 그대로 두고 표시와 서명·저자 찾기에 쓴다. 기여자는 원문을 역할별 사람으로 푼 파생 값이고, 추천의 "같은 저자" 신호와 역할 표시에 쓴다.
+- 저자 원문(`Book.author`)은 그대로 두고 표시와 도서명·저자 찾기에 쓴다. 기여자는 원문을 역할별 사람으로 푼 파생 값이고, 추천의 "같은 저자" 신호와 역할 표시에 쓴다.
 - **외부 응답으로 공식 서지를 만드는 경로는 `official_books.create_official`을 부른다**: 채움(`enrichment.py`)과 실험용 도서 적재(`app/seed/experiment.py`). 외부 값만 쓰고, 이미 있는 공식 서지는 고치지 않고, 기여자(`sync_contributors`)와 시리즈 키를 함께 만든다. 시드(`app/seed/catalog.py`)와 평가 표본 적재(`evals/librarian/catalog.py`)는 응답 상품이 없어 `sync_contributors`만 부른다. 새 경로를 만들면 함께 부른다. 같은 값이면 쓰지 않는다.
 - **시리즈 키**(`books.series_keys`): 시리즈 목록(`OfficialValues.series_names`, YES24 응답에만 있다)에서 시리즈마다 `match_key`를 계산한다. 빈 키와 중복은 빼고 순서는 지킨다. 표시용 `series_name`(이은 문자열)에서는 만들지 않는다. 시리즈명에 쉼표가 들 수 있어서다. 그래서 다시 계산할 수 없고, `rebuild_contributors.py --check`가 "시리즈 키가 빈 시리즈 있는 공식 서지" 건수를 함께 보고한다. 시드와 평가 표본, YES24에 없는 책은 빈 목록이다(정보나루·카카오는 시리즈를 주지 않는다).
 - 역할 표와 기관 파일 해석기는 `app/core/contributors.py`에 있다(운영자 층과 기관 공통이 함께 쓴다). 역할은 일곱(`author`, `illustrator`, `translator`, `editor`, `supervisor`, `original`, `other`)이다.
@@ -125,8 +125,8 @@
 ## 임베딩
 
 - **벡터는 두 층이다.** 공식 서지에 연결된 책은 공식 서지 벡터(여기, `official_book_embeddings`), 연결되지 않은 책과 기관 소개가 있는 책은 기관 도서 벡터(`app/library/recommendation/embeddings.py`, `book_embeddings`)를 쓴다. 공식 서지 벡터는 `Book`만 받는 `official_embedding_text`로 만들어 기관 값이 들어갈 길이 없다. 적재 대상은 공식 서지 전부다. 기관을 지정한 실행은 부르는 쪽이 공식 서지 id 조건(`within`)을 넘긴다.
-- 텍스트는 서명(: 부제), 분류, 소개다. 저자는 넣지 않는다(텍스트 버전 2). 공식 소개가 없으면 소개 없이 만든다(기관 소개로 채우지 않는다).
-- **텍스트 종류**(`TextKind`, `scripts/embed_books.py --kind`): 기본 `full` 밖에 추천 실험의 비교용으로 `with_author`(서명, 저자 원문, 분류, 소개. 버전 1과 같은 필드), `description`(소개만), `title`·`category`(필드별 벡터)가 있다. 텍스트 버전은 2 그대로이고 종류마다 벡터가 따로 저장된다. 조립 규칙은 `app/core/embedding_text.py` 한 곳이다.
+- 텍스트는 도서명(: 부제), 분류, 소개다. 저자는 넣지 않는다(텍스트 버전 2). 공식 소개가 없으면 소개 없이 만든다(기관 소개로 채우지 않는다).
+- **텍스트 종류**(`TextKind`, `scripts/embed_books.py --kind`): 기본 `full` 밖에 추천 실험의 비교용으로 `with_author`(도서명, 저자 원문, 분류, 소개. 버전 1과 같은 필드), `description`(소개만), `title`·`category`(필드별 벡터)가 있다. 텍스트 버전은 2 그대로이고 종류마다 벡터가 따로 저장된다. 조립 규칙은 `app/core/embedding_text.py` 한 곳이다.
 - **빈 텍스트는 벡터를 만들지 않는다.** 그 종류의 값이 없는 책(소개 없는 책의 `description`)은 인코딩하지 않고 "빈 텍스트 N건"으로 센다. 빈 문자열을 인코딩하면 그런 책들이 모두 같은 벡터를 갖게 된다.
 - 배치 기본값은 4권이다(`embedding_batch_size`). CPU ONNX에서는 배치가 클수록 느리고 1과 4가 같다(아래 표). GPU에서는 큰 배치가 빠를 수 있어 설정과 `--batch-size`를 남겼다.
 - 모델을 실행하는 코드는 `external/tei.py` 하나다. TEI의 요청·응답 형식은 이 파일 밖으로 나가지 않는다. 적재와 조회는 `Embedder`만 알고, 테스트는 가짜 인코더(`tests/embedding_helpers.py`)로 돈다.

@@ -87,14 +87,14 @@ async def test_no_book_write_routes(
     admin_client: AsyncClient, session: AsyncSession, method: str, path: str
 ) -> None:
     """[catalog/books] 공식 서지 쓰기 제한 / 도서 API 경로 없음"""
-    book = await add_book(session, title="공식 서명")
+    book = await add_book(session, title="공식 도서명")
     res = await admin_client.request(
         method,
         path.format(id=book["id"]),
         json={"isbn": VALID_ISBN, "title": "바꿈", "author": "a"},
     )
     assert res.status_code == 404
-    assert (await fetch(session, "books", book["id"]))["title"] == "공식 서명"
+    assert (await fetch(session, "books", book["id"]))["title"] == "공식 도서명"
 
 
 async def test_library_book_does_not_create_official(

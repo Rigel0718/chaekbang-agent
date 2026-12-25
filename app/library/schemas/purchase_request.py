@@ -52,7 +52,7 @@ def _blank_to_none(value: str | None) -> str | None:
 
 
 class ItemIn(BaseModel):
-    """요청서 항목. ISBN으로 식별한다. 서명·저자는 REST에서 관리자가 적는다(tool은 코드가 채움)."""
+    """요청서 항목. ISBN으로 식별한다. 도서명·저자는 REST에서 관리자가 적는다(tool은 코드가)."""
 
     model_config = ConfigDict(extra="forbid")
 

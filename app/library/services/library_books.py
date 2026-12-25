@@ -156,7 +156,7 @@ async def list_library_books(
             )
         )
     total = await session.scalar(select(func.count()).select_from(query.subquery()))
-    # 정렬은 화면에 보이는 표시 값 기준이고 서명 정렬 순서(가나다)다.
+    # 정렬은 화면에 보이는 표시 값 기준이고 도서명 정렬 순서(가나다)다.
     shown_title = korean_order(func.coalesce(Book.title, LibraryBook.title))
     rows = await session.execute(
         query.outerjoin(Book, Book.id == LibraryBook.book_id)

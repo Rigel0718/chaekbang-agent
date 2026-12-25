@@ -124,7 +124,7 @@ async def test_subtitle_and_series(session: AsyncSession, library_a: Tenant) -> 
 
 
 async def test_title_before_description(session: AsyncSession, library_a: Tenant) -> None:
-    """[catalog/collection-search] 결과 순서와 개수 / 서명이 소개보다 앞"""
+    """[catalog/collection-search] 결과 순서와 개수 / 도서명이 소개보다 앞"""
     desc = await add_held_book(
         session, library_a.id, title="가나다", description="공룡이 나오는 이야기"
     )
@@ -278,7 +278,7 @@ async def test_same_as_in_place_compact(session: AsyncSession, library_a: Tenant
             session,
             library_a.id,
             *statuses,
-            title=f"기관 서명 {i} 공룡",
+            title=f"기관 도서명 {i} 공룡",
             description="기관 소개 이야기" if i % 2 else None,
             official=values,
         )

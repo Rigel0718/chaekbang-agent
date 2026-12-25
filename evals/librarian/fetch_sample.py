@@ -47,7 +47,7 @@ def _row(item: Yes24Item, query: str) -> dict[str, object]:
 
 
 async def fetch(client: Yes24Client) -> list[dict[str, object]]:
-    """검색어마다 받아 ISBN으로 중복을 뺀다. ISBN과 서명·저자가 없는 상품은 뺀다."""
+    """검색어마다 받아 ISBN으로 중복을 뺀다. ISBN과 도서명·저자가 없는 상품은 뺀다."""
     rows: dict[str, dict[str, object]] = {}
     for query in QUERIES:
         for item in await search_items(client, query, PER_QUERY):

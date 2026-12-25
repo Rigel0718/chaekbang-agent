@@ -139,7 +139,7 @@ def git_state() -> str:
 
 
 async def _source_counts(session: AsyncSession, library_id: int) -> str:
-    """실험 기관이 소장한 공식 서지의 출처(서명·저자의 출처)별 수. 도서 상태를 가리는 지문이다."""
+    """실험 기관이 소장한 공식 서지의 출처(도서명·저자의 출처)별 수. 도서 상태를 가리는 지문이다."""
     rows = await session.execute(
         select(Book.external_source, func.count(func.distinct(Book.id)))
         .join(LibraryBook, LibraryBook.book_id == Book.id)

@@ -64,7 +64,7 @@ function actions(...buttons) {
   return el("div", { className: "draft-actions", children: buttons });
 }
 
-// 작업 확인 카드: 서명·등록번호, 지금 상태 → 바꿀 상태, [확인]·[취소]
+// 작업 확인 카드: 도서명·등록번호, 지금 상태 → 바꿀 상태, [확인]·[취소]
 export function actionCard(id, hooks) {
   return card(
     () => api.adminAction(id),

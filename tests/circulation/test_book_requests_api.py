@@ -104,9 +104,9 @@ async def test_invalid_isbn(
 async def test_invalid_title(
     kiosk_client: AsyncClient, session: AsyncSession, library_a: Tenant, member: dict, title
 ) -> None:
-    """[circulation/book-requests] 회원 세션으로 희망도서 신청 / 서명 누락
+    """[circulation/book-requests] 회원 세션으로 희망도서 신청 / 도서명 누락
 
-    (길이 초과, 글자 없는 서명 포함)
+    (길이 초과, 글자 없는 도서명 포함)
     """
     body = _body()
     if title is None:
@@ -119,7 +119,7 @@ async def test_invalid_title(
 
 
 async def test_author_too_long(kiosk_client: AsyncClient, member: dict) -> None:
-    """[circulation/book-requests] 회원 세션으로 희망도서 신청 / 서명 누락 (저자 100자 초과)"""
+    """[circulation/book-requests] 회원 세션으로 희망도서 신청 / 도서명 누락 (저자 100자 초과)"""
     assert (await _post(kiosk_client, author="가" * 101)).status_code == 422
 
 
@@ -183,7 +183,7 @@ async def test_deleted_member_session(
 async def test_duplicate_same_member(
     kiosk_client: AsyncClient, session: AsyncSession, library_a: Tenant, member: dict
 ) -> None:
-    """[circulation/book-requests] 같은 회원의 중복 신청 / 같은 회원의 같은 서명"""
+    """[circulation/book-requests] 같은 회원의 중복 신청 / 같은 회원의 같은 도서명"""
     assert (await _post(kiosk_client)).status_code == 201
     res = await _post(kiosk_client, title="작별 하지 않는다!")
     assert res.status_code == 409
@@ -194,7 +194,7 @@ async def test_duplicate_same_member(
 async def test_duplicate_other_member(
     kiosk_client: AsyncClient, session: AsyncSession, library_a: Tenant, member: dict
 ) -> None:
-    """[circulation/book-requests] 같은 회원의 중복 신청 / 다른 회원의 같은 서명"""
+    """[circulation/book-requests] 같은 회원의 중복 신청 / 다른 회원의 같은 도서명"""
     await add_member(session, library_a.id, "M0002", phone=PHONES["M0002"])
     assert (await _post(kiosk_client, "M0001")).status_code == 201
     assert (await _post(kiosk_client, "M0002")).status_code == 201
@@ -260,7 +260,7 @@ async def test_withdrawn_only_book_can_be_requested(
 async def test_same_title_without_isbn_not_checked(
     kiosk_client: AsyncClient, session: AsyncSession, library_a: Tenant, member: dict
 ) -> None:
-    """[circulation/book-requests] 소장 도서 신청 거부 / 서명만 같은 신청"""
+    """[circulation/book-requests] 소장 도서 신청 거부 / 도서명만 같은 신청"""
     book = await add_library_book(session, library_a.id, VALID_ISBN, title=TITLE)
     await add_holding(session, library_a.id, book["id"], "EM0001")
     assert (await _post(kiosk_client)).status_code == 201

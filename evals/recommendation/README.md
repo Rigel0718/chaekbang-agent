@@ -58,7 +58,7 @@ uv run python -m evals.recommendation.draft dump topic --pool <대화 평가 실
 
 ## 라벨
 
-- **초안은 Claude, 검수는 사람**이다(2026-11-16). 실행 전 후보가 주제만 1,384건이라 사람이 다 달지 못했다. Claude가 대화에서 후보의 서명·분류·소개를 읽고 초안을 달고(외부 LLM API 호출 없음, 변형을 돌리기 전), 사람이 검수 화면에서 1 이상인 책을 소개 전문과 함께 확인하거나 고치고 0인 책 목록에서 빠진 책을 올린다.
+- **초안은 Claude, 검수는 사람**이다(2026-11-16). 실행 전 후보가 주제만 1,384건이라 사람이 다 달지 못했다. Claude가 대화에서 후보의 도서명·분류·소개를 읽고 초안을 달고(외부 LLM API 호출 없음, 변형을 돌리기 전), 사람이 검수 화면에서 1 이상인 책을 소개 전문과 함께 확인하거나 고치고 0인 책 목록에서 빠진 책을 올린다.
 - 라벨마다 단 쪽 `by`(`claude` 초안 / `user` 사람이 확인·고침)를 적고 요약에 수를 적는다. 0은 대부분 초안 그대로라 정답이 LLM 판단에 기댄다. 수치를 읽을 때 이 점을 함께 적는다.
 - 검수 화면은 `127.0.0.1`에서만 열리고 누를 때마다 라벨 파일에 쓴다. 노란 띠는 초안, 초록 띠는 확인한 책이다.
 - 주제: **2** 이 요청에 받으면 바로 납득(주제와 대상이 모두 맞음), **1** 관련은 있으나 일부만 맞음, **0** 맞지 않음.
@@ -91,7 +91,7 @@ uv run python -m evals.recommendation.draft dump topic --pool <대화 평가 실
 
 표와 근거는 change의 design "결과"에 있다(`openspec/changes/…/add-recommendation-experiments/design.md`, `add-related-book-experiments/design.md`, `add-loan-signals/design.md`, `add-related-books/design.md`).
 
-- **주제로 찾기**: 키워드 순위 + 벡터 순위 RRF(k 60, 1:1, `hybrid-k60`)가 지금 키워드 검색을 이겼다. 서명 가나다순 뒤 기준은 조정 0.453 → 0.519, 확인 0.384 → 0.522(`data/runs/20261116-112024`).
+- **주제로 찾기**: 키워드 순위 + 벡터 순위 RRF(k 60, 1:1, `hybrid-k60`)가 지금 키워드 검색을 이겼다. 도서명 가나다순 뒤 기준은 조정 0.453 → 0.519, 확인 0.384 → 0.522(`data/runs/20261116-112024`).
 - **비슷한 책**: 벡터 이웃(`sim-vec`, `full`)을 채택 규칙으로 넘은 변형이 없다. 규칙 신호(같은 시리즈·같은 저자) RRF는 품질이 같다. 텍스트 종류는 책→책에서도 `full`이다(`data/runs/20261116-153444`).
 - **최근 기록**: 벡터 평균(`hist-mean`)이 책별 RRF(k 60)를 이겼다(`data/runs/20261116-153457`).
 - 같은 KDC 세목과 우리 도서관 인기는 YES24 실험용 도서에서 0건이었다.
@@ -106,7 +106,7 @@ uv run python -m evals.recommendation.draft dump topic --pool <대화 평가 실
 
   남겨 둔 분야에는 같은 KDC 세목 신호가 기준 책 8권 중 1권에만 있다. 설정은 바꾸지 않는다.
 - **최소 유사도 진단**(`threshold`, `add-related-books` 결정 10): `sim-rrf` 상위 10권 중 근거가 벡터 이웃뿐인 책의 코사인을 라벨별로 센다. 조정 87건에서 0 라벨(가운데 0.400)과 2 라벨(가운데 0.431)이 0.35 ~ 0.50에 겹쳐, 0을 절반 빼는 문턱(0.40)이 2도 18%를 뺀다. 문턱 없음(`min_vector_similarity` 기본 `None`). 표는 `data/runs/20261117-152916/threshold.md`.
-- **세목 안 순서의 제품 기본값**(`improve-similar-books`, 2026-12-17): 실험용 도서에서는 세목 안 내용 순(`sim-rrf-kdcv`)이 `sim-rrf`와 차이 없지만(조정 +0.014, 2·10·2), 큰 기관의 라벨(`evals/bench_eval/README.md`의 similar)로 제품 기본(`SimilarSettings()`)을 내용 순으로 바꿨다. 변형은 순서를 직접 적어 `sim-rrf`·`sim-best`가 전처럼 서명 순이고 옛 실행과 같다. 지금 제품과 같은 변형은 `sim-rrf-kdcv`다.
+- **세목 안 순서의 제품 기본값**(`improve-similar-books`, 2026-12-17): 실험용 도서에서는 세목 안 내용 순(`sim-rrf-kdcv`)이 `sim-rrf`와 차이 없지만(조정 +0.014, 2·10·2), 큰 기관의 라벨(`evals/bench_eval/README.md`의 similar)로 제품 기본(`SimilarSettings()`)을 내용 순으로 바꿨다. 변형은 순서를 직접 적어 `sim-rrf`·`sim-best`가 전처럼 도서명 순이고 옛 실행과 같다. 지금 제품과 같은 변형은 `sim-rrf-kdcv`다.
 - **벡터 질의 입력**(`add-topic-search-tool`, 2026-11-17): 합친 순위에서 낱말 입력(`hybrid-vkw`)은 문장 입력(`hybrid-k60`)과 차이 없음(조정 -0.027, 4·7·9, -0.078 ~ +0.024). 여러 턴·다시 찾기 때문에 제품 기본(`TopicSettings()`, 변형 `hybrid-best`)은 낱말로 바꿨다. 1~5단계 변형은 문장으로 고정해 옛 실행과 같다. 실행 `data/runs/20261117-191900`·`192005`.
 - **실제 LLM 낱말**(`--keywords-from`, `add-recommendation-evals`, 2026-11-17): 대화 추천 평가가 받은 LLM 낱말로 다시 쟀다. 낱말 벡터 입력(`hybrid-best`)이 문장(`hybrid-k60`)과 차이 없음(조정 +0.034, 7·7·6, -0.009 ~ +0.081, 확인 +0.039, 9·0·1)이라 제품 기본(낱말)을 그대로 둔다. 사람 낱말 때(-0.027)와 방향이 바뀌었다. 실행 `data/runs/20261117-221543`·`221617`.
 - **키워드 순위가 빈 질의**(`keyword_empty`): 조정·확인 세트에는 그런 질의가 없다. 상위 5권 중 벡터 근거만 있는 책은 조정 14권 중 12권이 0 라벨이다. 표는 `data/runs/20261117-192056/keyword-empty.md`.

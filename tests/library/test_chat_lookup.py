@@ -189,7 +189,7 @@ async def test_selected_turn_ignores_daily_limit(
 
 
 async def test_found_title_in_message(kiosk_client: AsyncClient, fake_llm: LlmSlot, demian) -> None:
-    """[agent/librarian] 찾은 책 카드 / 서명을 말한 문장"""
+    """[agent/librarian] 찾은 책 카드 / 도서명을 말한 문장"""
     llm = fake_llm.script(submit("네, 있어요."))
     events = await talk(kiosk_client, "데미안 있어요?")
     assert _names(events)[:2] == ["session", "found"]  # LLM 답과 진행 문구보다 먼저
@@ -207,7 +207,7 @@ async def test_found_title_with_typo(kiosk_client: AsyncClient, fake_llm: LlmSlo
 async def test_found_title_with_edition_marker(
     kiosk_client: AsyncClient, fake_llm: LlmSlot, session: AsyncSession, library_a: Tenant
 ) -> None:
-    """[agent/librarian] 찾은 책 카드 / 판본 표기가 붙은 서명을 말한 문장"""
+    """[agent/librarian] 찾은 책 카드 / 판본 표기가 붙은 도서명을 말한 문장"""
     book = await add_held_book(session, library_a.id, title="[예스리커버] 아는 만큼 보인다")
     fake_llm.script(submit("네, 있어요."))
     events = await talk(kiosk_client, "아는 만큼 보인다 있어요?")
@@ -238,7 +238,7 @@ async def test_found_not_recorded(
 async def test_title_words_do_not_make_children_request(
     kiosk_client: AsyncClient, fake_llm: LlmSlot, session: AsyncSession, library_a: Tenant
 ) -> None:
-    """[agent/librarian] 찾은 책 카드 / 서명 속 어린이 낱말"""
+    """[agent/librarian] 찾은 책 카드 / 도서명 속 어린이 낱말"""
     kids = await add_held_book(session, library_a.id, title="법 만드는 아이들")
     session_id = event(await picked(kiosk_client, kids["id"]), "session")["session_id"]
     llm = fake_llm.script(submit("찾아볼게요", suggest=True))

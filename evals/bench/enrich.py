@@ -238,7 +238,7 @@ async def apply_results(
     if not (has_yes24 or has_kakao):
         return Outcome.NO_SOURCE, False, False
     merged = merge(isbn, [bench_record(book)], documents, items)
-    if not isinstance(merged, OfficialValues):  # 서명·저자를 어디서도 얻지 못함
+    if not isinstance(merged, OfficialValues):  # 도서명·저자를 어디서도 얻지 못함
         return Outcome.NO_SOURCE, has_yes24, has_kakao
     changed = await overwrite_official(session, book, merged)
     return (Outcome.ENRICHED if changed else Outcome.UNCHANGED), has_yes24, has_kakao

@@ -6,7 +6,7 @@
 
 | 프로젝트에서 필요한 것 | API | 쓰는 필드 |
 | --- | --- | --- |
-| 공식 서지 채움 (서명·저자·출판사·소개·KDC) | 6 `srchDtlList` | `bookname`, `authors`, `publisher`, `publication_date`, `isbn13`, `class_no`, `class_nm`, `description`, `vol`, `addition_symbol` |
+| 공식 서지 채움 (도서명·저자·출판사·소개·KDC) | 6 `srchDtlList` | `bookname`, `authors`, `publisher`, `publication_date`, `isbn13`, `class_no`, `class_nm`, `description`, `vol`, `addition_symbol` |
 | 같은 KDC 세목 신호 | 6 `srchDtlList` | `class_no` (예 `813.7`) |
 | 어린이 도서 분류 근거 | 6 `srchDtlList` | `addition_symbol`의 첫 자리 (`7` 아동) |
 | 함께 대출된 책 | 8 `usageAnalysisList` | `coLoanBooks` (최대 10권, 최근 36개월) |
@@ -60,7 +60,7 @@
 
 ## 값을 읽을 때 주의할 것
 
-- **서명에 부제가 붙어 온다**: `아몬드 :손원평 장편소설`, `사피엔스 :유인원에서 사이보그까지, …`. ` :` 앞뒤를 서명과 부제로 나눌지 정해야 한다.
+- **도서명에 부제가 붙어 온다**: `아몬드 :손원평 장편소설`, `사피엔스 :유인원에서 사이보그까지, …`. ` :` 앞뒤를 도서명과 부제로 나눌지 정해야 한다.
 - **저자 표기가 두 꼴이다**
   - 이름표 꼴 `지은이: 히가시노 게이고 ;옮긴이: 양윤옥`: 기관 파일 해석기의 이름표 꼴로 읽는다.
   - 괄호 꼴 `정세랑 (지은이)`: `coLoanBooks`에서 보인다. 괄호 꼴 규칙으로 읽는다.

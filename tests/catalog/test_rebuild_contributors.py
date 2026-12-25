@@ -106,7 +106,7 @@ async def test_institution_values_kept(session: AsyncSession, library_a: Tenant)
         session,
         library_a.id,
         None,
-        title=" 서명 ",
+        title=" 도서명 ",
         author="김 주민 지음",
         kdc="KDC 813.7",
         author_keys=[],

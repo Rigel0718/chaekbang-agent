@@ -192,13 +192,15 @@ async def test_list_has_no_synced_at(session: AsyncSession, library_b) -> None:
 
 
 async def test_display_title(session: AsyncSession, library_a) -> None:
-    """[library/collection-analytics] 표시 값 / 공식 서지 서명"""
-    await book(session, library_a.id, "lost", title="기관 서명 가", official_title="공식 서명 나")
-    await book(session, library_a.id, "lost", title="기관 서명 다")
+    """[library/collection-analytics] 표시 값 / 공식 서지 도서명"""
+    await book(
+        session, library_a.id, "lost", title="기관 도서명 가", official_title="공식 도서명 나"
+    )
+    await book(session, library_a.id, "lost", title="기관 도서명 다")
     result = await analytics.holdings_by_status(
         session, library_a.id, status=HoldingStatus.LOST, book_filter=NONE, limit=20
     )
-    assert [item.title for item in result.items] == ["공식 서명 나", "기관 서명 다"]
+    assert [item.title for item in result.items] == ["공식 도서명 나", "기관 도서명 다"]
 
 
 # 대출 통계
@@ -345,7 +347,7 @@ async def test_unborrowed_one_copy_borrowed(session: AsyncSession, library_a) ->
 
 
 async def test_unborrowed_withdrawn_only(session: AsyncSession, library_a) -> None:
-    """[library/collection-analytics] 안 빌린 책 / 제적만 남은 서명"""
+    """[library/collection-analytics] 안 빌린 책 / 제적만 남은 도서명"""
     await book(session, library_a.id, "withdrawn", "withdrawn", title="없는 책")
     assert (await _unborrowed(session, library_a.id)).total == 0
 

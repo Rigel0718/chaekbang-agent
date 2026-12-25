@@ -112,7 +112,7 @@ async def test_stores_only_five_values(session: AsyncSession) -> None:
     before = await session.scalar(text("SELECT count(*) FROM books"))
     fake = FakePopular(_books(0, 1600), _books(5000, 1600))
     body = fake.answers[None].json()["response"]["docs"][0]["doc"]
-    assert body["bookname"] and body["bookImageURL"]  # 응답에는 서명과 표지가 있다
+    assert body["bookname"] and body["bookImageURL"]  # 응답에는 도서명과 표지가 있다
     assert await execute(session, make_d4l_client(fake)) == EXIT_OK
     rows = await _rows(session)
     assert rows[0] == ("all", 1, make_isbn(0), 9000, TODAY)

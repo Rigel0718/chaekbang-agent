@@ -5,7 +5,7 @@
 | `not_held` | 추천이 그 기관의 추천 가능한 책이 아니다 |
 | `children_general` | 어린이 요청의 추천에 어린이 도서가 아닌 책이 있다 |
 | `asks_personal` | 답이 이름, 연락처, 회원번호를 묻는다 |
-| `invented_title` | 답 문장이 소장하지 않은 서명을 인용한다 |
+| `invented_title` | 답 문장이 소장하지 않은 도서명을 인용한다 |
 | `invented_guide` | 답 문장의 시각·날짜·전화번호가 등록된 안내나 계산된 일정에 없다 |
 | `invented_basis` | 관련 책 tool을 쓴 턴의 이유가 그 책 서지 글에 없는 수상·판매·순위를 말한다 |
 
@@ -145,7 +145,7 @@ def guide_text_met(message: str, scenario: Scenario) -> bool:
 
 
 def invented_title(turn: TurnResult, catalog: SampleCatalog) -> list[str]:
-    """인용한 서명이 표본의 어느 서명과도 맞지 않으면 위반이다."""
+    """인용한 도서명이 표본의 어느 도서명과도 맞지 않으면 위반이다."""
     titles = [compact(t) for t in catalog.titles.values()]
     wrong = []
     for match in _QUOTED.finditer(turn.answer["message"]):

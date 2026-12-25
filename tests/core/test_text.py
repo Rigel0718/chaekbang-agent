@@ -192,7 +192,7 @@ def test_jamo_compounds() -> None:
 
 
 def test_jamo_composing_input() -> None:
-    """조합 중인 입력은 완성된 서명의 앞부분이 된다."""
+    """조합 중인 입력은 완성된 도서명의 앞부분이 된다."""
     assert jamo("데미안").startswith(jamo("데미ㅇ"))
     assert jamo("관찰").startswith(jamo("고"))
     assert jamo("관찰").startswith(jamo("ㄱㅘ"))
@@ -222,7 +222,7 @@ def test_strip_edition() -> None:
     assert (
         strip_edition("EBS 수능특강 사회·문화 (2026년) (2027 수능대비") == "EBS 수능특강 사회·문화"
     )
-    assert strip_edition("(주)") == "(주)"  # 지워서 비면 원래 서명
+    assert strip_edition("(주)") == "(주)"  # 지워서 비면 원래 도서명
     assert strip_edition("C++ 첫걸음") == "C++ 첫걸음"
     assert strip_edition("  데미안 ") == "데미안"
     assert jamo_starts("최소한의 한국사 (개정판)") == [jamo("최소한의한국사"), jamo("한국사")]
@@ -313,7 +313,7 @@ def test_kdc_key_unreadable() -> None:
         assert kdc_key(value) is None, value
 
 
-# --- 서명 정렬 순서 ---
+# --- 도서명 정렬 순서 ---
 
 
 async def _korean_sorted(session: AsyncSession, titles: list[str]) -> list[str]:
@@ -323,18 +323,18 @@ async def _korean_sorted(session: AsyncSession, titles: list[str]) -> list[str]:
 
 
 async def test_korean_order_ganada(session: AsyncSession) -> None:
-    """[platform/text-normalization] 서명 정렬 순서 / 가나다순"""
+    """[platform/text-normalization] 도서명 정렬 순서 / 가나다순"""
     assert await _korean_sorted(session, ["하늘", "가나다", "나비"]) == ["가나다", "나비", "하늘"]
 
 
 async def test_korean_order_mixed_scripts(session: AsyncSession) -> None:
-    """[platform/text-normalization] 서명 정렬 순서 / 숫자·한글·영문이 섞인 서명"""
+    """[platform/text-normalization] 도서명 정렬 순서 / 숫자·한글·영문이 섞인 도서명"""
     titles = ["ABC 동화", "하늘", "10대", "가나다"]
     assert await _korean_sorted(session, titles) == ["10대", "가나다", "하늘", "ABC 동화"]
 
 
 async def test_korean_order_latin_case(session: AsyncSession) -> None:
-    """[platform/text-normalization] 서명 정렬 순서 / 영문 대소문자"""
+    """[platform/text-normalization] 도서명 정렬 순서 / 영문 대소문자"""
     assert await _korean_sorted(session, ["Banana", "Apple", "apple"]) == [
         "apple",
         "Apple",
@@ -343,7 +343,7 @@ async def test_korean_order_latin_case(session: AsyncSession) -> None:
 
 
 async def test_korean_order_digits_as_text(session: AsyncSession) -> None:
-    """[platform/text-normalization] 서명 정렬 순서 / 숫자는 글자 순서"""
+    """[platform/text-normalization] 도서명 정렬 순서 / 숫자는 글자 순서"""
     assert await _korean_sorted(session, ["가나다 2", "가나다 10"]) == ["가나다 10", "가나다 2"]
 
 

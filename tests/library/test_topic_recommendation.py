@@ -21,7 +21,7 @@ async def _load(session: AsyncSession, embedder: FakeEmbedder, library_id: int) 
 
 
 def _embedder(cosines: dict[str, float]) -> FakeEmbedder:
-    """서명에 든 낱말마다 질의 벡터(`질의`)와의 유사도를 정한다."""
+    """도서명에 든 낱말마다 질의 벡터(`질의`)와의 유사도를 정한다."""
     return FakeEmbedder(
         vectors={"질의": unit(1), **{word: toward(c) for word, c in cosines.items()}}
     )
@@ -44,7 +44,7 @@ async def test_keyword_ranking_goes_deeper_than_search(
 ) -> None:
     """[catalog/topic-recommendation] 깊은 키워드 순위 / 상한보다 깊게"""
     for i in range(30):
-        # 서명·소개에 맞는 위치를 섞어 점수가 여러 가지가 되게 한다
+        # 도서명·소개에 맞는 위치를 섞어 점수가 여러 가지가 되게 한다
         values = {"title": f"공룡 이야기 {i:02d}"} if i % 3 else {"description": "공룡이 나온다"}
         values.setdefault("title", f"옛날 이야기 {i:02d}")
         await add_held_book(
@@ -71,7 +71,7 @@ async def test_keyword_ranking_only_matching_books(
 
 async def test_children_condition_comes_first(session: AsyncSession, library_a: Tenant) -> None:
     """[catalog/topic-recommendation] 주제로 찾기의 범위 / 어린이 조건"""
-    # 서명과 소개 모두 맞아 키워드 점수가 가장 높고, 벡터도 가장 가깝다
+    # 도서명과 소개 모두 맞아 키워드 점수가 가장 높고, 벡터도 가장 가깝다
     general = await add_held_book(
         session, library_a.id, title="공룡 대백과 일반서", description="공룡 일반서"
     )

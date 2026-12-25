@@ -21,7 +21,7 @@ class CountGroup(BaseModel):
     key: str
     label: str
     copies: int  # 사본 수(제적 제외)
-    titles: int  # 서명 수(제적 아닌 사본이 있는 기관 도서)
+    titles: int  # 도서명 수(제적 아닌 사본이 있는 기관 도서)
 
 
 class CollectionStatus(BaseModel):
@@ -67,7 +67,7 @@ class RankedBook(BaseModel):
 
 
 class BookRanking(BaseModel):
-    total: int  # 기간에 한 번 이상 빌린 서명 수
+    total: int  # 기간에 한 번 이상 빌린 도서명 수
     shown: int
     truncated: bool
     items: list[RankedBook]

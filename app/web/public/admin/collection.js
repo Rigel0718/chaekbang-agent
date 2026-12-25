@@ -1,4 +1,4 @@
-// [도서 목록] 탭: 서명·저자·등록번호로 사본 찾기, 상태 바꾸기. 등록은 [도서 등록] 탭(registration.js)에서 한다.
+// [도서 목록] 탭: 도서명·저자·등록번호로 사본 찾기, 상태 바꾸기. 등록은 [도서 등록] 탭(registration.js)에서 한다.
 // 변수 이름 holding은 사본(HoldingRead)에만 쓴다(테스트가 본다).
 // 탭에 들어올 때마다 지난 찾기를 다시 읽는다.
 import { api, GENERIC_ERROR } from "../shared/api.js";

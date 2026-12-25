@@ -103,7 +103,7 @@ async def test_empty_keywords_follow_scope(session: AsyncSession, library_a: Ten
 
 
 async def test_find_book_not_narrowed(session: AsyncSession, library_a: Tenant) -> None:
-    """[features/children] 어린이 책 범위 / 서명으로 찾기"""
+    """[features/children] 어린이 책 범위 / 도서명으로 찾기"""
     inside, _ = await _books(session, library_a.id, "공룡", kids=1, general=0)
     llm = FakeLlm([_find("공룡 그림책 0"), submit("있어요.", inside[0])])
     events = await run_librarian(

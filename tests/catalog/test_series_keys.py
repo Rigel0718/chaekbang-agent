@@ -54,8 +54,8 @@ def test_series_keys_skip_blank_and_duplicates() -> None:
 async def test_existing_official_not_changed(session: AsyncSession) -> None:
     """[catalog/books] 공식 서지 쓰기 제한 (이미 있는 공식 서지는 고치지 않는다)"""
     isbn = make_isbn(606)
-    existing = await add_book(session, isbn, title="원래 서명")
+    existing = await add_book(session, isbn, title="원래 도서명")
     book = await create_official(
-        session, isbn, from_yes24(parse_item(item(isbn, title="다른 서명")))
+        session, isbn, from_yes24(parse_item(item(isbn, title="다른 도서명")))
     )
-    assert (book.id, book.title, book.series_keys) == (existing["id"], "원래 서명", [])
+    assert (book.id, book.title, book.series_keys) == (existing["id"], "원래 도서명", [])

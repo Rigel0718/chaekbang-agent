@@ -49,7 +49,7 @@ async def bench_book(session: AsyncSession, isbn: str, **overrides: Any) -> Book
     """정보나루 도서 목록으로 실은 벤치 공식 서지."""
     values = {
         "isbn": isbn,
-        "title": "벤치 서명",
+        "title": "벤치 도서명",
         "author": "지은이: 벤치 저자",
         "publisher": "벤치 출판사",
         "kdc": "813.8",
@@ -80,7 +80,7 @@ async def make_eval(
                 session,
                 library["id"],
                 isbn,
-                title="기관 서명",
+                title="기관 도서명",
                 author="기관 저자",
                 book_id=books[isbn].id,
             )
@@ -165,7 +165,7 @@ async def test_description_from_kakao_without_yes24(session, test_db, tmp_path, 
     book = await official(session, A)
     assert book.description == "카카오 소개"
     assert book.field_sources["description"] == "kakao"
-    assert (book.title, book.author) == ("벤치 서명", "지은이: 벤치 저자")
+    assert (book.title, book.author) == ("벤치 도서명", "지은이: 벤치 저자")
     assert book.external_source == ExternalSource.DATA4LIBRARY
 
 
@@ -180,7 +180,7 @@ async def test_data4library_values_kept(session, test_db, tmp_path, sources) -> 
 
 
 async def test_title_author_prefer_yes24(session, test_db, tmp_path, sources) -> None:
-    """[platform/bench-collection] 평가용 도서 소개 채우기 / 서명·저자는 YES24가 먼저"""
+    """[platform/bench-collection] 평가용 도서 소개 채우기 / 도서명·저자는 YES24가 먼저"""
     await make_eval(session, {"L1": [A]})
     assert await run(session, test_db, tmp_path, sources) == EXIT_OK
     book = await official(session, A)
@@ -377,7 +377,7 @@ async def test_stops_on_external_error(session, test_db, tmp_path, sources, caps
     assert await run(session, test_db, tmp_path, sources) == EXIT_STOPPED
     assert [line["isbn"] for line in state_lines(tmp_path)] == [A]
     assert (await official(session, A)).title == "강아지똥"
-    assert (await official(session, B)).title == "벤치 서명"
+    assert (await official(session, B)).title == "벤치 도서명"
     assert "yes24: rate_limited" in capsys.readouterr().err
 
 

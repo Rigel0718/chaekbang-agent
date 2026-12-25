@@ -751,7 +751,7 @@ async def look_up(
 def _register_row(
     candidate: RegistrationCandidate, found: FoundBook | None, number: str
 ) -> dict[str, Any]:
-    """`register_rows`의 행. 입력한 서명·저자를 쓰고 비어 있으면 찾은 값을 쓴다."""
+    """`register_rows`의 행. 입력한 도서명·저자를 쓰고 비어 있으면 찾은 값을 쓴다."""
     published = candidate.published_date
     source = (
         HoldingSource.IMPORTED if candidate.origin == CandidateOrigin.FILE else HoldingSource.MANUAL

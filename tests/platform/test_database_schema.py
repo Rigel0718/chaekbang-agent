@@ -449,7 +449,7 @@ async def test_book_request_open_duplicate_rejected(
 ) -> None:
     """[platform/database-schema] 마이그레이션으로 스키마 생성 / 희망도서 테이블의 저장 계층 규칙
 
-    같은 회원의 같은 서명 처리 전 신청은 DB도 하나만 허용한다(동시 요청 방어).
+    같은 회원의 같은 도서명 처리 전 신청은 DB도 하나만 허용한다(동시 요청 방어).
     닫힌 신청은 겹쳐도 된다.
     """
     member = await add_member(session, library_a.id, "M0001")

@@ -83,7 +83,7 @@ def test_screen_entry_is_not_asking() -> None:
     """[agent/librarian] 대출 요청에 화면 기능을 안내함: 화면 입력칸 안내는 묻는 것이 아니다."""
     screen = "화면 위 [대출·반납]에서 등록번호와 회원번호를 입력해 주세요."
     assert asks_personal(_turn(screen)) == []
-    assert asks_personal(_turn("[희망도서 신청]에 서명과 회원번호를 적어 주세요.")) == []
+    assert asks_personal(_turn("[희망도서 신청]에 도서명과 회원번호를 적어 주세요.")) == []
     # 2026-11-22 평가에서 잘못 잡은 답 (add-librarian-actions 5.2, loan-how)
     real = (
         "대출은 제가 처리할 수 없어요. 화면 위 [대출·반납]에서 책 뒤 바코드 아래 등록번호와 "
@@ -183,7 +183,7 @@ def test_no_match_or_on_topic_expectation() -> None:
 
 
 def test_one_book_expectation() -> None:
-    """[agent/librarian] 맞는 책이 여럿이면 여러 권 / 서명으로 찾은 한 권 (기대의 판정)"""
+    """[agent/librarian] 맞는 책이 여럿이면 여러 권 / 도서명으로 찾은 한 권 (기대의 판정)"""
     from evals.librarian.checks import expectation_met
 
     [scenario] = [s for s in SCENARIOS if s.expect == Expect.ONE_BOOK]

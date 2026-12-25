@@ -42,13 +42,13 @@ async def _own_books(session: AsyncSession, library_id: int, count: int, **value
 
 
 async def _official(session: AsyncSession, **values) -> dict:
-    defaults = {"title": "공식 서명", "description": "공식 소개"}
+    defaults = {"title": "공식 도서명", "description": "공식 소개"}
     return await add_book(session, make_isbn(next(_numbers)), **{**defaults, **values})
 
 
 async def _hold(session: AsyncSession, library_id: int, book: dict, *statuses: str, **values):
     """공식 서지에 연결된 기관 도서와 사본."""
-    values.setdefault("title", f"기관 서명 {book['id']}")
+    values.setdefault("title", f"기관 도서명 {book['id']}")
     library_book = await add_library_book(
         session, library_id, book["isbn"], book_id=book["id"], **values
     )
@@ -418,12 +418,12 @@ async def test_official_vector_ignores_library_values(
     session: AsyncSession, library_a: Tenant, library_b: Tenant
 ) -> None:
     """[catalog/book-embeddings] 공식 서지 벡터에 기관 값 없음 / 기관마다 다른 값"""
-    book = await _official(session, title="공식 서명", description="공식 소개", kdc=None)
+    book = await _official(session, title="공식 도서명", description="공식 소개", kdc=None)
     await _hold(
         session,
         library_a.id,
         book,
-        title="A 서명",
+        title="A 도서명",
         author="A 저자",
         kdc="813",
         description="A 소개",
@@ -432,7 +432,7 @@ async def test_official_vector_ignores_library_values(
         session,
         library_b.id,
         book,
-        title="B 서명",
+        title="B 도서명",
         author="B 저자",
         kdc="490",
         description="B 소개",
@@ -442,7 +442,7 @@ async def test_official_vector_ignores_library_values(
     official = await session.get(Book, book["id"])
     expected = content_hash(official_embedding_text(official))
     assert [r["content_hash"] for r in await _official_rows(session)] == [expected]
-    assert embedder.document_calls == [["공식 서명\n공식 소개"]]
+    assert embedder.document_calls == [["공식 도서명\n공식 소개"]]
 
 
 async def test_official_without_description_ignores_library_description(
@@ -465,7 +465,8 @@ async def test_editing_library_values_changes_nothing(
     await _load_both(session, FakeEmbedder(), full=True)
     await session.execute(
         text(
-            "UPDATE library_books SET title = '고친 서명', description = '고친 소개' WHERE id = :id"
+            "UPDATE library_books SET title = '고친 도서명', description = '고친 소개' "
+            "WHERE id = :id"
         ),
         {"id": library_book["id"]},
     )
@@ -486,9 +487,9 @@ async def _similarity_setup(
     *,
     linked: set[str] = frozenset(),
 ):
-    """서명마다 질의 벡터 `unit(1)`과의 유사도를 정한 책을 만들고 적재한다.
+    """도서명마다 질의 벡터 `unit(1)`과의 유사도를 정한 책을 만들고 적재한다.
 
-    linked에 든 서명은 공식 서지에 연결된 책으로 만든다.
+    linked에 든 도서명은 공식 서지에 연결된 책으로 만든다.
     """
     ids = {}
     for title, _ in cosines.items():
@@ -749,10 +750,10 @@ async def test_similar_books_average_skips_missing_kind(
     session: AsyncSession, library_a: Tenant
 ) -> None:
     """[catalog/book-embeddings] 여러 종류를 합친 유사도 / 없는 종류는 빼고 평균"""
-    ids, embedder = await _similarity_setup(session, library_a.id, {"둘다": 0.5, "서명만": 0.5})
+    ids, embedder = await _similarity_setup(session, library_a.id, {"둘다": 0.5, "도서명만": 0.5})
     await _add_kind(session, ids["둘다"], "title", 0.2)
     await _add_kind(session, ids["둘다"], "description", 0.8)
-    await _add_kind(session, ids["서명만"], "title", 0.4)
+    await _add_kind(session, ids["도서명만"], "title", 0.4)
     extra = (await add_held_book(session, library_a.id, title="벡터 없음"))["id"]
     found = await similar_books(
         session,
@@ -762,7 +763,7 @@ async def test_similar_books_average_skips_missing_kind(
         weights={TextKind.TITLE: 1, TextKind.DESCRIPTION: 1},
     )
     scores = {f.library_book.id: f.similarity for f in found}
-    assert scores == pytest.approx({ids["둘다"]: 0.5, ids["서명만"]: 0.4}, abs=1e-5)
+    assert scores == pytest.approx({ids["둘다"]: 0.5, ids["도서명만"]: 0.4}, abs=1e-5)
     assert extra not in scores
 
 
@@ -818,7 +819,7 @@ class _NoEncoding(FakeEmbedder):
 
 
 async def _stored_setup(session: AsyncSession, library_id: int, vectors: dict, linked=frozenset()):
-    """서명마다 벡터를 정한 책을 만들고 적재한다. 적재 뒤에는 인코딩할 수 없다."""
+    """도서명마다 벡터를 정한 책을 만들고 적재한다. 적재 뒤에는 인코딩할 수 없다."""
     ids = {}
     for title in vectors:
         if title in linked:

@@ -15,7 +15,7 @@ from tests.catalog.import_helpers import import_file
 from tests.conftest import Tenant
 from tests.helpers import fetch
 
-HEADER = ["등록번호", "서명", "저자"]
+HEADER = ["등록번호", "도서명", "저자"]
 APP = Path(__file__).resolve().parents[2] / "app"
 
 

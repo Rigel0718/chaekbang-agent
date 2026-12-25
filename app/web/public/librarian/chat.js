@@ -133,7 +133,7 @@ export function createChat(ui) {
   let sessionId = null;
   let busy = false;
   let controller = null;
-  // 두 단계 검색: 서명·저자 찾기 요청 중이면 searching, 아래 단의 주제 검색 요청은 pending에 둔다
+  // 두 단계 검색: 도서명·저자 찾기 요청 중이면 searching, 아래 단의 주제 검색 요청은 pending에 둔다
   let searching = false;
   let searchController = null;
   const pending = new Set();
@@ -388,7 +388,7 @@ export function createChat(ui) {
     );
   }
 
-  // Enter: 서명·저자 찾기를 먼저 부른다. 1권 이상이면 두 단계 결과, 0권이거나 실패하면(401은 로그인 화면) 대화로 보낸다.
+  // Enter: 도서명·저자 찾기를 먼저 부른다. 1권 이상이면 두 단계 결과, 0권이거나 실패하면(401은 로그인 화면) 대화로 보낸다.
   async function submitText(text) {
     if (searching) return;
     searching = true;

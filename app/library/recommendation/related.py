@@ -56,7 +56,7 @@ _KDC_THREE = r"^\d{3}"  # 앞 세 자리
 KdcLevel = Literal["section", "three", "nested"]
 KdcOrder = Literal["title", "vector"]
 _ISBN_SHOWN = func.coalesce(Book.isbn, LibraryBook.isbn)  # 공식 서지 ISBN이 먼저
-_TITLE = func.coalesce(Book.title, LibraryBook.title)  # 표시 서명
+_TITLE = func.coalesce(Book.title, LibraryBook.title)  # 표시 도서명
 _KDC_SHOWN = func.coalesce(Book.kdc, LibraryBook.kdc)  # 표시 KDC
 
 
@@ -110,7 +110,7 @@ async def series_ranking(
     within: Select | None = None,
     depth: int = RELATED_DEPTH,
 ) -> list[int]:
-    """기준 책과 공식 서지의 시리즈 키가 겹치는 책. 표시 서명의 서명 정렬 순서, id 순이다."""
+    """기준 책과 공식 서지의 시리즈 키가 겹치는 책. 표시 도서명의 도서명 정렬 순서, id 순이다."""
     keys = await _base_value(session, library_id, library_book_id, Book.series_keys)
     if not keys:
         return []
@@ -191,9 +191,9 @@ async def kdc_ranking(
     """기준 책과 KDC가 같은 단위인 책. KDC는 표시 값이다.
 
     단위: `section` 세목(소수점 첫째 자리까지, 없으면 세 자리), `three` 앞 세 자리, `nested` 같은
-    세목을 먼저 두고 그다음 세 자리만 같은 책. 순서: `title` 서명 정렬 순서, `vector` 기준 책 저장
-    벡터와 가까운 순서(model_name이 필요하다). `vector`에서 벡터가 없는 책은 그 뒤에 서명 순으로
-    두고, 기준 책에 벡터가 없으면 모두 서명 순이다. fill이 False면 벡터가 없는 책을 두지 않는다.
+    세목을 먼저 두고 그다음 세 자리만 같은 책. 순서: `title` 도서명 정렬 순서, `vector` 기준 책 저장
+    벡터와 가까운 순서(model_name이 필요하다). `vector`에서 벡터가 없는 책은 그 뒤에 도서명 순으로
+    두고, 기준 책에 벡터가 없으면 모두 도서명 순이다. fill이 False면 벡터가 없는 책을 두지 않는다.
     """
     value = await _base_value(session, library_id, library_book_id, _KDC_SHOWN)
     section, three = kdc_section(value), kdc_three(value)
@@ -613,7 +613,8 @@ async def popular_ranking(
 ) -> list[int]:
     """우리 도서관 인기: 최근 days일(기관 시간대 오늘 기준) 대출 행 수가 많은 추천 가능한 책.
 
-    같으면 표시 서명의 서명 정렬 순서, id 순이다. 그 기관의 대출만 센다. 대출 행이 없으면 비어 있다.
+    같으면 표시 도서명의 도서명 정렬 순서, id 순이다. 그 기관의 대출만 센다. 대출 행이 없으면
+    비어 있다.
     """
     loans = func.count(Loan.id)
     rows = await session.execute(

@@ -1,20 +1,20 @@
 """검색 평가 질의 만들기. 표본 책마다 이용자가 칠 법한 질의를 코드로 만든다.
 
-같은 책에서 늘 같은 질의가 나오게 서명을 씨앗으로 쓴다. 오타는 한 군데만 낸다.
+같은 책에서 늘 같은 질의가 나오게 도서명을 씨앗으로 쓴다. 오타는 한 군데만 낸다.
 
 | 종류 | 만드는 방법 |
 | --- | --- |
-| exact | 표시 서명 |
+| exact | 표시 도서명 |
 | spacing | 공백을 지우거나, 공백이 없으면 가운데에 넣는다 |
-| prefix | 서명 앞 절반(공백 제외 2글자 이상) |
-| word | 서명의 둘째 낱말(2글자 이상) |
+| prefix | 도서명 앞 절반(공백 제외 2글자 이상) |
+| word | 도서명의 둘째 낱말(2글자 이상) |
 | author | 저자 원문의 첫 이름(`저`, `/`, `,` 앞) |
 | vowel | 음절 하나의 중성을 이웃 모음으로 |
 | final | 받침 하나를 빼거나 `ㄴ`을 더한다 |
 | key | 초성 하나를 두벌식 자판 옆 자음으로 |
 | suggest | 입력 중인 글자: 1음절+다음 초성, 2음절+다음 초성, 3음절 |
-| found | 서명을 넣은 문장 틀 |
-| unrelated | 어느 서명도 담지 않은 주제·기분 문장 (찾은 책 오탐) |
+| found | 도서명을 넣은 문장 틀 |
+| unrelated | 어느 도서명도 담지 않은 주제·기분 문장 (찾은 책 오탐) |
 """
 
 import hashlib
@@ -103,12 +103,12 @@ def _join(cho: int, jung: int, jong: int) -> str:
 
 
 def clean_title(title: str) -> str:
-    """판본·묶음 표기(`(완전판)`, `[예스리커버]`)를 뺀 서명. 이용자는 이 표기를 치지 않는다."""
+    """판본·묶음 표기(`(완전판)`, `[예스리커버]`)를 뺀 도서명. 이용자는 이 표기를 치지 않는다."""
     return re.sub(r"\s+", " ", re.sub(r"\[[^\]]*\]|\([^)]*\)", " ", title)).strip() or title
 
 
 def query_base(title: str) -> str:
-    """오타를 낼 질의: 짧은 서명(공백 제외 6글자 이하)은 전체, 긴 서명은 첫 낱말."""
+    """오타를 낼 질의: 짧은 도서명(공백 제외 6글자 이하)은 전체, 긴 도서명은 첫 낱말."""
     title = clean_title(title)
     if len(compact(title)) <= 6:
         return title
@@ -147,7 +147,7 @@ def author_name(author: str) -> str | None:
 
 
 def suggest_inputs(title: str) -> list[str]:
-    """입력 중인 글자. 한글 서명만 만든다."""
+    """입력 중인 글자. 한글 도서명만 만든다."""
     letters = [ch for ch in clean_title(title) if not ch.isspace()]
     if len(letters) < 2 or not all(_split(ch) for ch in letters[:3] if ch):
         return []

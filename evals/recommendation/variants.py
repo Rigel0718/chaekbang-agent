@@ -212,8 +212,8 @@ BEST_SIM_KDC_WEIGHT = 1.0  # 단계 5: KDC 가중치(0이면 끔)
 BEST_SIM_CO_LOAN = 0.0  # 단계 6: 함께 대출 가중치(0이면 끔)
 
 
-# 세목 안 순서를 서명 순으로 고정한다. 제품 기본값(`SimilarSettings()`)이 바뀌어도 이전 실행과 같은
-# 결과를 낸다(`improve-similar-books` design D5). `sim-rrf-kdcv`만 내용 순이다.
+# 세목 안 순서를 도서명 순으로 고정한다. 제품 기본값(`SimilarSettings()`)이 바뀌어도 이전 실행과
+# 같은 결과를 낸다(`improve-similar-books` design D5). `sim-rrf-kdcv`만 내용 순이다.
 def _sim_vector(kind: str = BEST_SIM_KIND, **changes) -> SimilarSettings:
     base = SimilarSettings(signals={VECTOR: 1.0}, weights=KINDS[kind], kdc_order="title")
     return replace(base, **changes)

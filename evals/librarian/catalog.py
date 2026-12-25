@@ -80,7 +80,7 @@ class SampleCatalog:
     library_id: int
     states: dict[int, BookState] = field(default_factory=dict)  # 기관 도서 id → 상태
     titles: dict[int, str] = field(default_factory=dict)
-    texts: dict[int, str] = field(default_factory=dict)  # 서명·부제·시리즈·저자·소개를 이은 글
+    texts: dict[int, str] = field(default_factory=dict)  # 도서명·부제·시리즈·저자·소개를 이은 글
     children: set[int] = field(default_factory=set)
     official: set[int] = field(default_factory=set)  # 공식 서지에 이은 책
     barcode_only: set[int] = field(default_factory=set)  # 표본의 ISBN이 ISBN이 아닌 책

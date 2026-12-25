@@ -100,7 +100,7 @@ async def test_detail_other_library(
 async def test_find_book_tool_typo(
     session: AsyncSession, library_a: Tenant, library_b: Tenant
 ) -> None:
-    """[agent/librarian] 조회 tool / 서명·저자 찾기 tool의 오타"""
+    """[agent/librarian] 조회 tool / 도서명·저자 찾기 tool의 오타"""
     book = await add_held_book(session, library_a.id, title="데미안", author="헤르만 헤세")
     await add_held_book(session, library_b.id, title="데미안 B")
     llm = FakeLlm([turn(call("find_book", {"query": "데미얀"})), submit("있어요", book["id"])])
@@ -201,7 +201,7 @@ async def test_guide_tool_empty(session: AsyncSession, library_a: Tenant) -> Non
 
 
 async def test_find_book_tool_without_children(session: AsyncSession) -> None:
-    """어린이 기능 없이 만든 프로필에도 서명·저자 찾기 tool이 있다."""
+    """어린이 기능 없이 만든 프로필에도 도서명·저자 찾기 tool이 있다."""
     prof = build_librarian_profile(())
     assert "find_book" in [t.name for t in prof.tools]
 
@@ -305,12 +305,12 @@ async def test_card_uses_db_values(session: AsyncSession, library_a: Tenant) -> 
     book = await add_held_book(
         session,
         library_a.id,
-        title="기관 서명",
-        official={"title": "공식 서명", "author": "공식 저자", "publisher": "공식 출판사"},
+        title="기관 도서명",
+        official={"title": "공식 도서명", "author": "공식 저자", "publisher": "공식 출판사"},
         holding={"shelf_location": "어린이 서가", "call_number": "457-ㄱ123"},
     )
     [card] = await build_cards(session, library_a.id, _answer(book["id"], reason="『지어낸 책』"))
-    assert (card.title, card.author, card.publisher) == ("공식 서명", "공식 저자", "공식 출판사")
+    assert (card.title, card.author, card.publisher) == ("공식 도서명", "공식 저자", "공식 출판사")
     assert card.reason == "『지어낸 책』"
     assert (card.shelf_location, card.call_number) == ("어린이 서가", "457-ㄱ123")
     assert (card.available_count, card.on_loan_count) == (1, 0)
@@ -344,7 +344,7 @@ async def test_card_cover_source(session: AsyncSession, library_a: Tenant) -> No
 async def test_card_cover_source_follows_field_sources(
     session: AsyncSession, library_a: Tenant
 ) -> None:
-    """[agent/librarian] 추천 카드 / 표지 출처 (서명은 정보나루, 표지는 카카오)"""
+    """[agent/librarian] 추천 카드 / 표지 출처 (도서명은 정보나루, 표지는 카카오)"""
     book = await add_held_book(
         session,
         library_a.id,

@@ -1,6 +1,6 @@
 """같은 책의 판본: 판정과 묶기. LLM을 쓰지 않는다.
 
-판본·묶음 표기를 지운 표시 서명에서 공백과 문장부호를 지운 값이 같고 지은이가 한 명 이상 겹치면
+판본·묶음 표기를 지운 표시 도서명에서 공백과 문장부호를 지운 값이 같고 지은이가 한 명 이상 겹치면
 같은 책이다(`코스모스`와 `코스모스 (특별판)`, `총 균 쇠`와 `총, 균, 쇠`). 그 기관의 책끼리만 본다.
 
 - `editions_of`: 기준 책들의 다른 판본. 비슷한 책·최근 기록이 결과에서 뺀다.
@@ -21,12 +21,12 @@ from app.core.text import match_key, strip_edition
 from app.library.models.catalog import LibraryBook
 from app.library.recommendation.authors import writer_keys_sql
 
-_TITLE = func.coalesce(Book.title, LibraryBook.title)  # 표시 서명
+_TITLE = func.coalesce(Book.title, LibraryBook.title)  # 표시 도서명
 
-# 서명 끝의 권 번호: `16`, `2권`, `제3권`. 앞에 공백이나 문장부호가 있어야 한다(`시즌2`는 둔다)
+# 도서명 끝의 권 번호: `16`, `2권`, `제3권`. 앞에 공백이나 문장부호가 있어야 한다(`시즌2`는 둔다)
 _VOLUME = re.compile(r"(?:^|[\s.,:·-]+)(?:제\s*)?\d+\s*권?$")
 
-Edition = tuple[str, frozenset[str]]  # (서명 맞춤 키, 지은이 키)
+Edition = tuple[str, frozenset[str]]  # (도서명 맞춤 키, 지은이 키)
 
 
 def _edition(title: str | None, keys: Iterable[str] | None) -> Edition:
@@ -34,7 +34,7 @@ def _edition(title: str | None, keys: Iterable[str] | None) -> Edition:
 
 
 def strip_volume(title: str) -> str:
-    """판본 표기와 끝의 권 번호를 지운 서명. 지워서 비면(`1984`) 번호를 지우지 않는다."""
+    """판본 표기와 끝의 권 번호를 지운 도서명. 지워서 비면(`1984`) 번호를 지우지 않는다."""
     base = strip_edition(title)
     stripped = _VOLUME.sub("", base)
     return stripped if match_key(stripped) else base
@@ -132,7 +132,7 @@ async def first_volumes(
 ) -> list[int]:
     """순위 목록에서 같은 책의 여러 권은 가장 앞의 한 권만 남겨 limit권까지. 순서는 그대로다.
 
-    권 번호를 지운 서명이 같고 지은이가 한 명 이상 겹치면 같은 책이다.
+    권 번호를 지운 도서명이 같고 지은이가 한 명 이상 겹치면 같은 책이다.
     """
     rows = await session.execute(_edition_rows(library_id, ids))
     works = {book_id: _edition(strip_volume(title or ""), keys) for book_id, title, keys in rows}
