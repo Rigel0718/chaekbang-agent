@@ -85,7 +85,7 @@
 
 #### Scenario: 견본 키 집합
 - **WHEN** `deploy/.env.example`의 키를 모으면
-- **THEN** 키는 DB 계정 셋(`POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`), 도메인(`DOMAIN`), 운영자 허용 IP 목록(`OPERATOR_ALLOWED_IPS`), 외부 API 키 셋, LLM 키, 시드 비밀번호 둘이고, 비밀번호와 키와 허용 IP 목록의 값은 비어 있다
+- **THEN** 키는 DB 계정 셋(`POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`), 도메인(`DOMAIN`), 운영자 허용 IP 목록(`OPERATOR_ALLOWED_IPS`), 백업 버킷 이름(`BACKUP_BUCKET`), 외부 API 키 셋, LLM 키, 시드 비밀번호 둘이고, 비밀번호와 키와 허용 IP 목록과 백업 버킷 이름의 값은 비어 있다
 
 #### Scenario: compose가 정하는 주소
 - **WHEN** 배포용 compose의 앱 환경을 읽으면

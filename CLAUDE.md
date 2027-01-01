@@ -16,7 +16,7 @@ MVP 대상은 작은도서관이다. 독립서점은 2단계 '모드'(대출 대
 ## 현재 단계
 
 <!-- 이 절은 세 줄까지만. 결정·수치는 docs/decisions.md, 미룬 일은 docs/deferred.md에 쓴다. -->
-진행 중: `add-automatic-backup`(매일 DB 백업을 VM 밖에 보관. 구현은 합침, 타이머 확인 5.4와 마무리 6.1·archive가 남음) · 끝난 최근 change: `finish-registration-review`(등록 흐름 마무리: 소개 고치기, 추천 준비, 이미 있는 책 바로 추가, 예전 등록 창 제거) · 다음: `docs/roadmap.md`에서 고름
+진행 중: `improve-admin-conditional-requests`(운영 에이전트가 조건을 붙인 부탁을 이어서 처리하게 고치기) · 끝난 최근 change: `add-automatic-backup`(매일 DB 백업을 VM 밖에 보관) · 다음: `add-deploy-monitoring`(배포 감시 보강, 가칭)
 앞으로 할 일은 `docs/roadmap.md`에 있다. 확정된 기본값(`docs/decisions.md`)과 미룬 일(`docs/deferred.md`)은 고치려는 부분만 찾아 보고, 끝난 change(`docs/roadmap-history.md`)는 예전 일이 필요할 때만 본다.
 
 ## OpenSpec 작업 규칙
