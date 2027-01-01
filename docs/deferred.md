@@ -260,18 +260,17 @@ change를 하면서 미룬 일과 개선 후보다. **처음부터 읽는 문서
   - `EMBEDDING_PORT`(compose)와 `EMBEDDING_BASE_URL`(앱)을 하나로 맞추기(지금은 `.env.example` 주석으로만 안내)
 - **`add-deploy`에서 미룸**(2026-11-27 탐색, 2026-11-30 사용자 결정, MVP 우선이라 개선 사항으로 둠)
   - CI 첫 실행 결과 보기(push 뒤). 느린 러너에서 시간·찾기 속도 테스트가 흔들리면 그때 기준을 따로 묻는다
-  - 자동 백업, ~~자동 배포(CD)~~(→ `add-deploy-workflow`에서 버튼과 승인으로 끝남, 2026-12-09), 이미지 레지스트리, Langfuse(또는 자체 호스팅 트레이싱), Playwright 연기 테스트
+  - ~~자동 배포(CD)~~(→ `add-deploy-workflow`에서 버튼과 승인으로 끝남, 2026-12-09), 이미지 레지스트리, Langfuse(또는 자체 호스팅 트레이싱), Playwright 연기 테스트
 - **`add-operator-dashboard`에서 미룸**(2026-12-06, 자세한 것은 `openspec/changes/archive/2026-12-06-add-operator-dashboard/design.md`)
   - 화면 쓰기(기관 만들기·계정 끄기·운영 시간, 공식 서지 고치기, 채움·임베딩 실행 버튼), 운영자 비밀번호 바꾸기·계정 끄기 스크립트
   - 일별 추이 차트, 기간 직접 고르기, 기관 표 정렬·찾기
   - 추천 품질 지표(최근 평가 결과), 대출로 이어진 추천 비율, `agent_runs(started_at)` 인덱스, 가격표 확인 날짜, 실패율 알림
 - **`deploy-demo-vm`에서 미룸**(2026-12-08, 자세한 것은 `openspec/changes/archive/2026-12-08-deploy-demo-vm/design.md`)
   - 진짜 도메인 연결(사용자 결정으로 뺌). 지금 주소는 임시 이름(`sslip.io`)이고 남이 운영하는 공개 DNS다. 실제 기관을 받기 전에 도메인으로 바꾼다(`DOMAIN`만 고치고 Caddy를 다시 만듦)
-  - 자동 백업, ~~자동 배포(CD)~~(→ `add-deploy-workflow`에서 끝남), Langfuse. 바뀌는 집 IP 대신 쓸 방법, 허용 IP를 바꿀 때 앱까지 다시 만들어지는 것
+  - ~~자동 배포(CD)~~(→ `add-deploy-workflow`에서 끝남), Langfuse. 바뀌는 집 IP 대신 쓸 방법, 허용 IP를 바꿀 때 앱까지 다시 만들어지는 것
   - 파일 등록 요약 "N권을 등록해요."와 등록 뒤 "N권을 등록했어요."가 한 글자 차이라 헷갈림
 - **`add-deploy-workflow`에서 미룸**(2026-12-09, 자세한 것은 `openspec/changes/archive/2026-12-09-add-deploy-workflow/design.md`)
   - main merge 때 자동 배포, 태그·커밋 골라 배포, 버튼으로 되돌리기. 이미지 레지스트리(GHCR)에서 받아 띄우기, 무중단 배포
-  - 자동 백업 일정, 오래된 백업 지우기(배포마다 하나씩 쌓인다), 백업을 VM 밖에 두기
   - 공급자 조건을 저장소 이름 대신 바뀌지 않는 ID(`repository_id`, `repository_owner_id`)로 걸기. secret을 나눠 VM 이름까지 가리기
   - 액션을 커밋 해시로 고정하기와 Dependabot, `actions/checkout` 올리기(CI와 같은 `@v5`를 씀)
   - 러너에서 바깥 주소로 한 번 더 확인하기, 배포 결과 알림, 임베딩 서버 준비까지 기다리기, 배포 뒤 Playwright 연기 테스트
@@ -285,6 +284,9 @@ change를 하면서 미룬 일과 개선 후보다. **처음부터 읽는 문서
 - **`add-develop-test-stages`에서 남음**(2026-12-12, `openspec/changes/archive/2026-12-12-add-develop-test-stages/tasks.md`)
   - 미룸: 로컬 병렬 실행(`pytest-xdist`, 작업자마다 테스트 DB 하나. 로컬 전체 pytest가 4분 28초). `tests/conftest.py`의 DB 준비를 고쳐야 하고 검색 속도 테스트는 따로 돌려야 한다
   - 미룸: 배포 전 검사에 임베딩 서버와 Caddy까지 띄우기, VM의 실제 데이터로 보기
+- **`add-automatic-backup`에서 미룸**(2027-01-01, 자세한 것은 `openspec/changes/archive/2027-01-01-add-automatic-backup/design.md`)
+  - 백업 실패·끊김 알림 → `docs/roadmap.md` 69번. 그때까지는 일주일에 한 번 사람이 본다(`deploy/README.md` 9)
+  - 백업 횟수 늘리기(지금은 하루 한 번), 특정 시점 복구(WAL 보관), 배포 백업도 버킷에 올리기
 
 ## 벤치
 
